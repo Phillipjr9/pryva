@@ -19,7 +19,7 @@ export async function POST(request: Request) {
   const { user, body } = begun;
 
   const fields = body && typeof body === "object" && !Array.isArray(body)
-    ? (body as { itemId?: unknown; link?: unknown; quantity?: unknown; requestId?: unknown })
+    ? (body as { itemId?: unknown; link?: unknown; quantity?: unknown; requestId?: unknown; expectedPriceNgn?: unknown })
     : {};
 
   if (typeof fields.itemId !== "string" || !/^live-boost-[0-9a-f]{20}$/.test(fields.itemId)) {
@@ -35,6 +35,11 @@ export async function POST(request: Request) {
   if (typeof fields.quantity !== "number" || !Number.isSafeInteger(fields.quantity) || fields.quantity <= 0) {
     return Response.json({ ok: false, error: "Enter how many units you want." }, { status: 400 });
   }
+  // Missing amounts remain parseable solely so legacy attempts can replay an
+  // existing order. The service refuses to create any new order without one.
+  if (fields.expectedPriceNgn !== undefined && (typeof fields.expectedPriceNgn !== "number" || !Number.isSafeInteger(fields.expectedPriceNgn) || fields.expectedPriceNgn < 1 || fields.expectedPriceNgn > 2_147_483_647)) {
+    return Response.json({ ok: false, error: "Refresh and confirm the current price before buying." }, { status: 400 });
+  }
   const rawRequestId = fields.requestId;
   if (typeof rawRequestId !== "string" || !UUID.test(rawRequestId)) {
     return Response.json({ ok: false, error: "Invalid purchase request. Please try again." }, { status: 400 });
@@ -46,6 +51,7 @@ export async function POST(request: Request) {
       itemId: fields.itemId,
       link,
       quantity: fields.quantity,
+      ...(typeof fields.expectedPriceNgn === "number" ? { expectedPriceNgn: fields.expectedPriceNgn } : {}),
       requestId: rawRequestId.toLowerCase(),
     });
 
@@ -54,6 +60,7 @@ export async function POST(request: Request) {
       message: "A boost order needs review. Your wallet was charged; check your orders or contact support before placing another.",
     }, { status: 202 });
     if (result.kind === "invalid") return Response.json({ ok: false, error: result.error }, { status: 400 });
+    if (result.kind === "price_changed") return Response.json({ ok: false, code: "PRICE_CHANGED", error: result.error }, { status: 409 });
     if (result.kind === "disabled") return Response.json({ ok: false, error: result.error }, { status: 503 });
     if (result.kind === "unavailable") return Response.json({ ok: false, error: result.error }, { status: 502 });
     if (result.kind === "insufficient") {

@@ -5,6 +5,7 @@ import { catalogRateLimiter } from "@/lib/platform/rate-limit";
 import { retryAfterReset } from "@/lib/platform/retry-after";
 import { isFoxreloadConfigured, readFoxreloadCategoryChildren } from "@/lib/providers/foxreload";
 import { digitalCatalogueFailure } from "@/lib/services/foxreload/catalogue-failure";
+import { coalesceFoxreloadBrowse } from "@/lib/services/foxreload/browse-coalescing";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -22,7 +23,7 @@ export async function GET(request: NextRequest) {
   if (limit.unavailable) return Response.json({ error: "Categories are temporarily unavailable." }, { status: 503, headers: { "Cache-Control": "private, no-store", "Retry-After": "30" } });
   if (!limit.allowed) return Response.json({ error: "Too many requests. Try again shortly." }, { status: 429, headers: { "Cache-Control": "private, no-store", "Retry-After": retryAfterReset(limit.resetTime) } });
   try {
-    const page = await readFoxreloadCategoryChildren({ parent, ...(name ? { name } : {}), ...(cursor ? { cursor } : {}) });
+    const page = await coalesceFoxreloadBrowse("children", { parent, name, cursor }, () => readFoxreloadCategoryChildren({ parent, ...(name ? { name } : {}), ...(cursor ? { cursor } : {}) }));
     const seen = new Set<string>();
     const categories = page.rows.flatMap((row) => {
       if (!row || typeof row !== "object" || Array.isArray(row)) return [];

@@ -13,6 +13,7 @@ import { listedTopupOffers } from "@/lib/services/foxreload/topup-orders";
 import { listedEsimOffers } from "@/lib/services/foxreload/esim-orders";
 import { isFoxreloadConfigured, readFoxreloadBrowsePage } from "@/lib/providers/foxreload";
 import { digitalCatalogueFailure } from "@/lib/services/foxreload/catalogue-failure";
+import { coalesceFoxreloadBrowse } from "@/lib/services/foxreload/browse-coalescing";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -35,7 +36,7 @@ export async function GET(request: NextRequest) {
   if (limit.unavailable) return Response.json({ error: "Catalogue temporarily unavailable." }, { status: 503, headers: { "Cache-Control": "private, no-store", "Retry-After": "30" } });
   if (!limit.allowed) return Response.json({ error: "Too many requests. Try again shortly." }, { status: 429, headers: { "Cache-Control": "private, no-store", "Retry-After": retryAfterReset(limit.resetTime) } });
   try {
-    const page = await readFoxreloadBrowsePage({ query: query || undefined, cursor: cursor || undefined, ...(category ? { category } : {}), ...(stock === "available" ? { inStockOnly: true } : {}) });
+    const page = await coalesceFoxreloadBrowse("page", { query, cursor, category, stock }, () => readFoxreloadBrowsePage({ query: query || undefined, cursor: cursor || undefined, ...(category ? { category } : {}), ...(stock === "available" ? { inStockOnly: true } : {}) }));
     const items: { id: string; name: string; platform?: string; stock: "reported" | "out" | "unknown"; stockQuantity: number | null; artwork?: DigitalArtwork; reportedTerms?: ReportedGiftTerms; checkout?: "codes" | "topups" | "esims" }[] = [];
     const checkout = new Map<string, { name: string; kind: "codes" | "topups" | "esims" }>();
     for (const [kind, offers] of [["codes", listedCodeOffers()], ["topups", listedTopupOffers()], ["esims", listedEsimOffers()]] as const)

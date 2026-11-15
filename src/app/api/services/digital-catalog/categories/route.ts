@@ -4,6 +4,7 @@ import { catalogRateLimiter } from "@/lib/platform/rate-limit";
 import { retryAfterReset } from "@/lib/platform/retry-after";
 import { isFoxreloadConfigured, readFoxreloadBrowseCategories } from "@/lib/providers/foxreload";
 import { digitalCatalogueFailure } from "@/lib/services/foxreload/catalogue-failure";
+import { coalesceFoxreloadBrowse } from "@/lib/services/foxreload/browse-coalescing";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -21,7 +22,7 @@ export async function GET() {
   if (limit.unavailable) return Response.json({ error: "Categories are temporarily unavailable." }, { status: 503, headers: { "Cache-Control": "private, no-store", "Retry-After": "30" } });
   if (!limit.allowed) return Response.json({ error: "Too many requests. Try again shortly." }, { status: 429, headers: { "Cache-Control": "private, no-store", "Retry-After": retryAfterReset(limit.resetTime) } });
   try {
-    const rows = await readFoxreloadBrowseCategories();
+    const rows = await coalesceFoxreloadBrowse("categories", null, () => readFoxreloadBrowseCategories());
     const seen = new Set<string>();
     const categories: { id: string; name: string }[] = [];
     for (const row of rows) {

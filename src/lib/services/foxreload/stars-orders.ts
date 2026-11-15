@@ -2,7 +2,7 @@ import "server-only";
 import { createHash, randomUUID } from "node:crypto";
 import { and, eq, gt, inArray, isNull, lte, or, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { foxreloadQuotes, orders, users, walletReservations, type Order } from "@/db/schema";
+import { foxreloadQuotes, orders, users, walletReservations, walletTransactions, type Order } from "@/db/schema";
 import { makeReference } from "@/lib/payments/wallet";
 import { scheduleWalletEmails } from "@/lib/email/schedule-wallet-emails";
 import { afterPurchase } from "@/lib/checkout/purchase";
@@ -216,19 +216,23 @@ export async function syncTelegramStars(orderId: string, userId: string): Promis
       const [delivered] = await tx.update(orders).set({ status: "delivered", reconciliationNote: null }).where(and(eq(orders.id, order.id), inArray(orders.status, ["review", "processing"]), eq(orders.providerRequestId, providerId), isNull(orders.refundedAt))).returning({ id: orders.id });
       if (!delivered) throw new Error("Order already closed");
       // Settle held funds: balance goes down, reserved goes down, ledger written
-      const [hold] = await tx.select({ id: orders.id }).from(walletReservations).where(and(eq(walletReservations.orderId, order.id), eq(walletReservations.userId, userId))).limit(1).catch(()=>[] as any);
-      // Find open hold for this order
-      const holds = await tx.select({ id: walletReservations.id, amount: walletReservations.amount, status: walletReservations.status }).from(walletReservations).where(and(eq(walletReservations.orderId, order.id), inArray(walletReservations.status, ["held","review"]))).limit(1);
-      const holdRow = holds[0];
+      // Look up by attempt as well as owner: a failed link must never turn a
+      // reservation-backed order into a seemingly pre-debited legacy order.
+      const [holdRow] = await tx.select({ id: walletReservations.id, amount: walletReservations.amount, status: walletReservations.status, orderId: walletReservations.orderId, service: walletReservations.service, fingerprint: walletReservations.fingerprint }).from(walletReservations).where(and(eq(walletReservations.userId, userId), eq(walletReservations.requestId, order.requestId!))).limit(1);
       if (holdRow) {
-        // If in review, reopen to held first so settle's condition passes
+        // A released or already-settled hold is not proof that this order can
+        // be completed; require a matching open hold for this exact attempt.
+        if ((holdRow.orderId && holdRow.orderId !== order.id) || holdRow.service !== SERVICE || holdRow.fingerprint !== order.requestIntent || (holdRow.status !== "held" && holdRow.status !== "review")) throw new Error("Stars hold does not match this order");
         if (holdRow.status === "review") {
           await tx.update(walletReservations).set({ status: "held", updatedAt: new Date() }).where(and(eq(walletReservations.id, holdRow.id), eq(walletReservations.status, "review")));
         }
         const settled = await settleReservation({ tx, reservationId: holdRow.id, userId, amount: order.amount, description: `Telegram Stars · ${quote.quantity} for ${quote.productId}`, orderId: order.id, reference: order.reference });
-        if (settled.reservationAlreadyClosed) { /* already settled elsewhere */ }
+        if (settled.reservationAlreadyClosed) throw new Error("Stars hold could not be settled");
       } else {
-        // Legacy order without hold: fallback to direct debit already done earlier — no-op
+        // Pre-reservation legacy orders were debited up front. Require ledger
+        // evidence, not just the absence of a hold, before marking delivered.
+        const [debit] = await tx.select({ id: walletTransactions.id }).from(walletTransactions).where(and(eq(walletTransactions.orderId, order.id), eq(walletTransactions.userId, userId), eq(walletTransactions.type, "debit"), eq(walletTransactions.amount, order.amount))).limit(1);
+        if (!debit) throw new Error("Stars order has no verified debit or hold");
       }
     });
     scheduleWalletEmails();
@@ -236,7 +240,7 @@ export async function syncTelegramStars(orderId: string, userId: string): Promis
   } catch {
     // Settle failed after delivery confirmed: park for review, never release
     await db.update(orders).set({ status: "review", reconciliationNote: "Stars delivered but wallet hold could not be settled; review before retry." }).where(and(eq(orders.id, order.id), inArray(orders.status, ["review","processing"]), isNull(orders.refundedAt))).catch(()=>{});
-    const holds = await db.select({ id: walletReservations.id }).from(walletReservations).where(and(eq(walletReservations.orderId, order.id), eq(walletReservations.status, "held"))).limit(1);
+    const holds = await db.select({ id: walletReservations.id }).from(walletReservations).where(and(eq(walletReservations.userId, userId), eq(walletReservations.requestId, order.requestId), eq(walletReservations.status, "held"))).limit(1);
     if (holds[0]) await holdForReview({ reservationId: holds[0].id, userId, note: "Settle failed after delivery" }).catch(()=>{});
   }
 }

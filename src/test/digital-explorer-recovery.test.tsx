@@ -6,6 +6,28 @@ import { useDigitalExplorer } from "@/components/dashboard/useDigitalExplorer";
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.useRealTimers(); });
 
 describe("digital catalogue recovery", () => {
+  it("does not show contradictory stock as available or offer checkout", async () => {
+    vi.useFakeTimers();
+    const items = [
+      { id: `digital-${"a".repeat(24)}`, name: "Mismatch zero", stock: "reported", stockQuantity: 0, checkout: "codes" },
+      { id: `digital-${"b".repeat(24)}`, name: "Mismatch count", stock: "out", stockQuantity: 10, checkout: "codes" },
+      { id: `digital-${"c".repeat(24)}`, name: "Malformed", stock: "reported", stockQuantity: "100", checkout: "codes" },
+      { id: `digital-${"d".repeat(24)}`, name: "Valid", stock: "reported", stockQuantity: 5, checkout: "codes" },
+      { id: `digital-${"e".repeat(24)}`, name: "Sold out", stock: "out", stockQuantity: 0, checkout: "codes" },
+      { id: `digital-${"f".repeat(24)}`, name: "Unknown stock", stock: "unknown", stockQuantity: null, checkout: "codes" },
+      { id: `digital-${"0".repeat(24)}`, name: "Unreviewed", stock: "reported", stockQuantity: 5 },
+    ];
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => Response.json({ ok: true, items: new URL(url, "https://example.test").searchParams.get("category") === "subscriptions" ? items : [], nextCursor: null })));
+    const { result } = renderHook(() => useDigitalExplorer(true, "subscriptions", ""));
+    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    for (const name of ["Mismatch zero", "Mismatch count", "Malformed"]) {
+      expect(result.current.items.find((item) => item.name === name)).toMatchObject({ stock: null, detail: expect.stringContaining("Stock unknown"), action: null });
+    }
+    expect(result.current.items.find((item) => item.name === "Valid")).toMatchObject({ stock: 5, action: expect.objectContaining({ label: "Check price and availability" }) });
+    expect(result.current.items.find((item) => item.name === "Sold out")).toMatchObject({ stock: 0, detail: expect.stringContaining("Out of stock"), action: expect.objectContaining({ label: "Check price and availability" }) });
+    expect(result.current.items.find((item) => item.name === "Unknown stock")).toMatchObject({ stock: null, detail: expect.stringContaining("Stock unknown"), action: expect.objectContaining({ label: "Check price and availability" }) });
+    expect(result.current.items.find((item) => item.name === "Unreviewed")).toMatchObject({ action: null, orderingPaused: true });
+  });
   it("keeps a throttle cooldown until it expires and retries only the failed shelf", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-11-12T12:00:00Z"));

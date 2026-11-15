@@ -183,8 +183,8 @@ describe("country-first service explorer", () => {
     expect(markup).not.toContain("Instagram followers");
     expect(markup).toContain("Stock");
     expect(markup).toContain("Unknown");
-    expect(markup).toContain("My units");
-    expect(markup).toContain("Not tracked");
+    expect(markup).not.toContain("My units");
+    expect(markup).not.toContain("Not tracked");
   });
 
   it("shows view-only Bitcall OTP listings without implying unsupported countries can be ordered", () => {
@@ -194,7 +194,7 @@ describe("country-first service explorer", () => {
       coverage: "catalog-country", stock: 6, myUnits: null, price: null, action: null,
     };
     const markup = renderToStaticMarkup(<ServiceCard item={item} countryName="Benin" />);
-    expect(markup).toContain("Stocks left:");
+    expect(markup).toContain("Stock reported:");
     expect(markup).toContain("6 left");
     expect(markup).toContain("Purchasing locked");
     expect(markup).toContain("Purchasing locked");
@@ -208,7 +208,7 @@ describe("country-first service explorer", () => {
       action: { label: "Choose service", href: "/dashboard/services/otp?country=ng" },
     };
     const markup = renderToStaticMarkup(<ServiceCard item={item} countryName="Nigeria" />);
-    expect(markup).toContain("Stocks left:");
+    expect(markup).toContain("Stock reported:");
     expect(markup).toContain("17 left");
     expect(markup).toContain("sm:hidden");
 
@@ -229,11 +229,13 @@ describe("unit counts", () => {
     expect(formatUnitCount(null, "Unknown")).toBe("Unknown");
     expect(formatUnitCount(0, "Unknown")).toBe("0 left");
     expect(formatUnitCount(1000, "Unknown")).toBe("1,000 left");
-    const markup = renderToStaticMarkup(<UnitsStatus stock={0} owned={23} />);
-    expect(markup).toContain("grid-cols-1");
-    expect(markup).toContain("sm:grid-cols-2");
+    for (const invalid of [-1, 0.5, NaN, Infinity, Number.MAX_SAFE_INTEGER + 1]) {
+      expect(formatUnitCount(invalid, "Unknown")).toBe("Unknown");
+    }
+    const markup = renderToStaticMarkup(<UnitsStatus stock={0} />);
+    expect(markup).toContain("Stock reported");
     expect(markup).toContain("0 left");
-    expect(markup).toContain("23 left");
+    expect(markup).not.toContain("My units");
     expect(markup).toContain("text-[0.8125rem]");
     expect(markup).not.toContain("text-[0.58rem]");
   });

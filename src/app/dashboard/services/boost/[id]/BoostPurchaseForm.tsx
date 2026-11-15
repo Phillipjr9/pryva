@@ -19,6 +19,49 @@ type Listing = {
 
 type Receipt = { reference: string; amount: number; quantity: number; link: string; replayed: boolean };
 
+// Linking arbitrary user-supplied URLs could send shoppers to a malicious site.
+// Only offer a direct check for these exact, familiar platform hosts. This is
+// not provider validation and it does not change which URLs checkout accepts.
+const CHECKABLE_HOSTS = new Set([
+  "instagram.com", "www.instagram.com", "m.instagram.com",
+  "tiktok.com", "www.tiktok.com", "m.tiktok.com",
+  "youtube.com", "www.youtube.com", "m.youtube.com", "youtu.be",
+  "facebook.com", "www.facebook.com", "m.facebook.com", "fb.watch",
+  "x.com", "www.x.com", "twitter.com", "www.twitter.com", "mobile.twitter.com",
+  "t.me", "telegram.me", "www.telegram.me",
+  "open.spotify.com", "spotify.com", "www.spotify.com",
+  "discord.com", "www.discord.com", "discord.gg",
+  "linkedin.com", "www.linkedin.com", "snapchat.com", "www.snapchat.com",
+  "reddit.com", "www.reddit.com", "old.reddit.com", "redd.it",
+  "pinterest.com", "www.pinterest.com", "twitch.tv", "www.twitch.tv",
+  "threads.net", "www.threads.net", "threads.com", "www.threads.com",
+  "soundcloud.com", "www.soundcloud.com", "kick.com", "www.kick.com",
+  "whatsapp.com", "www.whatsapp.com", "wa.me", "vk.com", "www.vk.com",
+  "tumblr.com", "www.tumblr.com", "quora.com", "www.quora.com",
+  "kuaishou.com", "www.kuaishou.com", "bilibili.com", "www.bilibili.com",
+  "weibo.com", "www.weibo.com", "vimeo.com", "www.vimeo.com",
+  "dailymotion.com", "www.dailymotion.com", "audiomack.com", "www.audiomack.com",
+  "deezer.com", "www.deezer.com", "patreon.com", "www.patreon.com",
+  "substack.com", "www.substack.com", "kwai.com", "www.kwai.com",
+  "likee.video", "www.likee.video", "rumble.com", "www.rumble.com",
+  "trovo.live", "www.trovo.live", "bigo.tv", "www.bigo.tv",
+  "clubhouse.com", "www.clubhouse.com", "tidal.com", "www.tidal.com",
+  "boomplay.com", "www.boomplay.com", "anghami.com", "www.anghami.com",
+  "music.apple.com", "music.youtube.com", "nimo.tv", "www.nimo.tv",
+  "odysee.com", "www.odysee.com", "tango.me", "www.tango.me",
+  "mixcloud.com", "www.mixcloud.com", "shazam.com", "www.shazam.com",
+]);
+
+function checkableTarget(value: string): string | null {
+  const raw = value.trim();
+  if (!raw || raw.length > 500 || /[\u0000-\u001f\u007f]/.test(raw)) return null;
+  try {
+    const url = new URL(/^https?:\/\//i.test(raw) ? raw : `https://${raw}`);
+    if (url.protocol !== "https:" || url.username || url.password || url.port || !CHECKABLE_HOSTS.has(url.hostname.toLowerCase())) return null;
+    return url.href;
+  } catch { return null; }
+}
+
 export function BoostPurchaseForm({ listing, walletBalance, userId }: { listing: Listing; walletBalance: number; userId: string }) {
   const router = useRouter();
   const [link, setLink] = useState("");
@@ -33,6 +76,7 @@ export function BoostPurchaseForm({ listing, walletBalance, userId }: { listing:
 
   const total = Number.isFinite(quantity) && quantity > 0 ? Math.ceil((listing.perThousand * quantity) / 1_000) : 0;
   const shortfall = Math.max(0, total - walletBalance);
+  const checkableLink = checkableTarget(link);
   const quantityValid =
     Number.isSafeInteger(quantity) &&
     quantity >= listing.min &&
@@ -69,7 +113,7 @@ export function BoostPurchaseForm({ listing, walletBalance, userId }: { listing:
       const response = await fetch("/api/boosts/order", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ itemId: listing.id, link, quantity, requestId: attempt.current }),
+        body: JSON.stringify({ itemId: listing.id, link, quantity, expectedPriceNgn: total, requestId: attempt.current }),
       });
       const data = (await response.json()) as {
         ok?: boolean;
@@ -162,6 +206,12 @@ export function BoostPurchaseForm({ listing, walletBalance, userId }: { listing:
           autoComplete="off"
         />
         <p className="mt-1 text-meta text-ink-3">Must be public while the boost runs, and https.</p>
+        {link.trim() && <div className="mt-3 rounded-xl border border-line bg-white p-3 text-meta text-ink-2">
+          <p className="font-semibold text-ink">Check your destination before paying</p>
+          <p className="mt-1 break-all">{checkableLink ?? link.trim()}</p>
+          {checkableLink ? <p className="mt-2"><a href={checkableLink} target="_blank" rel="noopener noreferrer" className="font-semibold text-lav-700 underline">Open profile or post</a> to check it is the right destination.</p> : <p className="mt-2">A direct check link is not available for this address. Check the destination in the relevant app before paying.</p>}
+          <p className="mt-2">Pryva cannot automatically verify the account, post or profile picture. Make sure this is the correct public link for the selected service.</p>
+        </div>}
       </div>
 
       <div>

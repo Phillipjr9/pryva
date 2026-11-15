@@ -72,7 +72,7 @@ afterAll(async () => {
 
 beforeEach(async () => {
   vi.clearAllMocks();
-  mocks.find.mockResolvedValue({ listing: LISTING, snapshot: {} });
+  mocks.find.mockResolvedValue({ listing: LISTING, snapshot: { fetchedAt: new Date().toISOString(), partial: false, degraded: null } });
   mocks.add.mockResolvedValue({ orderId: "panel-order-1" });
   await database.execute(sql`TRUNCATE TABLE orders, wallet_transactions, users CASCADE`);
   await database.insert(users).values({
@@ -95,6 +95,7 @@ function place(overrides: Partial<Parameters<typeof boost.placeBoostOrder>[0]> =
     itemId: LISTING.id,
     link: "https://instagram.com/ada",
     quantity: 1_000,
+    expectedPriceNgn: 1_500,
     requestId: REQUEST,
     ...overrides,
   });
@@ -139,6 +140,23 @@ async function refundState() {
 }
 
 describe("placing a boost", () => {
+  it("refuses stale, incomplete or undated supplier snapshots without a debit or order", async () => {
+    for (const snapshot of [
+      { fetchedAt: new Date().toISOString(), partial: true, degraded: "outage" },
+      { fetchedAt: new Date().toISOString(), partial: false, degraded: "funding" },
+      { fetchedAt: new Date(Date.now() - 31_000).toISOString(), partial: false, degraded: null },
+      { fetchedAt: "invalid", partial: false, degraded: null },
+      { fetchedAt: new Date(Date.now() + 61_000).toISOString(), partial: false, degraded: null },
+    ]) {
+      mocks.find.mockResolvedValueOnce({ listing: LISTING, snapshot });
+      expect(await place()).toMatchObject({ kind: "unavailable" });
+    }
+    expect(await balance()).toBe(25_000);
+    expect(await database.select().from(orders)).toHaveLength(0);
+    expect(await database.select().from(walletTransactions)).toHaveLength(0);
+    expect(mocks.add).not.toHaveBeenCalled();
+  });
+
   it("charges the server's price and tells the supplier once", async () => {
     const result = await place();
     expect(result.kind).toBe("created");
@@ -239,13 +257,41 @@ describe("placing a boost", () => {
     spy.mockRestore();
   });
 
-  it("never trusts a price the browser sends", async () => {
-    // The only price in play is the server's listing: there is no parameter for
-    // it, and a cheap listing still charges what the catalogue says.
-    const result = await place({ quantity: 100 });
+  it("only charges the server's price when it matches the amount displayed", async () => {
+    const result = await place({ quantity: 100, expectedPriceNgn: 150 });
     expect(result.kind).toBe("created");
     const [order] = await database.select().from(orders).where(eq(orders.userId, USER));
     expect(order.amount).toBe(150); // 100 units at ₦1,500 / 1,000
+  });
+
+  it("refuses a missing, lower or higher expected price without creating or charging an order", async () => {
+    for (const expectedPriceNgn of [undefined, 1, 1499, 1501, 0, -1, 1.5, Number.MAX_SAFE_INTEGER]) {
+      expect(await place({ expectedPriceNgn })).toMatchObject({ kind: "price_changed" });
+    }
+    expect(await balance()).toBe(25_000);
+    expect(await database.select().from(orders)).toHaveLength(0);
+    expect(await database.select().from(walletTransactions)).toHaveLength(0);
+    expect(mocks.add).not.toHaveBeenCalled();
+  });
+
+  it("refuses when the catalogue price changes in either direction", async () => {
+    for (const perThousand of [1499, 1501]) {
+      mocks.find.mockResolvedValueOnce({ listing: { ...LISTING, perThousand }, snapshot: { fetchedAt: new Date().toISOString(), partial: false, degraded: null } });
+      expect(await place()).toMatchObject({ kind: "price_changed" });
+    }
+    expect(await balance()).toBe(25_000);
+    expect(await database.select().from(walletTransactions)).toHaveLength(0);
+    expect(mocks.add).not.toHaveBeenCalled();
+  });
+
+  it("replays a legacy or differently priced retry without consulting the supplier or charging again", async () => {
+    expect((await place()).kind).toBe("created");
+    mocks.find.mockClear();
+    expect(await place({ expectedPriceNgn: undefined })).toMatchObject({ kind: "replay", order: { amount: 1500 } });
+    expect(await place({ expectedPriceNgn: 9999 })).toMatchObject({ kind: "replay", order: { amount: 1500 } });
+    expect(mocks.find).not.toHaveBeenCalled();
+    expect(mocks.add).toHaveBeenCalledTimes(1);
+    expect(await balance()).toBe(23_500);
   });
 
   it("answers cleanly when nothing is configured to fulfil a boost", async () => {

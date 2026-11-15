@@ -23,6 +23,39 @@ beforeEach(() => {
   mocks.page.mockResolvedValue({ rows: [], nextCursor: null, searchLimited: false });
 });
 
+describe("controlled digital browse burst (mocked, no network or purchases)", () => {
+  it("coalesces 100 users while keeping auth and rate limiting per user", async () => {
+    let user = 0;
+    mocks.auth.mockImplementation(async () => ({ id: `user-${++user}` }));
+    mocks.page.mockImplementation(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      return { rows: [{ id: "fixture", name: "Fixture", quantity: 1 }], nextCursor: null, searchLimited: false };
+    });
+    const starts = Array.from({ length: 100 }, () => performance.now());
+    const responses = await Promise.all(starts.map(async (start) => {
+      const response = await GET(request());
+      return { status: response.status, ms: performance.now() - start };
+    }));
+    const times = responses.map((r) => r.ms).sort((a, b) => a - b);
+    console.info(`mock digital burst: users=100 status200=${responses.filter((r) => r.status === 200).length} supplierCalls=${mocks.page.mock.calls.length} p50=${times[49].toFixed(1)}ms p95=${times[94].toFixed(1)}ms`);
+    expect(responses.every((r) => r.status === 200)).toBe(true);
+    expect(mocks.auth).toHaveBeenCalledTimes(100);
+    expect(mocks.rate).toHaveBeenCalledTimes(100);
+    expect(mocks.page).toHaveBeenCalledTimes(1);
+    await GET(request());
+    expect(mocks.page).toHaveBeenCalledTimes(2); // no persistent stock cache
+  });
+  it("keeps distinct cursors separate and propagates a shared supplier throttle", async () => {
+    mocks.page.mockImplementation(async () => { await new Promise((r) => setTimeout(r, 5)); throw new ProviderError("private", { provider: "foxreload", status: 429 }); });
+    const [a, b, c] = await Promise.all([GET(request("?cursor=a")), GET(request("?cursor=a")), GET(request("?cursor=b"))]);
+    expect([a.status, b.status, c.status]).toEqual([429, 429, 429]);
+    expect(a.headers.get("retry-after")).toBe("60");
+    expect(mocks.page).toHaveBeenCalledTimes(2);
+    await GET(request("?cursor=a"));
+    expect(mocks.page).toHaveBeenCalledTimes(3); // errors aren't cached
+  });
+});
+
 describe("read-only digital catalogue route", () => {
   it("requires an authenticated user and blocks previews before provider access", async () => {
     mocks.auth.mockResolvedValueOnce(null);

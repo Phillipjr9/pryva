@@ -16,6 +16,8 @@ export function StarsPurchase({ userId, available = true, prices = [], loadingPr
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [storageReady, setStorageReady] = useState(false);
+  const cleanUsername = username.trim().replace(/^@/, "");
+  const validUsername = /^[A-Za-z0-9_]{5,32}$/.test(cleanUsername);
 
   useEffect(() => {
     try {
@@ -47,10 +49,9 @@ export function StarsPurchase({ userId, available = true, prices = [], loadingPr
   async function submit(existing?: Attempt) {
     let current = existing;
     if (!current) {
-      const clean = username.trim().replace(/^@/, "");
-      if (!quote || !/^[A-Za-z0-9_]{5,32}$/.test(clean)) { setMessage("Enter a Telegram username of 5–32 letters, numbers or underscores."); return; }
+      if (!quote || !validUsername) { setMessage("Enter a Telegram username of 5–32 letters, numbers or underscores."); return; }
       if (Date.parse(quote.expiresAt) <= Date.now()) { setMessage("This quote expired. Get a new quote."); setQuote(null); return; }
-      current = { quote, username: clean, requestId: crypto.randomUUID() };
+      current = { quote, username: cleanUsername, requestId: crypto.randomUUID() };
       try { localStorage.setItem(storageKey, JSON.stringify(current)); } catch { setMessage("Purchase recovery storage is unavailable. Nothing was charged."); return; }
       setAttempt(current);
     }
@@ -77,6 +78,7 @@ export function StarsPurchase({ userId, available = true, prices = [], loadingPr
         <label htmlFor="stars-username" className="block text-meta font-semibold">Recipient Telegram username</label>
         <input id="stars-username" value={username} onChange={(e) => setUsername(e.target.value)} placeholder="@username" autoComplete="off" maxLength={33} className="min-h-11 w-full rounded-xl border border-line bg-white px-3 py-2 text-ink" />
         <p className="text-meta text-ink-2">Use the recipient’s public Telegram username, not their phone number. Double-check it before paying.</p>
+        {validUsername && <p className="text-meta text-ink-2"><a href={`https://t.me/${cleanUsername}`} target="_blank" rel="noopener noreferrer" className="font-semibold text-lav-700 underline">Open @{cleanUsername} in Telegram</a> to check the name and profile picture. Pryva cannot automatically verify this recipient.</p>}
         {prices.length > 0 && <fieldset><legend className="text-meta font-semibold text-ink">Choose a Stars amount</legend><div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">{prices.map((item) => <button key={item.quantity} type="button" aria-pressed={quantity === String(item.quantity)} onClick={() => { setQuantity(String(item.quantity)); setQuote(null); }} className={`min-h-16 rounded-xl border p-3 text-left ${quantity === String(item.quantity) ? "border-lav-500 bg-lav-50 text-lav-800" : "border-line bg-white text-ink"}`}><span className="block font-semibold">★ {item.quantity.toLocaleString("en-NG")}</span><span className="text-meta">{loadingPrices ? "Checking…" : item.amount === null ? "Price unavailable" : `₦${item.amount.toLocaleString("en-NG")}`}</span></button>)}</div></fieldset>}
         <label htmlFor="stars-quantity" className="block text-meta font-semibold">Or enter a custom number of Stars</label>
         <input id="stars-quantity" type="number" min="1" max="1000000" step="1" required value={quantity} onChange={(e) => { setQuantity(e.target.value); setQuote(null); }} className="min-h-11 w-full rounded-xl border border-line bg-white px-3 py-2 text-ink" />
@@ -85,7 +87,7 @@ export function StarsPurchase({ userId, available = true, prices = [], loadingPr
       {quote ? <div className="space-y-3 border-t border-line pt-4">
         <p className="font-semibold">{quote.quantity.toLocaleString("en-NG")} Stars · ₦{quote.amount.toLocaleString("en-NG")}</p>
         <p className="text-meta text-ink-3">Quote expires {new Date(quote.expiresAt).toLocaleTimeString()}. Availability and price are rechecked before charging.</p>
-        <p className="text-meta text-ink-2">Confirm the recipient above carefully. Payment comes from your Pryva wallet.</p>
+        <p className="text-meta text-ink-2">Recipient: <strong>{validUsername ? `@${cleanUsername}` : "Enter a valid username above"}</strong>. Check the account carefully before paying from your Pryva wallet.</p>
         <button type="button" disabled={busy} onClick={() => void submit()} className="btn btn-primary min-h-11 disabled:cursor-not-allowed disabled:opacity-50">Confirm and pay ₦{quote.amount.toLocaleString("en-NG")}</button>
       </div> : null}
     </> : null}

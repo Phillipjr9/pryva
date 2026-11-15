@@ -6,6 +6,20 @@ import { StarsPurchase } from "@/app/dashboard/telegram-stars/StarsPurchase";
 afterEach(() => { cleanup(); localStorage.clear(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 describe("Telegram Stars purchase UI", () => {
+  it("links only valid usernames to their exact Telegram profile and updates on edits", async () => {
+    render(<StarsPurchase userId="buyer" />);
+    const input = await screen.findByLabelText("Recipient Telegram username");
+    fireEvent.change(input, { target: { value: "@monk_123" } });
+    const link = screen.getByRole("link", { name: "Open @monk_123 in Telegram" });
+    expect(link.getAttribute("href")).toBe("https://t.me/monk_123");
+    expect(link.getAttribute("rel")).toBe("noopener noreferrer");
+    expect(screen.getByText(/cannot automatically verify this recipient/)).toBeTruthy();
+    fireEvent.change(input, { target: { value: "@other_user" } });
+    expect(screen.queryByRole("link", { name: "Open @monk_123 in Telegram" })).toBeNull();
+    expect(screen.getByRole("link", { name: "Open @other_user in Telegram" }).getAttribute("href")).toBe("https://t.me/other_user");
+    fireEvent.change(input, { target: { value: "evil.com/path" } });
+    expect(screen.queryByRole("link", { name: /Open .* in Telegram/ })).toBeNull();
+  });
   it("quotes the selected amount, confirms username and sends one stable request", async () => {
     const fetchMock = vi.fn().mockImplementation(async (url: string) => url.endsWith("quote")
       ? { ok: true, json: async () => ({ ok: true, quote: { id: "quote-1", quantity: 100, amount: 3255, expiresAt: "2099-01-01T00:00:00Z" } }) }
@@ -15,6 +29,7 @@ describe("Telegram Stars purchase UI", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Get current price" }));
     expect(await screen.findByText(/100 Stars · ₦3,255/)).toBeTruthy();
     fireEvent.change(screen.getByLabelText("Recipient Telegram username"), { target: { value: "@monk_123" } });
+    expect(screen.getByText("@monk_123", { selector: "strong" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Confirm and pay ₦3,255" }));
     expect(await screen.findByText(/Delivery not yet confirmed/)).toBeTruthy();
     expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toMatchObject({ quoteId: "quote-1", username: "monk_123", requestId: expect.any(String) });

@@ -50,7 +50,7 @@ describe("live service recovery", () => {
       const feed = new URL(url, "https://example.test").searchParams.get("feed");
       if (feed !== "social") return Promise.resolve(live());
       return Promise.resolve(++socialReads === 1
-        ? Response.json({ ok: true, country: "us", live: true, partial: true, items: [social] })
+        ? Response.json({ ok: true, country: "us", live: true, partial: true, fetchedAt: "2026-11-12T10:00:00.000Z", items: [{ ...social, stock: 7 }] })
         : Response.json({ error: "down" }, { status: 500 }));
     }));
     const { result, rerender } = renderHook(({ revision }) => useLiveServiceExplorer("us", revision, false), { initialProps: { revision: 0 } });
@@ -59,6 +59,9 @@ describe("live service recovery", () => {
     rerender({ revision: 1 });
     await act(async () => { await vi.advanceTimersByTimeAsync(0); });
     expect(result.current?.items.map((item) => item.name)).toContain("Available boost");
+    expect(result.current?.items.find((item) => item.id === social.id)?.stock).toBe(7);
+    expect(result.current?.fetchedAt).toBe("2026-11-12T10:00:00.000Z");
+    expect(result.current?.failed).toBe(true);
     expect(result.current?.reason).toBe("error");
   });
 

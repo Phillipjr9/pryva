@@ -125,21 +125,18 @@ export function ServiceCard({ item, countryName }: { item: ExplorerItem; country
           {" · "}
           <span>{priceLine}</span>
         </p>
-        {/* OTP stock is the live count for this app's selected pool. Keep it
-            visible on phones too; hiding UnitsStatus at the mobile breakpoint made
-            a live listing look empty even when the count was positive. */}
-        {item.category === "verification" && item.source === "live" && (
-          <p className="mt-0.5 break-words text-micro text-ink-3 sm:hidden">
-            <span className="font-semibold">Stocks left:</span> {formatUnitCount(item.stock, "Not reported")}
-          </p>
-        )}
+        {/* Show supplier-reported stock on mobile as well as desktop. A count
+            is a snapshot, not a reservation or a guarantee of availability. */}
+        <p className="mt-0.5 break-words text-micro text-ink-3 sm:hidden">
+          <span className="font-semibold">Stock reported:</span> {formatUnitCount(item.stock, "Not reported")}
+        </p>
         <p className="mt-1 hidden text-meta text-ink-3 sm:block">{item.description}</p>
         {/* Variants of one product differ by refill and order bounds, so a phone
             needs that line as much as a desktop does — one node, not two. */}
         <p className="mt-0.5 break-words text-micro leading-relaxed text-ink-3 sm:mt-3">{item.detail ?? coverage}</p>
       </div>
       <div className="w-full sm:mt-auto sm:pt-3">
-        <div className="hidden sm:mt-2 sm:block"><UnitsStatus stock={item.stock} owned={item.myUnits} /></div>
+        <div className="hidden sm:mt-2 sm:block"><UnitsStatus stock={item.stock} /></div>
         {action ? (
           <Link
             href={action.href}
@@ -870,7 +867,7 @@ export function ServiceExplorer({
                 <button type="button" onClick={() => setVisible((current) => current + PAGE_SIZE)} className="inline-flex items-center gap-2 rounded-full border border-line bg-white px-4 py-2.5 text-meta font-semibold text-ink-2 transition-colors hover:border-lav-300 hover:text-lav-700">Show more <span className="text-ink-3">({filtered.length - visible} remaining)</span></button>
               </div>
             )}
-            <p className="mt-5 border-t border-line pt-4 text-micro leading-relaxed text-ink-3">Stock means available inventory. My units means your remaining purchased units. Unknown and not tracked are not the same as zero. Listings do not guarantee platform support or verified coverage.</p>
+            <p className="mt-5 border-t border-line pt-4 text-micro leading-relaxed text-ink-3">Stock counts are reported snapshots and may change; they are not reserved. Unknown means a count was not reported, not zero. Listings do not guarantee platform support or verified coverage.</p>
           </section>
         </>
       )}

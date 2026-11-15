@@ -316,6 +316,39 @@ describe("supplier client: money-spending safety", () => {
     expect(fetchMock).toHaveBeenCalledTimes(27);
   });
 
+  it("rejects a page walk when supplier pagination metadata changes midway", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockImplementation(async (url: string) => {
+      const page = Number(new URL(url).searchParams.get("pageIndex"));
+      return jsonResponse({ data: { items: [{ code: String(page), name: `Account ${page}`, price: 1 }], totalCount: page === 1 ? 2 : 3, totalPages: 2, pageIndex: page, pageSize: 1 } });
+    }));
+    await expect(readBulkaccCatalog()).rejects.toMatchObject({ code: "bad_response" });
+  });
+
+  it("rejects repeated listings across pages even when unchanged totals and malformed rows hide a shift", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockImplementation(async (url: string) => {
+      const page = Number(new URL(url).searchParams.get("pageIndex"));
+      const items = page === 1
+        ? [{ code: "1", name: "First", price: 1 }, { code: "bad code!", name: "Bad", price: 1 }]
+        : [{ code: "1", name: "First", price: 1 }, { code: "3", name: "Third", price: 1 }];
+      return jsonResponse({ data: { items, totalCount: 4, totalPages: 2, pageIndex: page, pageSize: 2 } });
+    }));
+    await expect(readBulkaccCatalog()).rejects.toMatchObject({ code: "bad_response" });
+  });
+
+  it("keeps the last complete snapshot stale when pages shift during refresh", async () => {
+    vi.useFakeTimers();
+    let shifted = false;
+    vi.stubGlobal("fetch", vi.fn().mockImplementation(async (url: string) => {
+      const page = Number(new URL(url).searchParams.get("pageIndex"));
+      const code = page === 1 || shifted ? "1" : "2";
+      return jsonResponse({ data: { items: [{ code, name: `Account ${code}`, price: 1, inStock: 3 }], totalCount: 2, totalPages: 2, pageIndex: page, pageSize: 1 } });
+    }));
+    const complete = await readBulkaccCatalog();
+    shifted = true;
+    await vi.advanceTimersByTimeAsync(300_001);
+    expect(await readBulkaccCatalog()).toMatchObject({ products: complete.products, checkedAt: complete.checkedAt, stale: true });
+  });
+
   it("backs off catalogue reads after a supplier 429 without retrying a purchase", async () => {
     vi.useFakeTimers();
     const fetchMock = vi.fn()

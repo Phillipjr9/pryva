@@ -207,11 +207,11 @@ function withBudget<T>(work: (signal: AbortSignal) => Promise<T>, ms: number): P
 
 /** Reads one supplier's catalogue. Throws when it cannot be read. */
 async function fetchOffers(
-  supplier: OtpSupplierId, country: string, regionName: string, signal?: AbortSignal, refresh = false,
+  supplier: OtpSupplierId, country: string, regionName: string, signal?: AbortSignal, refresh = false, freshCountry = false,
 ): Promise<{ offers: OtpOffer[]; partial: boolean }> {
   return supplier === "fleexa"
     ? { offers: await fleexaOffers(country, regionName), partial: false }
-    : bitcallOffers(country, regionName, signal, refresh);
+    : bitcallOffers(country, regionName, signal, refresh, freshCountry);
 }
 
 function mergeOtpOffer(existing: OtpOffer, next: OtpOffer): OtpOffer {
@@ -275,8 +275,8 @@ async function readLocalBitcallCountries(refresh: boolean): Promise<BitcallOtpCo
 }
 
 /** A shared cold read avoids re-fetching the country list for every destination. */
-function bitcallCountries(refresh: boolean): Promise<BitcallOtpCountryEntry[]> {
-  if (!persistentDatabaseConfigured()) return readLocalBitcallCountries(refresh);
+async function bitcallCountries(refresh: boolean): Promise<{ entries: BitcallOtpCountryEntry[]; partial: boolean }> {
+  if (!persistentDatabaseConfigured()) return { entries: await readLocalBitcallCountries(refresh), partial: false };
   const key = supplierCatalogueKey("bitcall-otp-countries", bitcallOtpIdentity());
   // Countries are a stable directory; they change slower than offers and are
   // needed for every country lookup. Share them so a cold instance does not
@@ -293,16 +293,12 @@ function bitcallCountries(refresh: boolean): Promise<BitcallOtpCountryEntry[]> {
       );
       // Populate local cache from shared so following local reads are consistent.
       countryCache = { at: Date.parse(snapshot.fetchedAt), entries: snapshot.entries };
-      return snapshot.entries;
+      return { entries: snapshot.entries, partial: snapshot.partial };
     } catch (error) {
-      // Shared layer may be stale (returns previous stale snapshot) or throw
-      // SnapshotUnavailable. Fall back to local coalescing rather than failing
-      // the country, but never hide a funding refusal behind stale data.
+      // An unavailable shared store may fall back to a local fresh read. Never
+      // silently upgrade an explicitly stale shared directory to healthy.
       if (error && typeof error === "object" && "code" in error && (error as { code?: string }).code === "23505") throw error;
-      // If shared returned stale snapshot, it is thrown as value with partial:true inside readSupplierCatalogue? Actually readSupplierCatalogue maps stale to partial:outage.
-      // That still reaches caller as successful snapshot (with partial). So this catch is only for true unavailability.
-      // Use local path which has its own stale-while-error behaviour (3x TTL window).
-      return readLocalBitcallCountries(refresh);
+      return { entries: await readLocalBitcallCountries(true), partial: false };
     }
   })();
 }
@@ -362,16 +358,20 @@ function bitcallCodesForCountry(entries: BitcallOtpCountryEntry[], country: stri
   return { codes: [...codes], partial };
 }
 
-async function bitcallOffers(country: string, regionName: string, signal?: AbortSignal, refresh = false): Promise<{ offers: OtpOffer[]; partial: boolean }> {
+async function bitcallOffers(country: string, regionName: string, signal?: AbortSignal, refresh = false, freshCountry = false): Promise<{ offers: OtpOffer[]; partial: boolean }> {
   if (!isBitcallConfigured()) return { offers: [], partial: false };
   if (bitcallCatalogueRetryAt > Date.now()) {
     throw new BitcallError("OTP catalogue is cooling down", 429, "LOCAL_RATE_BUDGET", null, [],
       Math.ceil((bitcallCatalogueRetryAt - Date.now()) / 1000));
   }
 
-  const countries = await bitcallCountries(refresh);
+  const countries = freshCountry
+    ? { entries: await fetchBitcallCountriesRaw(), partial: false }
+    : await bitcallCountries(refresh);
   if (signal?.aborted) throw new BitcallError("OTP catalogue read expired", 502, "CATALOGUE_INCOMPLETE");
-  const { codes, partial } = bitcallCodesForCountry(countries, country, regionName);
+  const directory = bitcallCodesForCountry(countries.entries, country, regionName);
+  const { codes } = directory;
+  const partial = countries.partial || directory.partial;
   const seen = new Map<string, { app: string | null; entry: BitcallOtpOffer }>();
 
   // The documented country_code filter makes each pool in the response an
@@ -487,6 +487,7 @@ async function readLocalOtpOffersForSupplier(
   regionName: string,
   budgetMs: number = CATALOGUE_BUDGET_MS,
   refresh = false,
+  freshCountry = false,
 ): Promise<OtpOfferRead> {
   const key = `${supplier}:${country}`;
   const cached = catalogueCache.get(key);
@@ -505,7 +506,7 @@ async function readLocalOtpOffersForSupplier(
 
   const load = async (): Promise<OtpOfferRead> => {
     try {
-      const result = await withBudget((signal) => fetchOffers(supplier, country, regionName, signal, refresh), budgetMs);
+      const result = await withBudget((signal) => fetchOffers(supplier, country, regionName, signal, refresh, freshCountry), budgetMs);
       const offers = rankWithinSupplier(result.offers);
       const at = Date.now();
       // An older request, or one started before cache invalidation, must not
@@ -561,8 +562,9 @@ export async function readOtpOffersForSupplier(
     const snapshot = await readSupplierCatalogue(
       sharedKey,
       async () => {
-        const offers = rankWithinSupplier(await withBudget((signal) => fetchOffers(supplier, country, regionName, signal, true), budgetMs));
-        return { offers, fetchedAt: new Date().toISOString(), partial: false, degraded: null };
+        const result = await withBudget((signal) => fetchOffers(supplier, country, regionName, signal, true), budgetMs);
+        return { offers: rankWithinSupplier(result.offers), fetchedAt: new Date().toISOString(),
+          partial: result.partial, degraded: result.partial ? "outage" as const : null };
       },
       5 * 60_000,
     );
@@ -595,6 +597,14 @@ export async function readOtpOffersForSupplier(
     }
     return { offers: [], errorCode: errorCodeOf(error), partial: false, degraded: "outage", retryAfterSeconds };
   }
+}
+
+/** Checkout must not reuse the shared browsing snapshot or an in-flight browse. */
+export async function readFreshOtpOffersForCheckout(
+  supplier: OtpSupplierId, country: string, regionName: string, budgetMs: number = CATALOGUE_BUDGET_MS,
+): Promise<OtpOfferRead> {
+  if (!otpSupplierConfigured(supplier)) return { offers: [], errorCode: "NOT_CONFIGURED" };
+  return readLocalOtpOffersForSupplier(supplier, country, regionName, budgetMs, true, true);
 }
 
 export async function otpOffersForSupplier(

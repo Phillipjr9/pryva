@@ -419,12 +419,9 @@ describe("eSIM catalogue reads", () => {
         partial: true,
         partialReason: "budget",
       });
-      const cut = await readEsimCatalog(true);
-
-      // Thirty minutes of a cap is enough: after that the shorter list stands,
-      // marked partial, rather than a half-hour-old catalogue pretending to be live.
-      expect(cut.offers).toHaveLength(1);
-      expect(cut.partial).toBe(true);
+      // A budget-cut walk is not a complete catalogue and an old snapshot is
+      // not fresh enough to stand in for it: fail closed rather than publish it.
+      await expect(readEsimCatalog(true)).rejects.toThrow("eSIM catalog unavailable");
     } finally {
       vi.useRealTimers();
     }

@@ -19,6 +19,7 @@ export type BoostOrderResult =
   | { kind: "replay"; order: Order }
   | { kind: "pending"; orderId: string; reference: string }
   | { kind: "invalid"; error: string }
+  | { kind: "price_changed"; error: string }
   | { kind: "unavailable"; error: string }
   /** Nothing is configured to fulfil this, so there is nothing to sell yet. */
   | { kind: "disabled"; error: string }
@@ -49,6 +50,8 @@ export async function placeBoostOrder(input: {
   itemId: string;
   link: string;
   quantity: number;
+  /** Whole-naira amount the customer saw; never used as the charged price. */
+  expectedPriceNgn?: number;
   /** Client-supplied, stable across a retry of the same attempt. */
   requestId: string;
 }): Promise<BoostOrderResult> {
@@ -62,15 +65,30 @@ export async function placeBoostOrder(input: {
   const [existing] = await db.select().from(orders)
     .where(and(eq(orders.userId, input.userId), eq(orders.requestId, input.requestId))).limit(1);
   if (existing) return replay(existing);
+  // Older saved attempts may not contain the displayed amount. They must still
+  // replay an existing order above, but can never create a new unpriced order.
+  if (typeof input.expectedPriceNgn !== "number" || !Number.isSafeInteger(input.expectedPriceNgn) || input.expectedPriceNgn < 1 || input.expectedPriceNgn > 2_147_483_647) {
+    return { kind: "price_changed", error: "Check your orders, then refresh and confirm the current price before trying again." };
+  }
   if (!isSmmPanelConfigured()) return { kind: "disabled", error: DISABLED };
   const found = await findBoostListing(input.itemId).catch(() => null);
   if (!found) return { kind: "invalid", error: "That boosting service is no longer available." };
-  const { listing } = found;
+  const { listing, snapshot } = found;
+  // Browsing may use an older snapshot while a refresh is pending or failed.
+  // Never start a paid, non-idempotent supplier order from that fallback. The
+  // normal shared catalogue lifetime is 30 seconds; this is not a reservation.
+  const age = Date.now() - Date.parse(snapshot.fetchedAt);
+  if (snapshot.partial || snapshot.degraded || !Number.isFinite(age) || age < -60_000 || age >= 30_000) {
+    return { kind: "unavailable", error: "Current boosting availability could not be confirmed. Please try again shortly." };
+  }
   const problem = quantityProblem(input.quantity, listing.min, listing.max);
   if (problem) return { kind: "invalid", error: problem };
   if (listing.perThousand === null) return { kind: "unavailable", error: "This boosting service is not available right now." };
   const total = totalForQuantity(listing.perThousand, input.quantity);
-  if (total <= 0) return { kind: "unavailable", error: "This boosting service is not available right now." };
+  if (!Number.isSafeInteger(total) || total <= 0 || total > 2_147_483_647) return { kind: "unavailable", error: "This boosting service is not available right now." };
+  if (total !== input.expectedPriceNgn) {
+    return { kind: "price_changed", error: "The price may have changed. Check your orders, then refresh and confirm the current price before trying again." };
+  }
 
   const reference = makeReference("PRY");
   const orderId = randomUUID();

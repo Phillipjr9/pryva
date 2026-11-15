@@ -260,3 +260,134 @@ this investigation. Obtain the affected page/category, country, approximate UTC
 time and sanitized error or screenshot, then correlate with runtime logs and an
 authenticated, read-only catalogue response. Do not request or share credentials,
 cookies, authorization headers or complete supplier payloads.
+
+## 2026-11-12 cross-service follow-up — local only
+
+This is a source-code audit, not a production timing measurement. Catalogue
+families differ and are not interchangeable:
+
+- Accounts: a shared combined snapshot and partial candidate exist; supplier
+  pages are walked sequentially. An interrupted walk restarts at page one, so
+  a large catalogue can still exhaust its request budget before publishing a
+  first complete snapshot. Durable, consistency-checked resumable refresh is
+  still needed; displaying globally sorted partial pages as complete would be
+  misleading. Checkout independently verifies stock and price.
+- Number verification: country and per-country offers use shared snapshots in
+  persistent deployments. A type/shape error in the shared offer refresh prevented
+  this branch from building and would have broken that refresh. The result is now
+  unpacked correctly; partial walks and stale country directories cannot be
+  published as healthy. Paid checkout now has an explicit independent fresh
+  country and offer read, then retains its exact-offer and margin checks.
+- eSIM: shared raw supplier snapshots coexist with a local priced cache; a
+  failed/partial walk cannot replace the complete shared copy. Cold reads and
+  multi-page supplier budgets can still delay availability.
+- Rentals and free inbox listings use separately shared source snapshots; social
+  boosts have a shared snapshot. Hub requests can select feeds independently.
+- Mobile data uses a shared snapshot with explicit stale/incomplete status and
+  remains browse-only; no unfinished payment path was enabled.
+- Digital products use supplier cursor pages and bounded browser concurrency;
+  category/search/cursor reads still need cross-instance caching and supplier
+  quota review. Cursor pages alone do not guarantee a consistent complete global
+  sort or a resumable supplier crawl.
+- Residential proxy browse previously made two live supplier calls per visitor.
+  It now uses a short-lived supplier-identity-scoped shared snapshot, displays a
+  stale warning and supports retry after the indicated cooldown. No order or
+  customer-specific data is cached. Proxy checkout continues to read the live
+  provider catalogue and checks the expected price before reserving funds.
+- Gift-card, subscription, airtime and other service-specific entry/quote paths
+  vary; a complete provider-by-provider audit of every detail and purchase path
+  remains outstanding. Do not treat the above changes as a universal pagination
+  or all-catalogue fix.
+
+Shared snapshots require the existing `catalog_snapshots` migration. A first
+cold read can still wait on a supplier or a sleeping database, a missing snapshot
+can still fail, and a shared cache does not remove supplier quotas or guarantee
+100-user capacity. Compare p50/p95 response time and 429/5xx rates for cold and
+warm reads, database pool/connection metrics, and supplier errors before changing
+hosting capacity. Use a controlled staging test with no real paid actions; do not
+stress production providers without authorization. Verify the active production
+commit and migrations before interpreting its behaviour or promoting changes.
+
+Local validation for this follow-up: the focused proxy, OTP, shared snapshot and
+fulfilment tests passed (9 files, 102 tests); TypeScript, ESLint and production
+build passed. The full suite passed 3,492 tests and failed 9: one eSIM catalogue
+test and eight Telegram Stars order tests. Running those same two test files
+against the untouched `b440e318` base reproduced all nine failures. This is a
+local comparison, not a live supplier test. The proxy test coalesces 20 calls in
+one process; it is not a 100-user load or multi-instance capacity test.
+
+## Further investigation — current working tree (not deployed)
+
+- Digital product, root-category and child-category supplier calls now share
+  identical in-flight reads within one process, after each user's authentication
+  and rate limit. Keys include the supplier identity and every page/filter
+  parameter; failures (including 429 and its cooldown) propagate normally, and
+  neither results nor errors are cached after completion. This does not coordinate
+  across serverless instances or reduce the number of distinct searches.
+- The account walker now rejects changes to total count, page count or page size
+  during a walk. This detects some pagination drift but cannot detect substitutions
+  with unchanged totals. **Durable resumable account refresh is not implemented**:
+  a crashed or timed-out walk still restarts. Supplier page-number pagination has
+  no revision token; a safe implementation needs leased, bounded persisted progress,
+  a drift policy, expiry, and tests across instances before publishing. Checkout
+  must continue independently verifying current stock and price.
+- A previously failing Stars settlement query selected an orders column from a
+  reservations-only query; PostgreSQL aborts the transaction, leaving confirmed
+  deliveries in review. Settlement now looks up the hold by user and request,
+  settles atomically, and requires a matching legacy debit if no hold exists.
+  Unknown outcomes still hold funds and do not trigger another supplier payment.
+  Three old tests were updated to assert the actual reservation model: balance
+  unchanged, funds reserved, no debit until delivery. The eSIM baseline test was
+  corrected to assert the current fail-closed policy after its last-good snapshot
+  expires; no eSIM purchase safeguards were relaxed. These financial changes need
+  review and deployment; no production order was touched or reconciled.
+- A single-process Vitest fixture invoked the real digital browse route as 100
+  simulated users with mocked authentication, rate limiter and a supplier delayed
+  50 ms. It returned 100/100 HTTP 200, made 100 limiter checks and one supplier
+  call; p50 75.7 ms, p95 75.7 ms in one isolated run. A subsequent request made
+  another supplier call. Separate cursors and 429 propagation were also tested.
+  No network, real supplier or purchase was involved. This is neither a browser
+  test nor a production, real-database, multi-instance, cold-start or capacity test.
+- Vercel's latest promoted production deployment remained `d8a7df1092e94cf835b4f537a482b0a39641f3bd`; the production build from
+  `b440e318a4da83a02e631e5085f8fb9e5b4b3213` failed at OTP TS2345. Vercel's
+  build log shows the migration command ran before that failed build and reported
+  49 migrations recorded. The working tree fixes the type error and built locally,
+  but has not been deployed. The connector exposes no runtime performance metrics;
+  Speed Insights had no data. There is insufficient evidence to attribute actual
+  slowness to CPU, database wake-up, a supplier, or any particular route.
+- Full suite passed 362 files / 3,505 tests; an additional regression test and a hold-identity check were
+  added afterward; the Stars file passed 18 tests, typecheck and targeted lint
+  passed again. Full lint and build passed before those final changes; diff check
+  passed afterward. No live traffic test,
+  deployment, production configuration change, paid order or wallet mutation was
+  made. Recheck the production commit and migration state immediately before any
+  release; investigate real runtime timings and existing Stars review orders using
+  authorized, read-only operational procedures before manual reconciliation.
+
+## Further local checkout and account checks
+
+- The account walker now rejects a product repeated across separate pages, even
+  when totals are unchanged and malformed rows were skipped. A failed refresh
+  retains the last complete snapshot as stale. This is one more drift signal,
+  not a consistent snapshot guarantee, and is not resumable crawling.
+- Boost purchase now rejects a partial, degraded, invalid-dated, or at least
+  30-second-old catalogue before charging or calling the panel. Browse may still
+  use the marked stale snapshot. The panel does not expose an inventory count,
+  and a recent snapshot cannot guarantee that the service remains available.
+- Repository review: accounts resolve individual listings before validating stock;
+  Bitcall OTP re-reads the offer and requires a positive count; reviewed FoxReload
+  code, eSIM, top-up and Stars purchases re-read their product and recompute price
+  and quantity before debit; proxies re-read the status and plans before debit;
+  Bitcall eSIM re-quotes its plan but does not report a numeric inventory. These
+  are code-path observations, not a live-supplier or production verification.
+  New database-backed mocked tests cover stock disappearing, being unknown or the
+  product read failing between quote and checkout for the four FoxReload paths.
+- Boost checkout now sends the displayed total and refuses a new order if it
+  differs from the server's recalculated price. A retry of an existing order is
+  resolved before the price check, including legacy attempts without an amount;
+  a legacy request cannot start a new unpriced order. The browser retains its
+  recovery ID after a conflict or uncertain response. This is local, not deployed;
+  stale open pages may need a refresh before starting a new order.
+- No live purchases, supplier calls, deployment or production changes were made
+  for these additional checks. The complete outstanding list remains in
+  `AUTONOMY_AUDIT.md`.

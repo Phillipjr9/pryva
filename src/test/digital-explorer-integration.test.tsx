@@ -62,7 +62,8 @@ describe("digital listings in service categories", () => {
     expect(screen.getAllByRole("heading", { name: "Netflix Gift Card" })).toHaveLength(1);
     await waitFor(() => {
       const card = screen.getByRole("heading", { name: "Netflix Gift Card" }).closest("article")!;
-      expect(within(card).getByRole("button", { name: "Ordering paused" })).toHaveProperty("disabled", true);
+      expect(within(card).getByText(/Out of stock \(reported\)/)).toBeTruthy();
+      expect(within(card).getByRole("link", { name: "Check price and availability" }).getAttribute("href")).toBe(`/dashboard/digital-codes?product=${id("a")}`);
     });
     expect(screen.queryByRole("heading", { name: "Mystery code" })).toBeNull();
     expect(screen.queryByText("Wallet gift manager")).toBeNull();

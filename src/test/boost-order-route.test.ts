@@ -42,7 +42,7 @@ function post(body: unknown, headers: Record<string, string> = {}) {
   });
 }
 
-const valid = { itemId: ITEM, link: "https://instagram.com/ada", quantity: 1_000, requestId: REQUEST };
+const valid = { itemId: ITEM, link: "https://instagram.com/ada", quantity: 1_000, expectedPriceNgn: 1_500, requestId: REQUEST };
 
 const ORDER = {
   id: "order-1",
@@ -110,6 +110,11 @@ describe("POST /api/boosts/order", () => {
       { ...valid, quantity: 0 },
       { ...valid, quantity: 1.5 },
       { ...valid, quantity: "1000" },
+      { ...valid, expectedPriceNgn: "1500" },
+      { ...valid, expectedPriceNgn: 0 },
+      { ...valid, expectedPriceNgn: 1.5 },
+      { ...valid, expectedPriceNgn: null },
+      { ...valid, expectedPriceNgn: 2_147_483_648 },
       { ...valid, requestId: "not-a-uuid" },
       { ...valid, requestId: undefined },
       [1, 2, 3],
@@ -155,8 +160,23 @@ describe("POST /api/boosts/order", () => {
     expect(data).toMatchObject({ ok: true, replayed: false, balance: 23_500 });
     expect(data.order).toMatchObject({ reference: "PRY-BOOST1", amount: 1_500, quantity: 1_000 });
     expect(mocks.place).toHaveBeenCalledWith({
-      userId: "user-1", itemId: ITEM, link: "https://instagram.com/ada", quantity: 1_000, requestId: REQUEST,
+      userId: "user-1", itemId: ITEM, link: "https://instagram.com/ada", quantity: 1_000, expectedPriceNgn: 1_500, requestId: REQUEST,
     });
+  });
+
+  it("returns a conflict when the confirmed amount no longer matches", async () => {
+    mocks.place.mockResolvedValueOnce({ kind: "price_changed", error: "Check your orders and refresh." });
+    const response = await POST(post(valid));
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({ ok: false, code: "PRICE_CHANGED" });
+  });
+
+  it("passes a legacy request without a price through for replay only", async () => {
+    mocks.place.mockResolvedValueOnce({ kind: "replay", order: ORDER });
+    const response = await POST(post({ ...valid, expectedPriceNgn: undefined }));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ replayed: true });
+    expect(mocks.place).toHaveBeenCalledWith({ userId: "user-1", itemId: ITEM, link: "https://instagram.com/ada", quantity: 1_000, requestId: REQUEST });
   });
 
   it("flags a replay so the interface never implies a second charge", async () => {

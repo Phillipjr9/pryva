@@ -366,18 +366,33 @@ export async function readBulkaccCatalog(): Promise<BulkaccCatalog> {
     let skipped = 0;
     const checkedAt = new Date().toISOString();
     const deadline = Date.now() + CATALOG_CRAWL_DEADLINE_MS;
+    let expected: { totalCount: number; totalPages: number; pageSize: number } | null = null;
     for (let page = 1; page <= MAX_CATALOG_PAGES; page++) {
       if (Date.now() >= deadline) throw new BulkaccError("Catalogue refresh deadline reached", "timeout", 504);
       const result = await listProducts(page);
       if (result.pageIndex !== page || result.totalPages < page || result.totalPages > MAX_CATALOG_PAGES) {
         throw new BulkaccError("Catalogue pagination stalled", "bad_response", 502);
       }
+      if (!expected) expected = { totalCount: result.totalCount, totalPages: result.totalPages, pageSize: result.pageSize };
+      else if (result.totalCount !== expected.totalCount || result.totalPages !== expected.totalPages || result.pageSize !== expected.pageSize) {
+        // This detects some concurrent feed changes, not all: page-number APIs
+        // without a revision token cannot prove a stable point-in-time walk.
+        throw new BulkaccError("Catalogue changed during refresh", "bad_response", 502);
+      }
       rawCount += result.rawCount;
       skipped += result.skipped;
       let added = 0;
+      const currentPage = new Set<string>();
       for (const product of result.items) {
-        if (seen.has(product.code)) continue;
+        if (seen.has(product.code)) {
+          // The same listing on two pages may mean the feed shifted during the
+          // walk, even when totals stayed unchanged. Never publish that walk as
+          // a trustworthy snapshot, including when malformed rows were skipped.
+          if (!currentPage.has(product.code)) throw new BulkaccError("Catalogue changed during refresh", "bad_response", 502);
+          continue;
+        }
         seen.add(product.code);
+        currentPage.add(product.code);
         products.push(product);
         added++;
       }

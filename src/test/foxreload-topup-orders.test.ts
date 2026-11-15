@@ -39,6 +39,32 @@ beforeEach(async () => {
 async function quote() { const result = await service.quoteTopup(USER, publicTopupId(OFFER.id), 2); if (result.kind !== "quote") throw new Error("no quote"); return result; }
 async function balance() { const [row] = await database.select({ balance: users.walletBalance }).from(users).where(eq(users.id, USER)); return row.balance; }
 describe("reviewed direct top-ups", () => {
+  it("rechecks stock when opening a quote without creating a purchase", async () => {
+    for (const quantity of [0, 1, null]) {
+      mocks.product.mockResolvedValueOnce({ ...PRODUCT, quantity });
+      expect(await service.quoteTopup(USER, publicTopupId(OFFER.id), 2)).toMatchObject({ code: "unavailable" });
+    }
+    expect(await service.quoteTopup(USER, publicTopupId(OFFER.id), 2)).toMatchObject({ kind: "quote" });
+    expect(await balance()).toBe(20_000);
+    expect(await database.select().from(orders)).toHaveLength(0);
+    expect(await database.select().from(walletTransactions)).toHaveLength(0);
+    expect(mocks.create).not.toHaveBeenCalled();
+    expect(mocks.pay).not.toHaveBeenCalled();
+  });
+  it("refuses stale quotes when current supplier stock is insufficient or unreadable", async () => {
+    const q = await quote();
+    for (const quantity of [0, 1, null]) {
+      mocks.product.mockResolvedValueOnce({ ...PRODUCT, quantity });
+      expect(await service.buyTopup({ userId: USER, quoteId: q.id, requestId: REQUEST, note: NOTE })).toMatchObject({ code: "changed" });
+    }
+    mocks.product.mockRejectedValueOnce(new Error("supplier unavailable"));
+    expect(await service.buyTopup({ userId: USER, quoteId: q.id, requestId: REQUEST, note: NOTE })).toMatchObject({ code: "changed" });
+    expect(await balance()).toBe(20_000);
+    expect(await database.select().from(orders)).toHaveLength(0);
+    expect(await database.select().from(walletTransactions)).toHaveLength(0);
+    expect(mocks.create).not.toHaveBeenCalled();
+    expect(mocks.pay).not.toHaveBeenCalled();
+  });
   it("rejects unsafe fields, unknown delivery and incorrect product or currency", () => {
     expect(approvedTopupOffers({})).toEqual([]);
     expect(approvedTopupOffers({ FOXRELOAD_TOPUP_OFFERS: JSON.stringify([{ ...OFFER, terms: "" }]) })).toEqual([]);

@@ -39,6 +39,32 @@ beforeEach(async () => {
 async function quote() { const result = await service.quoteCode(USER, publicCodeId(OFFER.id)); if (result.kind !== "quote") throw new Error("no quote"); return result; }
 async function balance() { const [row] = await database.select({ balance: users.walletBalance }).from(users).where(eq(users.id, USER)); return row.balance; }
 describe("reviewed FoxReload code orders", () => {
+  it("rechecks stock when opening a quote without creating a purchase", async () => {
+    for (const quantity of [0, null]) {
+      mocks.product.mockResolvedValueOnce({ ...PRODUCT, quantity });
+      expect(await service.quoteCode(USER, publicCodeId(OFFER.id))).toMatchObject({ code: "unavailable" });
+    }
+    expect(await service.quoteCode(USER, publicCodeId(OFFER.id))).toMatchObject({ kind: "quote" });
+    expect(await balance()).toBe(20_000);
+    expect(await database.select().from(orders)).toHaveLength(0);
+    expect(await database.select().from(walletTransactions)).toHaveLength(0);
+    expect(mocks.create).not.toHaveBeenCalled();
+    expect(mocks.pay).not.toHaveBeenCalled();
+  });
+  it("refuses stale quotes when current supplier stock is insufficient or unreadable", async () => {
+    const q = await quote();
+    for (const quantity of [0, null]) {
+      mocks.product.mockResolvedValueOnce({ ...PRODUCT, quantity });
+      expect(await service.buyCode({ userId: USER, quoteId: q.id, requestId: REQUEST })).toMatchObject({ code: "changed" });
+    }
+    mocks.product.mockRejectedValueOnce(new Error("supplier unavailable"));
+    expect(await service.buyCode({ userId: USER, quoteId: q.id, requestId: REQUEST })).toMatchObject({ code: "changed" });
+    expect(await balance()).toBe(20_000);
+    expect(await database.select().from(orders)).toHaveLength(0);
+    expect(await database.select().from(walletTransactions)).toHaveLength(0);
+    expect(mocks.create).not.toHaveBeenCalled();
+    expect(mocks.pay).not.toHaveBeenCalled();
+  });
   it("requires explicit region-specific operator approval and exact USD pricing", () => {
     expect(approvedCodeOffers({})).toEqual([]);
     expect(approvedCodeOffers({ FOXRELOAD_CODE_OFFERS: JSON.stringify([OFFER, OFFER]) })).toEqual([]);

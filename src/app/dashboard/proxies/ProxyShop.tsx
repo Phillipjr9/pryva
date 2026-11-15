@@ -1,14 +1,20 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
+import { fetchCatalogue, SHARED_CATALOGUE_TIMEOUT_MS } from "@/lib/platform/catalog-fetch";
+import { retryAfterDeadline } from "@/lib/platform/retry-after";
 
 type Plan = { id: string; label: string; quantity: number; priceNgn: number };
 type Country = { code: string; name: string; states: string[] };
 type Slot = { id: string; country: string; state: string | null; status: string; expiresAt: string | null; orderId: string; reference: string };
-type Catalogue = { plans: Plan[]; countries: Country[]; expiryHours: number };
+type Catalogue = { plans: Plan[]; countries: Country[]; expiryHours: number; stale?: boolean; checkedAt?: string };
 const money = new Intl.NumberFormat("en-NG", { style: "currency", currency: "NGN", maximumFractionDigits: 0 });
 
 export function ProxyShop() {
   const [catalogue, setCatalogue] = useState<Catalogue | null>(null);
+  const [catalogueError, setCatalogueError] = useState("");
+  const [retryAt, setRetryAt] = useState(0);
+  const [canRetry, setCanRetry] = useState(true);
+  const [catalogueAttempt, setCatalogueAttempt] = useState(0);
   const [slots, setSlots] = useState<Slot[]>([]);
   const [planId, setPlanId] = useState("");
   const [countryCode, setCountryCode] = useState("");
@@ -29,18 +35,43 @@ export function ProxyShop() {
   }
   useEffect(() => {
     let active = true;
-    fetch("/api/proxies/plans", { cache: "no-store" }).then(async (response) => {
+    const controller = new AbortController();
+    fetchCatalogue("/api/proxies/plans", controller.signal, { timeoutMs: SHARED_CATALOGUE_TIMEOUT_MS }).then(async (response) => {
       const body = await response.json();
-      if (!response.ok) throw new Error(body.error || "Proxy plans are unavailable.");
+      if (!response.ok) {
+        if (active) {
+          setCanRetry(response.status !== 401);
+          setRetryAt(retryAfterDeadline(response.headers.get("retry-after"), response.status === 429 ? 60_000 : 0));
+        }
+        throw new Error(body.error || "Proxy plans are unavailable.");
+      }
       return body as Catalogue;
     }).then((data) => {
       if (!active) return;
       setCatalogue(data);
+      setCatalogueError("");
       setPlanId(data.plans[0]?.id ?? "");
       const country = data.countries.find((entry) => entry.code === "NG") ?? data.countries[0];
       setCountryCode(country?.code ?? "");
       setState(country?.states.includes("Random") ? "Random" : country?.states[0] ?? "");
-    }).catch((reason: unknown) => { if (active) setError(reason instanceof Error ? reason.message : "Could not load proxy plans."); });
+    }).catch((reason: unknown) => { if (active) setCatalogueError(reason instanceof Error && reason.name !== "TimeoutError" ? reason.message : "Could not load proxy plans."); });
+    return () => { active = false; controller.abort(); };
+  }, [catalogueAttempt]);
+
+  useEffect(() => {
+    if (!retryAt) return;
+    let timer: ReturnType<typeof setTimeout>;
+    const wait = () => {
+      const remaining = retryAt - Date.now();
+      if (remaining <= 0) { setRetryAt(0); return; }
+      timer = setTimeout(wait, Math.min(remaining, 2_147_483_647));
+    };
+    wait();
+    return () => clearTimeout(timer);
+  }, [retryAt]);
+
+  useEffect(() => {
+    let active = true;
     fetch("/api/proxies/orders", { cache: "no-store" }).then((response) => response.json()).then((body) => {
       if (active && Array.isArray(body.slots)) setSlots(body.slots);
     }).catch(() => { /* Orders can be retried after the catalogue has loaded. */ });
@@ -91,16 +122,18 @@ export function ProxyShop() {
   return <div className="space-y-8">
     <section className="rounded-2xl border border-line bg-white p-5 sm:p-7">
       <h1 className="text-2xl font-semibold text-ink">Residential proxies</h1>
-      <p className="mt-2 max-w-3xl text-meta leading-relaxed text-ink-2">Choose a live plan, country and proxy format. Each purchased IP is a slot; extract it to activate and receive its credentials. Slots last up to {catalogue?.expiryHours ?? 6} hours.</p>
+      <p className="mt-2 max-w-3xl text-meta leading-relaxed text-ink-2">Choose a plan, country and proxy format. Each purchased IP is a slot; extract it to activate and receive its credentials. Slots last up to {catalogue?.expiryHours ?? 6} hours.</p>
       {error && <p role="alert" className="mt-4 rounded-xl bg-rose-50 p-3 text-meta text-rose-800">{error}</p>}
       {message && <p role="status" className="mt-4 rounded-xl bg-emerald-50 p-3 text-meta text-emerald-800">{message}</p>}
-      {!catalogue ? <p role="status" className="mt-5">Loading current plans…</p> : <div className="mt-6 grid gap-4 sm:grid-cols-2">
+      {catalogue?.stale && <p role="status" className="mt-4 rounded-xl bg-amber-50 p-3 text-meta text-amber-900">These plans may be out of date. Availability and price are checked again before purchase.</p>}
+      {catalogueError && <div role="alert" className="mt-4 rounded-xl bg-rose-50 p-3 text-meta text-rose-800"><p>{catalogueError}</p>{canRetry && <button type="button" disabled={retryAt > 0} className="mt-2 font-semibold underline disabled:opacity-50" onClick={() => { setCatalogueError(""); setCatalogueAttempt((attempt) => attempt + 1); }}>{retryAt ? "Please wait before retrying" : "Retry plans"}</button>}</div>}
+      {!catalogue && !catalogueError ? <p role="status" className="mt-5">Loading current plans…</p> : catalogue ? <div className="mt-6 grid gap-4 sm:grid-cols-2">
         <label className="text-meta font-medium">Plan<select className="mt-1 block w-full rounded-xl border border-line bg-white p-3" value={planId} onChange={(event) => setPlanId(event.target.value)}>{catalogue.plans.map((plan) => <option key={plan.id} value={plan.id}>{plan.label} · {plan.quantity} IP{plan.quantity === 1 ? "" : "s"} · {money.format(plan.priceNgn)}</option>)}</select></label>
         <label className="text-meta font-medium">Country<select className="mt-1 block w-full rounded-xl border border-line bg-white p-3" value={countryCode} onChange={(event) => { const nextCode = event.target.value; const nextCountry = catalogue.countries.find((entry) => entry.code === nextCode); setCountryCode(nextCode); setState(nextCountry?.states.includes("Random") ? "Random" : nextCountry?.states[0] ?? ""); }}>{catalogue.countries.map((country) => <option key={country.code} value={country.code}>{country.name} ({country.code})</option>)}</select></label>
         <label className="text-meta font-medium">State / region<select className="mt-1 block w-full rounded-xl border border-line bg-white p-3" value={state} onChange={(event) => setState(event.target.value)}>{states.map((option) => <option key={option} value={option}>{option}</option>)}</select></label>
         <label className="text-meta font-medium">Connection format<select className="mt-1 block w-full rounded-xl border border-line bg-white p-3" value={proxyType} onChange={(event) => setProxyType(Number(event.target.value) as 2 | 3)}><option value={2}>HTTP / HTTPS · host:port:user:pass</option><option value={3}>SOCKS5 · user:pass@host:port</option></select></label>
         <div className="sm:col-span-2 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-cream p-4"><div><p className="font-semibold">{selectedPlan ? money.format(selectedPlan.priceNgn) : "—"}</p><p className="text-meta text-ink-2">Final price shown before checkout; each IP slot activates only when extracted.</p></div><button type="button" disabled={busy || !selectedPlan || !selectedCountry} onClick={purchase} className="rounded-xl bg-lav-700 px-5 py-3 font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50">{busy ? "Working…" : "Buy proxy"}</button></div>
-      </div>}
+      </div> : null}
     </section>
     <section className="space-y-3">
       <h2 className="text-xl font-semibold">Your proxy slots</h2>
