@@ -1,4 +1,6 @@
 "use client";
+import { published, visibilitySwitch } from "@/lib/services/visibility";
+
 import { useState } from "react";
 
 type State = { paused: string[]; revision: string };
@@ -20,19 +22,31 @@ export function SalesPanel({ initial, controls, disabled }: { initial: State | n
       if (!response.ok) setNotice(data.error ?? "Unable to update. Reload to verify.");
       else {
         setState(data);
-        setNotice(`${control.label}: ${pause ? "pause applied" : "pause removed"}.`);
+        setNotice(visibilitySwitch(control.key) ? `${control.label}: ${published(control.key, pause) ? "visible" : "hidden"}.` : `${control.label}: ${pause ? "pause applied" : "pause removed"}.`);
       }
     } catch { setNotice("Could not confirm the change. Reload before trying again."); }
     finally { setSelected(undefined); setPending(false); }
   }
   return <section className="card space-y-4 p-4 sm:p-5">
+    <h2 className="text-lg font-semibold">Storefront visibility</h2>
+    <p className="text-sm text-ink-2">Show or hide services. SMS verification also controls single-use offers in the number shop. Showing a service does not override purchase pauses or enable checkout. Existing orders remain accessible. Hiding scheduled orders stops new runs; showing them again allows due schedules to run.</p>
+    <div className="grid gap-x-6 sm:grid-cols-2">{controls.filter(c => visibilitySwitch(c.key)).map(c => {
+      const shown = published(c.key, pauses.includes(c.key));
+      const verb = shown ? "Hide" : "Show";
+      return <div className="border-t border-line py-3" key={c.key}>
+        <div className="flex items-center justify-between gap-3"><div><p className="text-sm font-medium">{c.label}</p><span className={shown ? "text-meta text-emerald-700" : "text-meta text-ink-3"}>{!state ? "Unknown" : shown ? "Visible" : "Hidden"}</span></div>
+        <button type="button" className="btn btn-ghost" disabled={!state || disabled || pending} aria-label={`${verb} ${c.label}`} onClick={() => { setSelected(c); setNotice(""); }}>{verb}</button></div>
+        {selected?.key === c.key && <div className="mt-2 flex gap-2"><button type="button" className="btn btn-primary" disabled={pending} onClick={() => save(c)}>Confirm {verb.toLowerCase()}</button><button type="button" disabled={pending} onClick={() => setSelected(undefined)}>Cancel</button></div>}
+      </div>;
+    })}</div>
+    <p role="status" className="text-sm font-semibold">{notice}</p>
     <h2 className="text-lg font-semibold">New purchase controls</h2>
     <p className="text-sm text-ink-2">Pausing stops new purchases, including bulk and scheduled runs. Existing orders continue. Removing a pause does not override another switch, missing configuration or stock limits.</p>
     {!state || disabled ? <p role="status" className="text-sm text-amber-900">Read only. A live environment and migration 0049 are required.</p> : null}
     <div className="grid gap-5 lg:grid-cols-2">
       {[false, true].map(source => <div key={String(source)}>
         <h3 className="mb-2 text-sm font-semibold">{source ? "Sources" : "Services"}</h3>
-        {controls.filter(item => item.key.startsWith("source:") === source).map(control => {
+        {controls.filter(item => !visibilitySwitch(item.key) && item.key.startsWith("source:") === source).map(control => {
           const paused = pauses.includes(control.key);
           const affected = control.routes.filter(key => pauses.includes(key)).length;
           const status = !state ? "Unknown" : paused ? "Paused" : affected ? affected === control.routes.length ? "All sources paused" : "Some sources paused" : "No pause";
@@ -50,6 +64,5 @@ export function SalesPanel({ initial, controls, disabled }: { initial: State | n
         })}
       </div>)}
     </div>
-    <p role="status" className="text-sm font-semibold">{notice}</p>
   </section>;
 }

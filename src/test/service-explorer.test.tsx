@@ -66,11 +66,9 @@ describe("country-first service explorer", () => {
     expect(SERVICES.find((service) => service.id === "numbers")?.description).toMatch(/app-specific.*general.*rentals/i);
     for (const category of ["numbers", "verification"] as const) {
       const markup = renderToStaticMarkup(<ServiceExplorer initialCountry="ng" initialCategory={category} />);
-      expect(markup).toContain("Not sure which category?");
-      expect(markup).toContain("Browse number plans");
-      expect(markup).toContain("Browse app-specific SMS");
-      expect(markup).toContain("Virtual numbers &amp; rentals include app-specific single-use offers alongside general plans and rentals");
-      expect(markup).toContain("SMS OTP verification focuses on those same app-specific offers");
+      expect(markup).not.toContain("Not sure which category?");
+      expect(markup).toContain("All services");
+      expect(markup).not.toContain("Service category");
       expect(markup).not.toContain("not listed for a particular app");
     }
   });
@@ -181,9 +179,9 @@ describe("country-first service explorer", () => {
     expect(markup).toContain("Virtual numbers &amp; rentals");
     expect(markup).not.toContain("Instagram followers");
     expect(markup).toContain("Stock");
-    expect(markup).toContain("Unknown");
-    expect(markup).toContain("My units");
-    expect(markup).toContain("Not tracked");
+    expect(markup).toContain("Not reported");
+    expect(markup).not.toContain("My units");
+    expect(markup).not.toContain("Not tracked");
   });
 
   it("shows view-only Bitcall OTP listings without implying unsupported countries can be ordered", () => {
@@ -193,7 +191,7 @@ describe("country-first service explorer", () => {
       coverage: "catalog-country", stock: 6, myUnits: null, price: null, action: null,
     };
     const markup = renderToStaticMarkup(<ServiceCard item={item} countryName="Benin" />);
-    expect(markup).toContain("Stocks left:");
+    expect(markup).toContain("Stock:");
     expect(markup).toContain("6 left");
     expect(markup).toContain("Purchasing locked");
     expect(markup).toContain("Purchasing locked");
@@ -207,13 +205,17 @@ describe("country-first service explorer", () => {
       action: { label: "Choose service", href: "/dashboard/services/otp?country=ng" },
     };
     const markup = renderToStaticMarkup(<ServiceCard item={item} countryName="Nigeria" />);
-    expect(markup).toContain("Stocks left:");
+    expect(markup).toContain("Stock:");
     expect(markup).toContain("17 left");
-    expect(markup).toContain("sm:hidden");
+    expect(markup).not.toContain("sm:hidden");
 
     for (const [stock, expected] of [[0, "0 left"], [null, "Not reported"]] as const) {
       const state = renderToStaticMarkup(<ServiceCard item={{ ...item, stock }} countryName="Nigeria" />);
       expect(state).toContain(expected);
+      if (stock === 0) {
+        expect(state).toContain("Out of stock");
+        expect(state).not.toContain("href=");
+      }
     }
   });
 });

@@ -1,3 +1,5 @@
+import Link from "next/link";
+import { notificationDestination } from "@/lib/notifications/destination";
 import { requireUser } from "@/lib/identity/auth";
 import { db } from "@/db";
 import { notifications } from "@/db/schema";
@@ -80,6 +82,7 @@ There are no notifications stored for this account.
                           )}
                         </p>
                         <p className="mt-0.5 text-[0.8125rem] text-ink-2">{notification.message}</p>
+                        {notificationDestination(notification) && <Link prefetch={false} href={notificationDestination(notification)!} className="text-meta font-semibold text-lav-700">View details →</Link>}
                       </div>
                     </div>
                     <div className="mt-2 flex items-center gap-3 text-meta text-ink-3">

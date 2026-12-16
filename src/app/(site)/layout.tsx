@@ -1,3 +1,5 @@
+import { storefrontHidden } from "@/lib/services/storefront";
+import { PublicVisibilityProvider } from "@/components/site/PublishedService";
 import type { ReactNode } from "react";
 import { SiteHeader } from "@/components/site/SiteHeader";
 import { SiteFooter } from "@/components/site/SiteFooter";
@@ -31,8 +33,9 @@ import { SiteSessionProvider } from "@/components/site/SiteSession";
  */
 export const revalidate = 300;
 
-export default function SiteLayout({ children }: { children: ReactNode }) {
+export default async function SiteLayout({ children }: { children: ReactNode }) {
   return (
+    <PublicVisibilityProvider hidden={await storefrontHidden()}>
     <SiteSessionProvider>
       <div className="relative flex min-h-screen flex-col overflow-x-clip">
         <div className="pointer-events-none fixed inset-0 -z-10">
@@ -53,5 +56,6 @@ export default function SiteLayout({ children }: { children: ReactNode }) {
         <CookieConsentBanner />
       </div>
     </SiteSessionProvider>
+    </PublicVisibilityProvider>
   );
 }

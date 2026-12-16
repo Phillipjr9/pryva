@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import GiftCardsPage from "@/app/(site)/gift-cards/page";
 import sitemap from "@/app/sitemap";
@@ -18,7 +18,8 @@ import {
  * own, no email delivery — must actually appear on the page.
  */
 
-const html = renderToStaticMarkup(<GiftCardsPage />);
+vi.mock("@/lib/services/storefront", () => ({ storefrontHidden: async () => [] }));
+const html = renderToStaticMarkup(await GiftCardsPage());
 const text = html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
 
 describe("gift-card explainer", () => {
@@ -56,13 +57,13 @@ describe("gift-card explainer", () => {
     expect(html).not.toMatch(/href="\/dashboard\/gift-cards"/);
   });
 
-  it("is published: listed in the sitemap and linked from the footer", () => {
-    const urls = sitemap().map((entry) => entry.url);
+  it("is listed in the sitemap when enabled but not hardcoded in the shared footer", async () => {
+    const urls = (await sitemap()).map((entry) => entry.url);
     // The host comes from `canonicalSiteUrl` and moves with the deployment; what
     // this guards is that the page is in the sitemap at all.
     expect(urls.some((url) => url.endsWith("/gift-cards"))).toBe(true);
 
     const footer = readFileSync("src/components/site/SiteFooter.tsx", "utf8");
-    expect(footer).toContain('href: "/gift-cards"');
+    expect(footer).not.toContain('href: "/gift-cards"');
   });
 });

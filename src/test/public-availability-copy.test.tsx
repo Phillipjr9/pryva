@@ -55,8 +55,8 @@ describe("/faq", () => {
   // Answers live inside collapsed accordion items, so they are not in the server
   // markup. The copy is read from the page itself, which is what ships.
   const source = readFileSync(join(process.cwd(), "src/app/(site)/faq/page.tsx"), "utf8");
-  it("renders", () => {
-    expect(renderToStaticMarkup(<FaqPage />)).toContain("Frequently Asked Questions");
+  it("renders", async () => {
+    expect(renderToStaticMarkup(await FaqPage())).toContain("Frequently Asked Questions");
   });
 
   it("no longer claims eSIM cannot be purchased", () => {

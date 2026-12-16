@@ -15,6 +15,10 @@ it("lists the most ordered services before other categories without fetching inv
   const fetcher = vi.fn(async (url: string) => Response.json({ ok: true, country: "ng", live: true, items: [], nextCursor: null, url }));
   vi.stubGlobal("fetch", fetcher);
   render(<ServiceExplorer initialCountry="ng" initialCategory={null} enableDigitalCatalogue topCategories={["social", "esim"]} />);
+  expect(screen.queryByRole("combobox")).toBeNull();
+  for (const [name, path] of [["Temporary email inbox", "inbox"], ["Residential proxies", "proxies"], ["Telegram Stars →", "telegram-stars"]]) {
+    expect(screen.getByRole("link", { name }).getAttribute("href")).toBe(`/dashboard/${path}`);
+  }
   const first = screen.getByRole("button", { name: "Social media boosts" });
   expect(screen.getByRole("heading", { name: "Most ordered" })).toBeTruthy();
   expect(first.compareDocumentPosition(screen.getByRole("button", { name: "eSIM data plans" })) & 4).toBeTruthy();

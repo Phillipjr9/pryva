@@ -1,3 +1,6 @@
+import { storefrontHidden } from "@/lib/services/storefront";
+import { notFound as unavailablePage } from "next/navigation";
+export const dynamic = "force-dynamic";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowRight, Check, Card, Shield } from "@/components/icons";
@@ -107,7 +110,8 @@ const faqs = [
   },
 ];
 
-export default function GiftCardsPage() {
+export default async function GiftCardsPage() {
+  if ((await storefrontHidden()).includes("gift-cards")) unavailablePage();
   return (
     <main>
       <section className="border-b border-line/70 bg-gradient-to-b from-cream to-white">

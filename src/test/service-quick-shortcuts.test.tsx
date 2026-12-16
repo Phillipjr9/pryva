@@ -119,7 +119,7 @@ describe("quick app and product discovery", () => {
     vi.stubGlobal("fetch", fetchMock);
     render(<ServiceExplorer initialCountry="ng" initialCategory="numbers" />);
     fireEvent.click(await within(await screen.findByRole("group", { name: "Quick app and product shortcuts" })).findByRole("button", { name: "WhatsApp" }));
-    fireEvent.click(screen.getByRole("button", { name: "US" }));
+    fireEvent.change(screen.getByLabelText("Country of service"), { target: { value: "us" } });
     expect(screen.getByRole("searchbox", { name: "Search services" })).toHaveProperty("value", "");
     expect(screen.queryByRole("group", { name: "Quick app and product shortcuts" })).toBeNull();
     await waitFor(() => expect(resolveUS).toBeDefined());

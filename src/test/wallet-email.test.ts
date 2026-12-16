@@ -19,7 +19,7 @@ let database: ReturnType<typeof drizzle<typeof schema>>;
 
 beforeAll(async () => {
   pg = new PGlite();
-  for (const file of ["0000_base_schema.sql", "0001_google_subject.sql", "0002_shared_rate_limits.sql", "0003_withdrawal_idempotency.sql", "0004_paystack_transfer_reference.sql", "0005_wallet_email_outbox.sql", "0006_order_idempotency.sql", "0007_order_reconciliation_note.sql", "0008_order_provider_cost.sql", "0009_password_reset_tokens.sql", "0010_order_provider_no_default.sql", "0011_email_verification.sql", "0012_topup_payer_name.sql", "0013_disposable_inboxes.sql", "0014_admin_audit_log.sql", "0015_two_factor.sql", "0016_product_reviews.sql", "0017_login_lockout.sql", "0018_reconciliation_runs.sql", "0019_support_tickets.sql", "0020_webauthn.sql", "0021_referrals.sql", "0022_fraud.sql", "0023_boost_orders.sql", "0024_account_deletions.sql", "0025_account_deletion_forfeiture.sql", "0026_webhook_events.sql", "0027_esim_credentials.sql", "0028_esim_delivery_email.sql", "0029_notification_gaps.sql", "0030_payout_name_approvals.sql", "0031_email_delivery_events.sql", "0032_welcome_verified_emails.sql", "0033_account_activity_emails.sql", "0034_customer_activity_emails.sql", "0035_admin_bans.sql", "0035_code_received_at.sql", "0036_account_suspension.sql", "0037_gift_card_request_id.sql", "0038_referral_credit_provenance.sql", "0039_refund_check_fairness.sql", "0040_bulk_batch_claims.sql", "0041_foxreload_quotes.sql", "0042_foxreload_quote_terms.sql", "0043_foxreload_client_code.sql", "0044_scale_indexes.sql", "0045_shared_catalog_snapshots.sql", "0046_proxy_slots.sql", "0047_wallet_reservations.sql", "0048_purchase_instructions.sql", "0049_sales_controls.sql", "0050_order_support.sql"]) {
+  for (const file of ["0000_base_schema.sql", "0001_google_subject.sql", "0002_shared_rate_limits.sql", "0003_withdrawal_idempotency.sql", "0004_paystack_transfer_reference.sql", "0005_wallet_email_outbox.sql", "0006_order_idempotency.sql", "0007_order_reconciliation_note.sql", "0008_order_provider_cost.sql", "0009_password_reset_tokens.sql", "0010_order_provider_no_default.sql", "0011_email_verification.sql", "0012_topup_payer_name.sql", "0013_disposable_inboxes.sql", "0014_admin_audit_log.sql", "0015_two_factor.sql", "0016_product_reviews.sql", "0017_login_lockout.sql", "0018_reconciliation_runs.sql", "0019_support_tickets.sql", "0020_webauthn.sql", "0021_referrals.sql", "0022_fraud.sql", "0023_boost_orders.sql", "0024_account_deletions.sql", "0025_account_deletion_forfeiture.sql", "0026_webhook_events.sql", "0027_esim_credentials.sql", "0028_esim_delivery_email.sql", "0029_notification_gaps.sql", "0030_payout_name_approvals.sql", "0031_email_delivery_events.sql", "0032_welcome_verified_emails.sql", "0033_account_activity_emails.sql", "0034_customer_activity_emails.sql", "0035_admin_bans.sql", "0035_code_received_at.sql", "0036_account_suspension.sql", "0037_gift_card_request_id.sql", "0038_referral_credit_provenance.sql", "0039_refund_check_fairness.sql", "0040_bulk_batch_claims.sql", "0041_foxreload_quotes.sql", "0042_foxreload_quote_terms.sql", "0043_foxreload_client_code.sql", "0044_scale_indexes.sql", "0045_shared_catalog_snapshots.sql", "0046_proxy_slots.sql", "0047_wallet_reservations.sql", "0048_purchase_instructions.sql", "0049_sales_controls.sql", "0050_order_support.sql", "0051_delivery_alerts.sql", "0052_expiry_email.sql", "0053_core_visibility.sql"]) {
     await pg.exec(await readFile(`migrations/${file}`, "utf8"));
   }
   database = drizzle(pg, { schema });
@@ -257,5 +257,49 @@ describe("wallet email privacy", () => {
     expect(mail.html).toContain("/images/email/hero-wallet-debit.jpg");
     expect(mail.text).toContain("wallet movement only");
     expect(mail.text + mail.html).not.toContain("PRYVA-SECRET-CODE");
+  });
+});
+
+describe("service expiry reminder emails", () => {
+  const base = { userId: USER, service: "numbers" as const, productSlug: "rent-us-30", productName: "private product", planLabel: "private plan", region: "US", duration: "Rent for 30 days", amount: 1000, provider: "fleexa", status: "active", referenceCode: "+15550001111" };
+  const hours = (n: number) => new Date(Date.now() + n * 3600000);
+  async function schedule() {
+    const { queueExpiryReminders } = await import("@/lib/email/expiry-reminders");
+    await queueExpiryReminders();
+  }
+  it("schedules both milestones once and sends a private, dated order link", async () => {
+    await database.update(schema.users).set({ emailVerifiedAt: new Date() });
+    const [order] = await database.insert(schema.orders).values({ ...base, reference: "TIME-1", expiresAt: hours(68) }).returning();
+    await schedule(); await schedule();
+    const jobs = await database.select().from(schema.walletEmailOutbox);
+    expect(jobs.map(j => j.eventKind).sort()).toEqual(["expiry_1d", "expiry_3d"]);
+    const send = vi.fn(async (_url: string, _options: RequestInit) => accepted());
+    vi.stubGlobal("fetch", send);
+    expect(await dispatchWalletEmails(2)).toMatchObject({ sent: 1 });
+    const payload = JSON.parse(String(send.mock.calls[0][1].body));
+    expect(payload.to).toEqual(["buyer@example.test"]);
+    expect(payload.text).toContain(`/dashboard/orders/${order.id}#renewal`);
+    expect(payload.html).toContain("Manage service");
+    expect(payload.text).not.toContain("support");
+    expect(payload.text).toContain("Lagos time");
+    expect(JSON.stringify(payload)).not.toMatch(/private product|15550001111|private plan/);
+  });
+  it("ignores OTPs, unknown end dates, expired, refunded and unverified orders", async () => {
+    await database.insert(schema.orders).values([
+      { ...base, reference: "OTP", duration: "Single use", productSlug: "vn-us", expiresAt: hours(1) },
+      { ...base, reference: "PAST", expiresAt: hours(-1) },
+      { ...base, reference: "CLOSED", expiresAt: hours(12), refundedAt: new Date() },
+      { ...base, reference: "ESIM", service: "esim", expiresAt: null },
+      { ...base, reference: "RENT", expiresAt: hours(12) },
+    ]);
+    await schedule();
+    expect(await database.select().from(schema.walletEmailOutbox)).toHaveLength(0);
+    await database.update(schema.users).set({ emailVerifiedAt: new Date() });
+    await schedule();
+    expect(await database.select().from(schema.walletEmailOutbox)).toMatchObject([{ eventKind: "expiry_1d" }]);
+    await database.update(schema.orders).set({ refundedAt: new Date() });
+    const send = vi.fn(); vi.stubGlobal("fetch", send);
+    expect(await dispatchWalletEmails(1)).toMatchObject({ sent: 0 });
+    expect(send).not.toHaveBeenCalled();
   });
 });

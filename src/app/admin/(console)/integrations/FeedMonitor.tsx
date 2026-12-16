@@ -55,7 +55,7 @@ export function FeedMonitor({ feeds, disabled }: { feeds: Feeds; disabled: boole
             ))}
           </div>}
           <div role="status" className="text-meta text-ink-2">
-            <p>{results[`${feed.id}:offers`]}</p>
+            <p className="whitespace-pre-line" aria-live="polite">{results[`${feed.id}:offers`]}</p>
             <p className="font-semibold">{results[`${feed.id}:balance`]}</p>
             <p>{results[`${feed.id}:refresh`]}</p>
           </div>

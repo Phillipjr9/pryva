@@ -278,7 +278,7 @@ function planItems(country: ExplorerCountry): ExplorerItem[] {
       id: `plan-${plan.slug}`,
       category,
       name: plan.name,
-      description: plan.planLabel,
+      description: plan.duration || plan.planLabel,
       tag: categoryTag,
       artwork: { kind: "service", name: plan.service as "numbers" | "esim" | "proxies" | "email-otp" },
       source: "catalog",

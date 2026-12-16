@@ -51,6 +51,7 @@ describe("choosing services", () => {
     await waitFor(() => expect(screen.getByRole("heading", { level: 1, name: "SMS OTP verification" })).toBeTruthy());
     expect(await screen.findByRole("heading", { name: "WhatsApp" })).toBeTruthy();
 
+    fireEvent.click(screen.getByRole("button", { name: /All services/ }));
     fireEvent.change(screen.getByRole("combobox", { name: "Service category" }), { target: { value: "numbers" } });
     expect(screen.getByRole("heading", { level: 1, name: "Virtual numbers & rentals" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Rental" })).toBeTruthy();
@@ -59,6 +60,7 @@ describe("choosing services", () => {
     expect(screen.getAllByRole("heading", { name: "Nigeria rental" })).toHaveLength(3);
     expect(screen.queryByRole("heading", { name: "Nigeria" })).toBeNull();
 
+    fireEvent.click(screen.getByRole("button", { name: /All services/ }));
     fireEvent.change(screen.getByRole("combobox", { name: "Service category" }), { target: { value: "data" } });
     expect(screen.getByRole("heading", { level: 1, name: "Mobile data & airtime" })).toBeTruthy();
     expect(screen.getByText(/Purchases are not available from this catalogue yet/)).toBeTruthy();
@@ -130,6 +132,7 @@ describe("number-plan navigation", () => {
       ok: true, country: "us", live: true, partial: false, items: [{ id: "otp-1", category: "verification", name: "Test app", description: "Live listing", tag: "Other", artwork: { kind: "service", name: "numbers" }, source: "live", coverage: "catalog-country", stock: 7, myUnits: null, price: null, action: null }],
     }) }));
     render(<ServiceExplorer initialCountry="us" initialCategory="numbers" />);
+    fireEvent.click(screen.getByRole("button", { name: /All services/ }));
     fireEvent.change(screen.getByRole("combobox", { name: "Service category" }), { target: { value: "verification" } });
     expect(screen.getByRole("heading", { level: 1, name: "SMS OTP verification" })).toBeTruthy();
     expect(window.location.search).toBe("?country=us&category=verification");

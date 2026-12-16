@@ -1,4 +1,5 @@
 "use client";
+import { takeSelection } from "@/lib/payments/checkout-return";
 import { ConfirmationGuide } from "@/components/purchase/ConfirmationGuide";
 import { useEffect, useState } from "react";
 import { CheckoutReview, CheckoutResult } from "@/components/purchase/CheckoutReview";
@@ -17,6 +18,13 @@ export function TopupPurchase({ balance, userId, offers, initialProduct }: { bal
   const [quote, setQuote] = useState<Quote | null>(null), [attempt, setAttempt] = useState<Attempt | null>(null), [order, setOrder] = useState<Order | null>(null);
   const [ready, setReady] = useState(false), [busy, setBusy] = useState(false), [message, setMessage] = useState<string | null>(null);
   const offer = offers.find((item) => item.id === selected);
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      const count = takeSelection(userId)?.quantity;
+      if (count && Number.isSafeInteger(count) && count > 0 && count <= 1_000_000) setQuantity(String(count));
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [userId]);
   useEffect(() => {
     try {
       const stored = localStorage.getItem(storageKey);
@@ -87,7 +95,7 @@ export function TopupPurchase({ balance, userId, offers, initialProduct }: { bal
           {busy ? "Processing purchase…" : "Recover purchase"}
         </button>
       ) : (
-        <CheckoutReview summary={`${shown.name} · ${shown.region} · ${shown.quantity} unit(s)`} amount={shown.amount} balance={balance} busy={busy} onConfirm={() => void submit()}>
+        <CheckoutReview resume={{ userId, selection: { quantity: shown.quantity }, path: `/dashboard/digital-topups?product=${encodeURIComponent(selected)}` }} expiresAt={shown.expiresAt} summary={`${shown.name} · ${shown.region} · ${shown.quantity} unit(s)`} amount={shown.amount} balance={balance} busy={busy} onConfirm={() => void submit()}>
           {shown.fields.map(field => <p className="break-words text-meta" key={field.key}>{field.label}: {field.options?.find(option => option.value === note[field.key])?.label ?? (note[field.key] || "Not entered")}</p>)}
         </CheckoutReview>
       )}

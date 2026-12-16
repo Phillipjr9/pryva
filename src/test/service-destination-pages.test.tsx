@@ -1,4 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
+// Exercise the published service, independently of the launch defaults.
+vi.mock("@/lib/services/storefront", () => ({ storefrontHidden: async () => [] }));
 import { renderToStaticMarkup } from "react-dom/server";
 import DigitalServicesPage from "@/app/dashboard/digital/page";
 import DataPlansPage from "@/app/dashboard/data/page";

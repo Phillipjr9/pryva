@@ -11,9 +11,10 @@ type Props = {
   value: string;
   onChange: (code: string) => void;
   name?: string;
+  compact?: boolean;
 };
 
-export function CountrySelector({ id, value, onChange, name }: Props) {
+export function CountrySelector({ id, value, onChange, name, compact }: Props) {
   const selected = explorerCountry(value);
   return (
     <div>
@@ -33,7 +34,7 @@ export function CountrySelector({ id, value, onChange, name }: Props) {
           {EXPLORER_COUNTRIES.map((country) => <option key={country.code} value={country.code}>{country.name}{country.dial ? ` (${country.dial})` : ""}</option>)}
         </select>
       </div>
-      <div className="mt-3 flex flex-wrap items-center gap-1.5" role="group" aria-label="Quick country choices">
+      {!compact && <div className="mt-3 flex flex-wrap items-center gap-1.5" role="group" aria-label="Quick country choices">
         <span className="mr-1 text-micro text-ink-3">Quick select:</span>
         {QUICK_COUNTRIES.map((code) => {
           const country = explorerCountry(code)!;
@@ -51,7 +52,7 @@ export function CountrySelector({ id, value, onChange, name }: Props) {
             </button>
           );
         })}
-      </div>
+      </div>}
     </div>
   );
 }

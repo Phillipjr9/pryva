@@ -1,3 +1,4 @@
+import { hiddenResponse, storefrontHidden } from "@/lib/services/storefront";
 import { salesPaused, pausedResponse } from "@/lib/services/sales-controls";
 import { beginPurchase } from "@/lib/checkout/purchase";
 import { randomUUID } from "node:crypto";
@@ -42,6 +43,7 @@ export async function POST(request: Request) {
     },
   });
   if (!begun.ok) return begun.response;
+  if ((await storefrontHidden()).includes("gift-cards")) return hiddenResponse();
   const { user, body } = begun;
 
   const { denominationId, requestId: rawRequestId } = (body && typeof body === "object" ? body : {}) as {

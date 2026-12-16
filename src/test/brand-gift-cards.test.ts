@@ -1,4 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
+// Exercise the published service, independently of the launch defaults.
+vi.mock("@/lib/services/storefront", () => ({ storefrontHidden: async () => [] }));
 import {
   BRAND_GIFT_CARDS,
   getBrandGiftCards,

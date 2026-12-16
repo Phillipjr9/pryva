@@ -13,7 +13,7 @@ describe("Telegram Stars purchase UI", () => {
     vi.stubGlobal("fetch", fetchMock);
     render(<StarsPurchase userId="buyer" />);
     fireEvent.click(await screen.findByRole("button", { name: "Get current price" }));
-    expect(await screen.findByText(/100 Stars · ₦3,255/)).toBeTruthy();
+    expect(await screen.findByText(/100 Stars/)).toBeTruthy();
     fireEvent.change(screen.getByLabelText("Recipient Telegram username"), { target: { value: "@monk_123" } });
     fireEvent.click(screen.getByRole("button", { name: "Confirm and pay ₦3,255" }));
     expect(await screen.findByText(/Delivery not yet confirmed/)).toBeTruthy();

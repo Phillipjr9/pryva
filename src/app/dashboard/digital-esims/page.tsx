@@ -1,3 +1,5 @@
+import { storefrontHidden } from "@/lib/services/storefront";
+import { notFound as missingShop } from "next/navigation";
 import { maintenanceNotice } from "@/components/purchase/MaintenanceNotice";
 import { ServiceIcon } from "@/components/ServiceIcon";
 import { ServiceHeader } from "@/components/ServiceHeader";
@@ -8,6 +10,7 @@ import { EsimPurchase } from "./EsimPurchase";
 export const dynamic = "force-dynamic";
 export default async function DigitalEsimsPage({ searchParams }: { searchParams: Promise<{ product?: string }> }) {
   const user = await requireUser("/dashboard/digital-esims");
+  if ((await storefrontHidden()).includes("esim")) missingShop();
   const { product } = await searchParams;
   if (!product) redirect("/dashboard/services?category=esim");
   const offers = listedEsimOffers();

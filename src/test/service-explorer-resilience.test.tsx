@@ -63,7 +63,7 @@ describe("service explorer resilience", () => {
     render(<ServiceExplorer initialCountry={null} initialCategory="verification" />);
     const selector = await screen.findByRole("combobox", { name: "Country of service" });
     expect(selector).toHaveProperty("value", "ng");
-    fireEvent.click(screen.getByRole("button", { name: "US" }));
+    fireEvent.change(screen.getByLabelText("Country of service"), { target: { value: "us" } });
     expect(selector).toHaveProperty("value", "us");
     await waitFor(() => expect(fetchMock.mock.calls.some(([url]) => String(url).includes("country=us&feed=verification"))).toBe(true));
     window.history.pushState(null, "", "/dashboard/services?category=verification");
@@ -76,7 +76,7 @@ describe("service explorer resilience", () => {
     vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new DOMException("Full", "QuotaExceededError"); });
     render(<ServiceExplorer initialCountry="us" initialCategory="verification" />);
     expect(screen.getByRole("combobox", { name: "Country of service" })).toHaveProperty("value", "us");
-    fireEvent.click(screen.getByRole("button", { name: "Nigeria" }));
+    fireEvent.change(screen.getByLabelText("Country of service"), { target: { value: "ng" } });
     expect(screen.getByRole("combobox", { name: "Country of service" })).toHaveProperty("value", "ng");
   });
 

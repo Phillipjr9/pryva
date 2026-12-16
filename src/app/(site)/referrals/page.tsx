@@ -57,7 +57,7 @@ const faqs = [
   },
   {
     q: "What counts as a qualifying order?",
-    a: "Any delivered order — numbers, eSIM, accounts, gift cards or any other service. A pending or refunded order does not count.",
+    a: "Any delivered order — numbers, eSIM, accounts or any other service. A pending or refunded order does not count.",
   },
   {
     q: "Can I withdraw the reward as cash?",

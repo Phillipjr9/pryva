@@ -1,3 +1,4 @@
+vi.mock("@/lib/services/storefront", () => ({ storefrontHidden: async () => [] }));
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import PricingPage from "@/app/(site)/pricing/page";
@@ -38,7 +39,7 @@ vi.stubEnv("VERCEL_ENV", "production");
 vi.stubEnv("BITCALL_KEY_ID", "ak_live_test_only");
 vi.stubEnv("BITCALL_API_SECRET", "ab".repeat(64));
 vi.stubEnv("FLEEXA_API_KEY", "test-only");
-const markup = renderToStaticMarkup(<PricingPage />);
+const markup = renderToStaticMarkup(await PricingPage());
 vi.unstubAllEnvs();
 const deliverable = priced.filter((plan) => isPlanFulfillable(plan.slug));
 const undeliverable = priced.filter((plan) => !isPlanFulfillable(plan.slug));
@@ -64,13 +65,13 @@ describe("/pricing only offers to sell what can be delivered", () => {
     expect(undeliverable.length).toBe(2);
   });
 
-  it("does not offer checkout when supplier ordering is unconfigured", () => {
+  it("does not offer checkout when supplier ordering is unconfigured", async () => {
     vi.stubEnv("DATABASE_URL", "postgres://mock.invalid/db");
     vi.stubEnv("VERCEL_ENV", "production");
     vi.stubEnv("BITCALL_KEY_ID", "");
     vi.stubEnv("BITCALL_API_SECRET", "");
     vi.stubEnv("FLEEXA_API_KEY", "");
-    const html = renderToStaticMarkup(<PricingPage />);
+    const html = renderToStaticMarkup(await PricingPage());
     for (const plan of priced) expect(html).not.toContain(`/signup?plan=${plan.slug}`);
     expect(html).toContain(NOTE);
   });

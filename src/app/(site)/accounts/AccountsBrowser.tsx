@@ -1,5 +1,8 @@
 "use client";
 
+import { WalletSummary } from "@/components/purchase/CheckoutReview";
+import { takeSelection } from "@/lib/payments/checkout-return";
+import type { Selection } from "@/lib/payments/checkout-return";
 import { AccountFields } from "@/components/purchase/AccountFields";
 import { useInstructions } from "@/components/purchase/ConfirmationGuide";
 import { UsageGuide } from "@/components/purchase/UsageGuide";
@@ -23,7 +26,8 @@ const SORTS = [
   { value: "title", label: "A–Z" },
 ] as const;
 
-export function AccountsBrowser({ purchaseEnabled }: { purchaseEnabled: boolean }) {
+export function AccountsBrowser({ purchaseEnabled, wallet }: { purchaseEnabled: boolean; wallet?: { userId: string; balance: number } }) {
+  const [resume, setResume] = useState<Selection | null>(null);
   const [categories, setCategories] = useState<AccountCategory[]>([]);
   const [subcategories, setSubcategories] = useState<AccountCategory[]>([]);
   const [configured, setConfigured] = useState(true);
@@ -91,6 +95,26 @@ export function AccountsBrowser({ purchaseEnabled }: { purchaseEnabled: boolean 
     if (shortcutSelection && !choices.some((choice) => choice.key === shortcutSelection.key)) choices.unshift(shortcutSelection);
     return choices;
   }, [listings, matchesQuery, shortcutSelection]);
+
+  useEffect(() => {
+    if (!wallet?.userId) return;
+    const timer = setTimeout(() => {
+      const saved = takeSelection(wallet.userId);
+      if (!saved || typeof saved.product !== "string" || !Number.isSafeInteger(saved.quantity)) return;
+      setResume(saved);
+      const sortOption = SORTS.find(item => item.value === saved.sort);
+      if (sortOption) setSort(sortOption.value);
+      if (typeof saved.inStock === "boolean") setInStockOnly(saved.inStock);
+      if (Number.isSafeInteger(saved.category)) setActiveCategory(saved.category!);
+      if (Number.isSafeInteger(saved.subcategory)) setActiveSubcategory(saved.subcategory!);
+      if (typeof saved.title === "string") {
+        setSearchInput(saved.title.slice(0, 80));
+        setSearch(saved.title.slice(0, 80).trim());
+      } else if (Number.isSafeInteger(saved.page) && saved.page! > 0) setPage(saved.page!);
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [wallet?.userId]);
+  const previous = resume && visibleListings.find(item => item.slug === resume.product);
 
   // Debounce the search box so we don't hammer the provider.
   useEffect(() => {
@@ -256,7 +280,9 @@ export function AccountsBrowser({ purchaseEnabled }: { purchaseEnabled: boolean 
     setPreparing(null);
     setRevised(null);
     setSelected(listing);
-    setQuantity(Math.max(1, listing.minQuantity));
+    const requested = resume?.product === listing.slug ? resume.quantity : undefined;
+    setQuantity(requested && requested >= listing.minQuantity && requested <= listing.maxQuantity ? requested : Math.max(1, listing.minQuantity));
+    setResume(null);
     setBuyError(null);
     setResult(null);
     setNeedsSignIn(false);
@@ -422,6 +448,10 @@ export function AccountsBrowser({ purchaseEnabled }: { purchaseEnabled: boolean 
 
   return (
     <div>
+      {resume && !isLoading && <div className="mb-4 rounded-xl border border-line bg-white p-4" role="status">
+        {previous && canBuy(previous) && !stale ? <button className="btn btn-primary" type="button" onClick={() => openBuy(previous)}>Review current offer: {previous.title}</button>
+          : "Your previous listing could not be confirmed. Check the current offers before ordering."}
+      </div>}
       {!purchaseEnabled && (
         <div role="status" className="mb-5 rounded-xl border border-amber-200 bg-amber-50 p-4 text-[0.875rem] text-amber-900">
           Account purchases are temporarily paused. You can browse listings, but checkout is unavailable.
@@ -918,6 +948,9 @@ export function AccountsBrowser({ purchaseEnabled }: { purchaseEnabled: boolean 
                   <p className="mt-1 text-meta text-ink-3">
                     Paid from your PryvaLogs wallet. If the total changes, you’ll be asked to confirm it before payment.
                   </p>
+                  {wallet && <WalletSummary amount={estimatedTotal} balance={wallet.balance} resume={{ userId: wallet.userId, path: "/dashboard/accounts", selection: {
+                    product: selected.slug, quantity, category: activeCategory, subcategory: activeSubcategory, sort, page, inStock: inStockOnly, title: search ? selected.title : undefined,
+                  } }} />}
                   {promo && revised === null && (
                     <p className="mt-1 text-meta font-medium text-emerald-700">
                       {promo.code} applied — you save {formatNaira(promo.savedNgn)}.
@@ -942,7 +975,7 @@ export function AccountsBrowser({ purchaseEnabled }: { purchaseEnabled: boolean 
                 {!canBuy(selected) && <p role="status" className="mt-3 text-meta text-amber-800">This listing needs a fresh availability check. Close this window and choose the current listing again.</p>}
                 <div className="mt-5 flex flex-wrap gap-2">
                   <Button onClick={() => void buy()} loading={buying} disabled={
-                        promoBusy || !canBuy(selected) ||
+                        promoBusy || !canBuy(selected) || (!!wallet && wallet.balance < estimatedTotal) ||
                         quantity < selected.minQuantity ||
                         quantity > selected.maxQuantity ||
                         (selected.stock !== null && selected.stock < quantity)

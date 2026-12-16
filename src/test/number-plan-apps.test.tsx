@@ -112,7 +112,7 @@ describe("app-specific offers in Virtual numbers & rentals", () => {
     vi.stubGlobal("fetch", catalogFetch({ ng: [app("WhatsApp NG", "1")], us: [app("Signal US", "2", "us")], bj: [app("Benin App", "3", "bj", false)] }));
     render(<ServiceExplorer initialCountry="ng" initialCategory="numbers" />);
     expect(await screen.findByRole("button", { name: /WhatsApp NG.*1 option/ })).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "US" }));
+    fireEvent.change(screen.getByLabelText("Country of service"), { target: { value: "us" } });
     expect(screen.queryByRole("button", { name: /WhatsApp NG.*1 option/ })).toBeNull();
     expect(await screen.findByRole("button", { name: /Signal US.*1 option/ })).toBeTruthy();
     fireEvent.change(screen.getByRole("combobox", { name: "Country of service" }), { target: { value: "bj" } });

@@ -24,8 +24,8 @@ const SERVICE_CATEGORY_GROUPS: ReadonlyArray<{
   },
 ];
 
-export function CategorySelect({ category, readiness, chooseCategory }: {
-  category: ExplorerFilter; readiness: ServiceReadinessEntry[]; chooseCategory: (id: ExplorerFilter) => void;
+export function CategorySelect({ hidden = [], category, readiness, chooseCategory }: {
+  hidden?: string[]; category: ExplorerFilter; readiness: ServiceReadinessEntry[]; chooseCategory: (id: ExplorerFilter) => void;
 }) {
   const selectedCategory = EXPLORER_CATEGORIES.find(entry => entry.id === category);
   const readinessById = useMemo(() => new Map(readiness.map(entry => [entry.id, entry])), [readiness]);
@@ -42,8 +42,8 @@ export function CategorySelect({ category, readiness, chooseCategory }: {
     }));
     const known = orderByReadiness(entries.filter((item) => item.known)).map((item) => item.entry);
     const unknown = entries.filter((item) => !item.known).map((item) => item.entry);
-    return [...known, ...unknown];
-  }, [readinessById]);
+    return [...known, ...unknown].filter(entry => !hidden.includes(entry.id));
+  }, [readinessById, hidden]);
   return (
     <div className="mt-3 sm:mt-4">
       <label htmlFor="service-category" className="sr-only">Service category</label>
@@ -61,7 +61,7 @@ export function CategorySelect({ category, readiness, chooseCategory }: {
               const state = readinessById.get(entry.id);
               return (
                 <option key={entry.id} value={entry.id}>
-                  {entry.label}{state ? ` · ${SERVICE_STATE_LABEL[state.state]}` : ""}
+                  {entry.id === "topups" && hidden.includes("stars") ? "Digital top-ups" : entry.label}{state ? ` · ${SERVICE_STATE_LABEL[state.state]}` : ""}
                 </option>
               );
             })}

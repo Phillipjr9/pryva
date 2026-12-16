@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { bindCheckoutReturn, suggestedFunding } from "@/lib/payments/checkout-return";
 import { formatNaira } from "@/lib/services/catalog";
 import { WALLET_TOPUP_MAX_NGN, WALLET_TOPUP_MIN_NGN } from "@/lib/payments/topup-limits";
 import { isSafePaystackCheckoutUrl } from "@/lib/payments/paystack-checkout";
@@ -12,7 +13,7 @@ import styles from "./MoneyFlow.module.css";
 /** Real checkout is hosted by Paystack; no card data or PIN enters Pryva. */
 export function PaystackTopUpFlow({ balance, userId, onClose, testMode = false }: { balance: number; userId: string; onClose: () => void; testMode?: boolean }) {
   const [stage, setStage] = useState<"details" | "review" | "processing">("details");
-  const [amountText, setAmountText] = useState("");
+  const [amountText, setAmountText] = useState(() => suggestedFunding(userId));
   const [error, setError] = useState<string | null>(null);
   const [checkoutUrl, setCheckoutUrl] = useState<string | null>(null);
   const [embedded, setEmbedded] = useState(false);
@@ -81,6 +82,7 @@ export function PaystackTopUpFlow({ balance, userId, onClose, testMode = false }
       // A user never leaves for payment until their non-secret reference is
       // saved. Each reference has its own key; concurrent tabs cannot erase it.
       rememberPaystackTopUp(window.localStorage, userId, { reference: result.reference, amount });
+      bindCheckoutReturn(userId, result.reference);
       notifyPaystackTopUpsChanged();
       if (!mounted.current) return;
       setCheckoutUrl(result.authorizationUrl);

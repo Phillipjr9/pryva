@@ -45,6 +45,7 @@ export async function GET(request: NextRequest) {
       notifications: userNotifications.map((n) => ({
         id: n.id,
         type: n.type,
+        targetId: n.targetId,
         title: n.title,
         message: n.message,
         read: Boolean(n.read),

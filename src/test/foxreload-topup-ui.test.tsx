@@ -13,7 +13,7 @@ describe("direct top-up UI", () => {
     vi.stubGlobal("fetch", fetchMock); render(<TopupPurchase userId="buyer" offers={offers} />);
     fireEvent.change(await screen.findByLabelText("Quantity"), { target: { value: "2" } });
     fireEvent.click(screen.getByRole("button", { name: "Get current price" }));
-    expect(await screen.findByText(/Game top-up · US · 2 unit\(s\) · ₦6,510/)).toBeTruthy();
+    expect(await screen.findByText(/Game top-up · US · 2 unit\(s\)/)).toBeTruthy();
     expect(screen.getByText(/Only for US accounts/)).toBeTruthy();
     fireEvent.change(screen.getByLabelText("Player ID"), { target: { value: "user123" } });
     fireEvent.click(screen.getByRole("button", { name: "Confirm and pay ₦6,510" }));

@@ -1,3 +1,4 @@
+import { coreServices, launchOptions } from "./visibility";
 import "server-only";
 import { eq } from "drizzle-orm";
 import { db } from "@/db";
@@ -17,7 +18,7 @@ export const sources = {
 };
 export type Lane = keyof typeof lanes;
 export type Source = keyof typeof sources;
-export const switches = { ...lanes, ...sources };
+export const switches = { ...lanes, ...sources, ...Object.fromEntries(Object.entries(coreServices).map(([id, label]) => [`hide:${id}`, label])),  ...Object.fromEntries(Object.entries(launchOptions).map(([id, label]) => [`show:${id}`, label])) };
 export const pausedMessage = "New purchases are temporarily paused for maintenance. Existing orders remain available in My orders.";
 export function pausedResponse() {
   return Response.json({ ok: false, error: pausedMessage, code: "sales_paused" }, { status: 503, headers: { "Cache-Control": "private, no-store" } });
@@ -42,7 +43,8 @@ const defaults: Partial<Record<Lane, Source>> = {
   stars: "source:foxreload", topups: "source:foxreload", codes: "source:foxreload",
 };
 export function blocked(paused: readonly string[], lane: Lane, source = defaults[lane]) {
-  if (paused.includes(lane)) return true;
+  const family = lane === "otp" ? "verification" : lane === "rentals" ? "numbers" : lane;
+  if (paused.includes(`hide:${family}`) || paused.includes(lane)) return true;
   if (source) return paused.includes(source);
   if (lane === "accounts") return paused.includes("source:p1") && paused.includes("source:p2");
   if (lane === "esim") return paused.includes("source:bitcall") && paused.includes("source:foxreload");

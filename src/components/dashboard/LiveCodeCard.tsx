@@ -11,8 +11,8 @@ export type LiveCode = {
   planLabel: string;
   region: string;
   amount: number;
-  referenceCode: string | null;
-  otpCode: string | null;
+  hasCode: boolean;
+  suffix?: string;
   expiresAt: string | null;
   createdAt: string;
 };
@@ -34,31 +34,134 @@ function formatCountdown(seconds: number): string {
   return `${String(minutes).padStart(2, "0")}:${String(rest).padStart(2, "0")}`;
 }
 
-/**
- * The reason someone opens this dashboard: a code is on a timer and they need to
- * paste it somewhere. It gets its own card, a live countdown and a one-tap copy —
- * no navigating through Orders → order → copy.
- *
- * A number can be reserved and still have no code, so "Live now" would be a
- * promise the card cannot keep. Those orders are shown as waiting instead, with
- * no countdown and no copy button until a code actually arrives.
- */
-export function LiveCodeCard({ codes, initialNow }: { codes: LiveCode[]; initialNow: number }) {
+function PrivateDelivery({ id }: { id: string }) {
+  const [delivery, setDelivery] = useState<{ address: string | null; code: string | null } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  useEffect(() => {
+    if (!delivery) return;
+    const hide = () => { setDelivery(null); setMessage(""); };
+    const timer = setTimeout(hide, 30_000);
+    document.addEventListener("visibilitychange", hide);
+    window.addEventListener("pagehide", hide);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", hide);
+      window.removeEventListener("pagehide", hide);
+    };
+  }, [delivery]);
+  async function reveal() {
+    setMessage("");
+    if (delivery) return setDelivery(null);
+    setBusy(true);
+    try {
+      const response = await fetch(`/api/orders/${id}/delivery`, { method: "POST", cache: "no-store", redirect: "error" });
+      if (!response.ok) throw new Error();
+      const data = await response.json();
+      if (!document.hidden) setDelivery(data);
+    } catch { setMessage("Delivery unavailable. Open the order for updates."); }
+    finally { setBusy(false); }
+  }
+  async function copy(value: string) {
+    try { await navigator.clipboard.writeText(value); setMessage("Copied"); }
+    catch { setMessage("Select and copy the text manually."); }
+  }
+  return <div className="mt-3 space-y-2 text-meta">
+    <button type="button" className="btn btn-ghost" disabled={busy} aria-expanded={!!delivery} onClick={reveal}>{delivery ? "Hide details" : busy ? "Checking…" : "Reveal details"}</button>
+    {delivery && <>
+      {delivery.address && <p className="break-all font-semibold">{delivery.address} <button className="text-lav-700 underline" onClick={() => copy(delivery.address!)}>Copy address</button></p>}
+      {delivery.code ? <p className="font-semibold tabular-nums">{delivery.code} <button className="text-lav-700 underline" onClick={() => copy(delivery.code!)}>Copy code</button></p> : <p>Open the order to check for new messages.</p>}
+      <p className="text-ink-3">Details hide after 30 seconds.</p>
+    </>}
+    {message && <p role="status">{message}</p>}
+  </div>;
+}
+
+type DeliveryState = "waiting" | "ready" | "closed" | "unavailable";
+
+function DeliveryWatch({ id, expiresAt }: { id: string; expiresAt: string }) {
+  const [state, setState] = useState<DeliveryState>("waiting");
+  useEffect(() => {
+    const expiry = Date.parse(expiresAt);
+    let stopped = false;
+    let attempts = 0;
+    let delay = 25_000;
+    let timer: ReturnType<typeof setTimeout>;
+    let request: AbortController | undefined;
+    function schedule() {
+      if (stopped || document.hidden || request || !(expiry > Date.now())) return;
+      clearTimeout(timer);
+      if (attempts >= 12) {
+        stopped = true;
+        setState("unavailable");
+        return;
+      }
+      timer = setTimeout(check, delay);
+    }
+    async function check() {
+      if (stopped || document.hidden || !(expiry > Date.now())) return;
+      attempts++;
+      request = new AbortController();
+      const timeout = setTimeout(() => request?.abort(), 12_000);
+      try {
+        const response = await fetch(`/api/orders/${id}/sync?view=dashboard`, {
+          cache: "no-store", redirect: "error", signal: request.signal,
+        });
+        if (stopped) return;
+        if ([401, 403, 404].includes(response.status)) {
+          stopped = true;
+          setState("closed");
+          return;
+        }
+        if (!response.ok) throw new Error();
+        const { state: next } = await response.json();
+        if (stopped || expiry <= Date.now()) return;
+        if (next === "ready" || next === "closed" || next === "unavailable") {
+          stopped = true;
+          setState(next);
+          return;
+        }
+        if (next !== "waiting") throw new Error();
+        delay = 25_000;
+      } catch {
+        delay = Math.min(120_000, delay * 2);
+      } finally {
+        clearTimeout(timeout);
+        request = undefined;
+        schedule();
+      }
+    }
+    function visibility() {
+      clearTimeout(timer);
+      schedule();
+    }
+    document.addEventListener("visibilitychange", visibility);
+    schedule();
+    return () => {
+      stopped = true;
+      request?.abort();
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", visibility);
+    };
+  }, [id, expiresAt]);
+  return <>
+    <p role="status" className={`mt-2 text-meta ${state === "ready" ? "font-semibold text-emerald-700" : "text-ink-3"}`}>
+      {state === "ready" ? "Your code has arrived. Reveal details to view it." : state === "closed" ? "Order no longer available here." : state === "unavailable" ? "Automatic checks paused. Open the order for updates." : "Waiting for code · Checking automatically…"}
+    </p>
+    {state !== "closed" && <PrivateDelivery key={state} id={id} />}
+  </>;
+}
+
+export function LiveCodeCard({ codes, initialNow, rentals = false }: { codes: LiveCode[]; initialNow: number; rentals?: boolean }) {
   // The server timestamp is serialized with the page, so the first browser
   // render agrees with the HTML even if hydration happens seconds later.
   const [now, setNow] = useState(initialNow);
-  const [copied, setCopied] = useState<string | null>(null);
+
 
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
   }, []);
-
-  useEffect(() => {
-    if (!copied) return;
-    const timer = setTimeout(() => setCopied(null), 2000);
-    return () => clearTimeout(timer);
-  }, [copied]);
 
   const withTime = useMemo(
     () =>
@@ -69,20 +172,11 @@ export function LiveCodeCard({ codes, initialNow }: { codes: LiveCode[]; initial
     [codes, now],
   );
 
-  async function copy(code: LiveCode, value: string) {
-    try {
-      await navigator.clipboard.writeText(value);
-      setCopied(code.id);
-    } catch {
-      setCopied(null);
-    }
-  }
-
   return (
     <section aria-labelledby="live-codes-heading" className="grid min-w-0 grid-cols-1 gap-2.5">
       <div className="flex items-center justify-between">
         <h2 id="live-codes-heading" className="text-[1rem] font-semibold">
-          {withTime.some((code) => code.otpCode?.trim()) ? "Live codes" : "Number orders"}
+          {rentals ? "Rental orders" : withTime.some((code) => code.hasCode) ? "Live codes" : "Number orders"}
         </h2>
         <Link
           href="/dashboard/orders"
@@ -95,7 +189,7 @@ export function LiveCodeCard({ codes, initialNow }: { codes: LiveCode[]; initial
       {withTime.map((code) => {
         const expired = code.secondsLeft !== null && code.secondsLeft <= 0;
         const urgent = code.secondsLeft !== null && code.secondsLeft <= 120 && !expired;
-        const waiting = !code.otpCode?.trim();
+        const waiting = !code.hasCode;
 
         return (
           <div
@@ -106,17 +200,17 @@ export function LiveCodeCard({ codes, initialNow }: { codes: LiveCode[]; initial
               <div className="flex min-w-0 items-center gap-2.5">
                 <div className="min-w-0">
                   <p className="[overflow-wrap:anywhere] text-[0.875rem] font-semibold text-ink">
-                    {code.referenceCode ?? code.planLabel}
+                    {code.productName}{code.suffix && ` · •••• ${code.suffix}`}
                   </p>
                   <p className="[overflow-wrap:anywhere] text-meta text-ink-3">
-                    {code.productName} · {code.planLabel} · {formatNaira(code.amount)}
+                    {code.region} · {code.planLabel} · {formatNaira(code.amount)}
                   </p>
                 </div>
               </div>
 
               {waiting ? (
                 <span className="shrink-0 rounded-full bg-lav-50 px-2.5 py-1 text-micro font-semibold text-lav-700">
-                  {expired ? "Window closed · no code" : "Waiting for code"}
+                  {expired ? "Window closed" : code.secondsLeft === null ? "Waiting for code" : formatCountdown(code.secondsLeft)}
                 </span>
               ) : code.secondsLeft === null ? (
                 <span className="shrink-0 rounded-full bg-lav-50 px-2.5 py-1 text-micro font-semibold text-lav-700">
@@ -138,48 +232,18 @@ export function LiveCodeCard({ codes, initialNow }: { codes: LiveCode[]; initial
               )}
             </div>
 
-            {code.otpCode && (
-              <div className="mt-3 flex items-stretch gap-2">
-                <div className="flex flex-1 gap-1">
-                  {code.otpCode.split("").map((digit, index) => (
-                    <span
-                      key={`${code.id}-${index}`}
-                      className="otp-arrive grid h-10 flex-1 place-items-center rounded-lg border border-line bg-white text-[1rem] font-semibold tabular-nums text-ink"
-                      style={{ animationDelay: `${index * 70}ms` }}
-                    >
-                      {digit}
-                    </span>
-                  ))}
-                </div>
-                <button
-                  type="button"
-                  onClick={() => copy(code, code.otpCode ?? "")}
-                  className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-ink px-3.5 text-meta font-semibold text-white transition-colors hover:bg-ink/90"
-                  aria-label={`Copy code ${code.otpCode}`}
-                >
-                  {copied === code.id ? (
-                    <>
-                       Copied
-                    </>
-                  ) : (
-                    <>
-                       Copy
-                    </>
-                  )}
-                </button>
-              </div>
-            )}
+            {!expired && (!rentals && waiting && code.expiresAt ? <DeliveryWatch id={code.id} expiresAt={code.expiresAt} /> : <PrivateDelivery id={code.id} />)}
 
             <div className="mt-3 flex items-center justify-between gap-3">
               <Link
-                href={`/dashboard/orders/${code.id}`}
+                prefetch={false} href={`/dashboard/orders/${code.id}`}
                 className="text-meta font-semibold text-lav-700 hover:underline"
               >
-                Open order
+                {rentals ? "Messages & order details" : "Open order"}
               </Link>
-              {expired && !code.otpCode && (
+              {expired && !code.hasCode && (
                 <span className="text-meta text-ink-3">
-                  Contact support to review refund eligibility.
+                  Open the order for the final status.
                 </span>
               )}
             </div>

@@ -311,6 +311,8 @@ export function PlanPurchase({ groups, signedIn, userId, walletBalance, nextPath
               <p className="mt-1 text-[0.9375rem] font-semibold text-ink">
                 {selected ? `${selected.name} · ${selected.planLabel}` : "Choose a plan"}
               </p>
+              {selected && <p className="mt-1 text-meta text-ink-2">{selected.duration}</p>}
+              {otpOfferId && <p className="mt-1 text-meta text-ink-2">One SMS verification only. This is not a rental.</p>}
               <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-meta text-ink-3">
                 <span className="inline-flex items-center gap-1">
                   {!textOnly && <Shield className="h-3 w-3 text-lav-500" />} Support for delivery issues
@@ -328,7 +330,7 @@ export function PlanPurchase({ groups, signedIn, userId, walletBalance, nextPath
                   {selected ? formatNaira(selected.price) : "—"}
                 </span>
               </div>
-              {signedIn && selected && !unavailable && <WalletSummary amount={selected.price} balance={walletBalance} />}
+              {signedIn && selected && !unavailable && <WalletSummary resume={userId ? { userId } : undefined} amount={selected.price} balance={walletBalance} />}
               {unavailable ? (
                 <p role="status" className="max-w-xs text-meta font-medium text-ink-2">This plan is temporarily unavailable to order.</p>
               ) : signedIn ? (

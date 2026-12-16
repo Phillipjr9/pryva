@@ -1,4 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+// Exercise the published service, independently of the launch defaults.
+vi.mock("@/lib/services/storefront", () => ({ storefrontHidden: async () => [] }));
 import { readdir, readFile } from "node:fs/promises";
 import { NextRequest } from "next/server";
 import { randomUUID } from "node:crypto";

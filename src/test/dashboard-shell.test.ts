@@ -93,9 +93,10 @@ describe("dashboard navigation", () => {
   });
 
   it("exposes shopping categories through the hub or their dedicated shop", () => {
-    for (const category of ["verification", "social", "numbers", "esim", "email", "subscriptions", "data", "games", "topups", "gift-cards", "prepaid"]) {
+    for (const category of ["verification", "social", "numbers", "esim", "subscriptions", "data", "games", "topups", "gift-cards", "prepaid"]) {
       expect(shell, `${category} should have a hub shortcut`).toContain(`category: "${category}"`);
     }
+    expect(shell).toContain('href: "/dashboard/inbox", label: "Temporary email inbox"');
     expect(shell).toContain('{ href: "/dashboard/proxies", label: "Residential proxies", nav: "proxies"');
     expect(shell).toContain('href: "/dashboard/services", label: "Gift cards & vouchers"');
     // Every row, including this one, carries a real image rather than a glyph.

@@ -12,7 +12,7 @@ describe("digital code checkout", () => {
     vi.stubGlobal("fetch", fetchMock);
     render(<CodePurchase userId="buyer" offers={OFFERS} />);
     fireEvent.click(await screen.findByRole("button", { name: "Get current price" }));
-    expect(await screen.findByText(/Game key · US · ₦3,255/)).toBeTruthy();
+    expect(await screen.findByText(/Game key · US/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Confirm and pay ₦3,255" }));
     expect(await screen.findByText("Delivery not yet confirmed")).toBeTruthy();
     expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toMatchObject({ quoteId: "quote-1", requestId: expect.any(String) });
@@ -54,7 +54,7 @@ it("shows the shortfall before starting a new purchase and preserves recovery ac
   fireEvent.click(await screen.findByRole("button", { name: "Get current price" }));
   expect(await screen.findByText(/You need ₦255 more/)).toBeTruthy();
   expect(screen.getByRole("button", { name: /Confirm and pay/ })).toHaveProperty("disabled", true);
-  expect(screen.getByRole("link", { name: "Top up" }).getAttribute("href")).toBe("/dashboard/wallet");
+  expect(screen.getByRole("link", { name: "Top up" }).getAttribute("href")).toBe("/dashboard/wallet#fund-order");
   view.unmount();
   localStorage.setItem("pryva:code-attempt:buyer", JSON.stringify({ quote, requestId: "original" }));
   render(<CodePurchase userId="buyer" balance={0} offers={OFFERS} />);

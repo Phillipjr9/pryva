@@ -7,7 +7,6 @@ import { createRateLimiter } from "@/lib/platform/rate-limit";
 import { isPreviewDatabase } from "@/lib/platform/demo-policy";
 import {
   checkFleexaEmail,
-  checkFleexaSms,
   getFleexaRentalSms,
   FleexaError,
 } from "@/lib/providers/fleexa";
@@ -18,7 +17,7 @@ const orderSyncLimiter = createRateLimiter({ windowMs: 20_000, maxRequests: 1 })
 
 /** Polls an existing provider order at the documented 20–30 second cadence. */
 export async function GET(
-  _request: Request,
+  request: Request,
   { params }: { params: Promise<{ id: string }> },
 ) {
   const user = await getCurrentUser();
@@ -37,6 +36,18 @@ export async function GET(
     .limit(1);
 
   if (!order) return Response.json({ ok: false, error: "Order not found" }, { status: 404 });
+  const summary = new URL(request.url).searchParams.get("view") === "dashboard";
+  const headers = { "Cache-Control": "private, no-store" };
+  function result(data: { ok: true; otpCode: string | null; status: string; synced: boolean; lastMessage?: string | null }, refunded = false) {
+    if (!summary) return Response.json(data, { headers });
+    const closed = refunded || !order.expiresAt || order.expiresAt.getTime() <= Date.now() || !["active", "delivered"].includes(data.status);
+    const state = closed ? "closed" : data.otpCode?.trim() ? "ready" : data.synced && data.status === "active" ? "waiting" : "unavailable";
+    return Response.json({ state }, { headers });
+  }
+  if (summary && (order.service !== "numbers" || order.refundedAt || !order.expiresAt || order.expiresAt.getTime() <= Date.now())) {
+    return Response.json({ state: "closed" }, { headers });
+  }
+  if (summary && order.otpCode?.trim()) return result({ ok: true, otpCode: order.otpCode, status: order.status, synced: false });
   // Only the products whose provider returns something on demand are syncable.
   // An eSIM is bought through the same gateway as numbers, so the service is
   // checked too: without it, an eSIM order would be sent to the number endpoint.
@@ -44,10 +55,10 @@ export async function GET(
     (order.service === "numbers" && (order.provider === "fleexa" || order.provider === "bitcall")) ||
     (order.service === "email-otp" && order.provider === "fleexa");
   if (!order.providerRequestId || !syncable) {
-    return Response.json({ ok: true, otpCode: order.otpCode, status: order.status, synced: false });
+    return result({ ok: true, otpCode: order.otpCode, status: order.status, synced: false });
   }
   if (order.status !== "active") {
-    return Response.json({ ok: true, otpCode: order.otpCode, status: order.status, synced: true });
+    return result({ ok: true, otpCode: order.otpCode, status: order.status, synced: true });
   }
   const limit = await orderSyncLimiter(`order-sync:${user.id}:${order.id}`);
   if (limit.unavailable) return Response.json({ ok: false, error: "Sync is temporarily unavailable." }, { status: 503 });
@@ -104,11 +115,11 @@ export async function GET(
         const [current] = await db.select().from(orders)
           .where(and(eq(orders.id, order.id), eq(orders.userId, user.id))).limit(1);
         if (!current) return Response.json({ ok: false, error: "Order not found" }, { status: 404 });
-        return Response.json({ ok: true, otpCode: current.otpCode, status: current.status, synced: false });
+        return result({ ok: true, otpCode: current.otpCode, status: current.status, synced: false }, !!current.refundedAt);
       }
     }
 
-    return Response.json({
+    return result({
       ok: true,
       otpCode: updates.otpCode ?? order.otpCode,
       status: updates.status ?? order.status,
@@ -117,7 +128,7 @@ export async function GET(
     });
   } catch (error) {
     if (error instanceof FleexaError && error.status === 404) {
-      return Response.json({ ok: true, otpCode: order.otpCode, status: order.status, synced: false });
+      return result({ ok: true, otpCode: order.otpCode, status: order.status, synced: false });
     }
     return Response.json({ ok: false, error: "Couldn't sync just now — try again." }, { status: 502 });
   }

@@ -1,3 +1,5 @@
+import { storefrontHidden } from "@/lib/services/storefront";
+import { notFound as missingShop } from "next/navigation";
 import { maintenanceNotice } from "@/components/purchase/MaintenanceNotice";
 import { ServiceIcon } from "@/components/ServiceIcon";
 import { ServiceHeader } from "@/components/ServiceHeader";
@@ -20,6 +22,7 @@ export default async function AppOtpCheckoutPage({
 }) {
   const [{ offerId }, query] = await Promise.all([params, searchParams]);
   const user = await requireUser("/dashboard/services");
+  if ((await storefrontHidden()).includes("verification")) missingShop();
   const country = explorerCountry(query.country);
   // The return target is an allowlisted shelf, never an arbitrary URL.
   const backCategory = query.from === "numbers" ? "numbers" : "verification";

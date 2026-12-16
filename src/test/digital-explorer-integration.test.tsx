@@ -344,7 +344,7 @@ it("shows reported gift-card terms as unconfirmed, not a retail price or eligibi
   expect(within(card).getAllByText(/Reported value: 25 USD/).length).toBeGreaterThan(0);
   expect(within(card).getAllByText(/Reported country: US/).length).toBeGreaterThan(0);
   expect(within(card).getAllByText(/Redemption eligibility unconfirmed/).length).toBeGreaterThan(0);
-  expect(within(card).getByText("See details")).toBeTruthy();
+  expect(within(card).getByText("Price unavailable")).toBeTruthy();
 });
 
 it("finds subscription codes via catalogue search without displaying unrelated matches", async () => {

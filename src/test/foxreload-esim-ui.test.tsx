@@ -12,7 +12,7 @@ describe("digital eSIM checkout", () => {
     vi.stubGlobal("fetch", fetchMock);
     render(<EsimPurchase userId="buyer" offers={OFFERS} />);
     fireEvent.click(await screen.findByRole("button", { name: "Get current price" }));
-    expect(await screen.findByText(/Travel eSIM · US · ₦3,255/)).toBeTruthy();
+    expect(await screen.findByText(/Travel eSIM · US/)).toBeTruthy();
     expect(screen.getByText("US only; seven days")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Confirm and pay ₦3,255" }));
     expect(await screen.findByText("Delivery not yet confirmed")).toBeTruthy();

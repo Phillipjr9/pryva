@@ -1,3 +1,5 @@
+import { storefrontHidden } from "@/lib/services/storefront";
+import { visibleShelf } from "@/lib/services/visibility";
 import { requireAuthApi } from "@/lib/identity/auth";
 import { financialActionsUnavailable } from "@/lib/platform/financial-environment";
 import { catalogRateLimiter } from "@/lib/platform/rate-limit";
@@ -23,6 +25,7 @@ export async function GET() {
   try {
     const rows = await readFoxreloadBrowseCategories();
     const seen = new Set<string>();
+    const hidden = await storefrontHidden();
     const categories: { id: string; name: string }[] = [];
     for (const row of rows) {
       if (!row || typeof row !== "object" || Array.isArray(row)) continue;
@@ -31,6 +34,7 @@ export async function GET() {
       const cleaned = typeof name === "string" ? name.replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim().slice(0, 100) : "";
       if (!cleaned) continue;
       seen.add(slug);
+      if (!visibleShelf(hidden, slug)) continue;
       categories.push({ id: slug, name: labels[slug] ?? cleaned });
     }
     return Response.json({ ok: true, categories }, { headers: { "Cache-Control": "private, no-store" } });

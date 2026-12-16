@@ -38,7 +38,7 @@ const navGroups: Array<{ label: string; items: NavItem[] }> = [
       { href: "/dashboard/wallet", label: "Wallet", nav: "wallet" },
       // Free, and the only thing on this list that is: one inbox a day, nothing
       // retained. It sits under Manage rather than Buy because no money moves.
-      { href: "/dashboard/services", label: "Temporary email inbox", nav: "inbox", category: "email" },
+      { href: "/dashboard/inbox", label: "Temporary email inbox", nav: "inbox" },
       // Inviting a friend is not a purchase and not a setting: it sits under
       // Manage because it is about the account, and it costs nothing to open.
       { href: "/dashboard/referrals", label: "Refer & earn", nav: "referrals" },
@@ -133,11 +133,13 @@ function isRouteActive(pathname: string, href: string) {
 export function DashboardShell({
   children,
   user,
+  hidden = [],
   unreadNotifications = 0,
   buildId,
 }: {
   children: ReactNode;
   user: { name: string; email: string; walletBalance: number };
+  hidden?: string[];
   unreadNotifications?: number;
   /** The server's build ID, passed as a prop so hydration sees the same value. */
   buildId: string;
@@ -202,7 +204,12 @@ export function DashboardShell({
    * help -- and an "Administrator" badge on a wallet page invites exactly the
    * confusion the split removes.
    */
-  const groups = navGroups;
+  const groups = navGroups.map(group => ({ ...group, items: group.items.flatMap((item): NavItem[] => {
+    if (item.nav === "inbox" && hidden.includes("email")) return [];
+    if (item.category === "topups" && hidden.includes("topups")) return hidden.includes("stars") ? [] : [{ nav: "topups", label: "Telegram Stars", href: "/dashboard/telegram-stars" }];
+    if (item.category === "topups" && hidden.includes("stars")) return [{ ...item, label: "Digital top-ups" }];
+    return hidden.includes(item.category ?? item.nav) ? [] : [item];
+  }) }));
   // Marketplace is the main entry point; direct service shortcuts remain one click away.
   const primaryBuyCount = 1;
   const isItemActive = (item: NavItem) => isRouteActive(pathname, item.href) &&
@@ -422,7 +429,7 @@ export function DashboardShell({
 
       {/* Mounted only while open so each ⌘K starts from an empty query. */}
       {commandPaletteOpen ? (
-        <CommandPalette isOpen onClose={() => setCommandPaletteOpen(false)} />
+        <CommandPalette hidden={hidden} isOpen onClose={() => setCommandPaletteOpen(false)} />
       ) : null}
     </div>
   );

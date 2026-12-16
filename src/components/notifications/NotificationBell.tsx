@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useState, useCallback, useId, useRef } from "react";
+import { notificationDestination } from "@/lib/notifications/destination";
 import Link from "next/link";
 
 import { Bell } from "@/components/icons";
@@ -8,6 +9,7 @@ import { Bell } from "@/components/icons";
 type Notification = {
   id: string;
   type: string;
+  targetId?: string | null;
   title: string;
   message: string;
   read: boolean;
@@ -181,11 +183,13 @@ export function NotificationBell({ initialUnread, pollInterval = POLL_DEFAULT, c
 
   const markRead = useCallback(async (id: string) => {
     try {
-      await fetch("/api/notifications/mark-read", {
+      const response = await fetch("/api/notifications/mark-read", {
+        keepalive: true,
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ notificationIds: [id] }),
       });
+      if (!response.ok) return;
       setNotifications((current) => current.map((n) => (n.id === id ? { ...n, read: true } : n)));
       setUnreadCount((current) => Math.max(0, current - 1));
     } catch {
@@ -293,7 +297,9 @@ export function NotificationBell({ initialUnread, pollInterval = POLL_DEFAULT, c
                     key={notification.id}
                     type="button"
                     onClick={() => {
-                      void markRead(notification.id);
+                      const path = notificationDestination(notification);
+                      if (!notification.read) void markRead(notification.id);
+                      if (path) window.location.assign(path);
                     }}
                     className={`w-full text-left px-4 py-3 transition-colors ${
                       notification.read ? "bg-white text-ink-2" : "bg-lav-50/50 text-ink hover:bg-lav-100"
@@ -321,6 +327,7 @@ export function NotificationBell({ initialUnread, pollInterval = POLL_DEFAULT, c
                         </p>
                         <p className="mt-0.5 text-[0.8125rem] leading-relaxed text-ink-3 line-clamp-2">
                           {notification.message}
+                          {notificationDestination(notification) && <span className="ml-1 font-semibold text-lav-700">View →</span>}
                         </p>
                       </div>
                     </div>

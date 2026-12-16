@@ -101,6 +101,7 @@ export default async function OrdersPage({
             Track purchases, check delivery and find your order references.
           </p>
         </div>
+        <Link href="/dashboard/orders/rentals" prefetch={false} className="btn btn-ghost">Current rentals</Link>
         <Link href="/dashboard/services" className="btn btn-primary !px-4 !py-2.5 !text-[0.8125rem] sm:!text-[0.8125rem]">
            New order
         </Link>

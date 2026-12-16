@@ -1,3 +1,5 @@
+import { hiddenResponse, storefrontHidden } from "@/lib/services/storefront";
+import { visibleShelf } from "@/lib/services/visibility";
 import { NextRequest } from "next/server";
 import { requireAuthApi } from "@/lib/identity/auth";
 import { financialActionsUnavailable } from "@/lib/platform/financial-environment";
@@ -18,6 +20,7 @@ export async function GET(request: NextRequest) {
   const name = request.nextUrl.searchParams.get("name")?.trim() ?? "";
   const cursor = request.nextUrl.searchParams.get("cursor") ?? "";
   if (!/^[a-z0-9][a-z0-9-]{0,127}$/i.test(parent) || parent === "test-orders" || name.length > 128 || cursor.length > 512 || /[\u0000-\u001f\u007f]/.test(name + cursor)) return Response.json({ error: "Invalid category request." }, { status: 400 });
+  if (!visibleShelf(await storefrontHidden(), parent)) return hiddenResponse();
   const limit = await catalogRateLimiter(`digital-catalog-categories:${user.id}`);
   if (limit.unavailable) return Response.json({ error: "Categories are temporarily unavailable." }, { status: 503, headers: { "Cache-Control": "private, no-store", "Retry-After": "30" } });
   if (!limit.allowed) return Response.json({ error: "Too many requests. Try again shortly." }, { status: 429, headers: { "Cache-Control": "private, no-store", "Retry-After": retryAfterReset(limit.resetTime) } });

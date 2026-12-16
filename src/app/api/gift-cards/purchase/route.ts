@@ -1,3 +1,4 @@
+import { hiddenResponse, storefrontHidden } from "@/lib/services/storefront";
 import { pausedMessage, pausedResponse } from "@/lib/services/sales-controls";
 import { beginPurchase } from "@/lib/checkout/purchase";
 import { NextRequest, NextResponse } from "next/server";
@@ -29,6 +30,7 @@ export async function POST(request: NextRequest) {
       },
     });
     if (!begun.ok) return begun.response;
+  if ((await storefrontHidden()).includes("gift-cards")) return hiddenResponse();
     const { user, body } = begun;
     if (!body || typeof body !== "object" || Array.isArray(body)) return NextResponse.json({ error: "Invalid request" }, { status: 400 });
     const { amount, recipientEmail, message, requestId } = body as { amount?: unknown; recipientEmail?: unknown; message?: unknown; requestId?: unknown };

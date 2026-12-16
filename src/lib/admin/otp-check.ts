@@ -1,5 +1,5 @@
 import "server-only";
-import { readOtpOffersForSupplier } from "@/lib/services/numbers/otp-suppliers";
+import { otpOfferPublicId, readOtpOffersForSupplier } from "@/lib/services/numbers/otp-suppliers";
 import { bitcallOtpItemsForCountry } from "@/lib/services/numbers/otp-catalog";
 import { salesPaused } from "@/lib/services/sales-controls";
 
@@ -9,10 +9,38 @@ export async function checkNigeriaOtp() {
   if (read.errorCode === "INVALID_API_KEY") return "Access rejected. Check the key pair and IP restrictions.";
   if (read.errorCode === "RATE_LIMITED" || read.errorCode === "LOCAL_RATE_BUDGET") return "Rate limited. Retry later.";
   if (read.degraded === "funding") return "Funding issue reported. Check balance.";
+  if (read.stale) return "Stale catalogue. Availability unconfirmed.";
   if (read.errorCode || read.partial || read.degraded) return "Incomplete catalogue. Availability unconfirmed.";
   if (!read.offers.length) return "No Nigeria offers returned. Stock and checkout unconfirmed.";
   const paused = await salesPaused("otp");
   const items = bitcallOtpItemsForCountry(read.offers, "ng", "Nigeria", !paused);
-  const eligible = items.filter(item => item.action).length;
-  return `Nigeria: ${items.length} listings · ${eligible} selectable. ${paused ? "Sales paused or controls unavailable." : !eligible ? "Check plan, stock, exchange rates and margins." : "Balance and fulfilment not verified."}`;
+  const selectable = items.filter(item => item.action);
+  const eligible = selectable.length;
+  const stocked = selectable.filter(item => item.stock != null && item.stock > 0);
+  const unknown = selectable.filter(item => item.stock == null).length;
+  const summary = `Nigeria: ${items.length} listings · ${eligible} selectable.`;
+  if (eligible) {
+    const lines = [summary + " Balance and fulfilment not verified.",
+      `Selectable listings: ${stocked.length} with reported stock · ${unknown} with unknown stock.`];
+    // Catalogue cards are sorted independently of the provider response. Match
+    // by opaque ID, not by position or app name (one app can have many pools).
+    const costs = new Map<string, number | null>();
+    for (const offer of read.offers) {
+      if (offer.supplier !== "bitcall" || offer.country.toLowerCase() !== "ng") continue;
+      const id = otpOfferPublicId("ng", offer.ref, offer.app);
+      costs.set(id, costs.has(id) ? null : offer.costNgn);
+    }
+    const prices = stocked.flatMap(item => {
+      const cost = costs.get(item.id);
+      if (!cost || !Number.isFinite(cost) || cost <= 0 || !item.price || !Number.isFinite(item.price) || item.price < cost) return [];
+      return [{ cost, retail: item.price }];
+    }).sort((a, b) => a.cost - b.cost);
+    const lowest = prices[0];
+    if (lowest) {
+      const money = (amount: number) => `₦${amount.toLocaleString("en-NG", { maximumFractionDigits: 2 })}`;
+      lines.push(`Lowest comparable stocked offer: estimated cost ${money(lowest.cost)} · retail ${money(lowest.retail)} · difference before fees ${money(lowest.retail - lowest.cost)}.`);
+    }
+    return lines.join("\n");
+  }
+  return `${summary} ${paused ? "Sales paused or controls unavailable." : "Check plan, stock, exchange rates and margins."}`;
 }

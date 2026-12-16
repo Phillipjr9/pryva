@@ -1,4 +1,5 @@
 "use client";
+import { usePublicVisibility } from "./PublishedService";
 
 import { SiteLink as Link } from "@/components/site/SiteLink";
 import { ArrowRight, Card, Shield, Check } from "@/components/icons";
@@ -23,7 +24,7 @@ const columns = [
           : service.href,
         label: service.name,
       })),
-      { href: "/digital-services", label: "Streaming & subscriptions" },
+
     ].filter((link, index, all) => all.findIndex((entry) => entry.href === link.href) === index),
   },
   {
@@ -32,7 +33,7 @@ const columns = [
       { href: "/about", label: "About PryvaLogs" },
       { href: "/how-it-works", label: "How it works" },
       { href: "/pricing", label: "Pricing" },
-      { href: "/gift-cards", label: "Gift cards" },
+
       { href: "/referrals", label: "Referral program" },
       { href: "/faq", label: "FAQ" },
       { href: "/blog", label: "Guides & blog" },
@@ -58,6 +59,9 @@ const columns = [
 ];
 
 export function SiteFooter() {
+  const hidden = usePublicVisibility();
+  const excluded = services.filter(service => hidden.includes(service.slug === "email-otp" ? "email" : service.slug))
+    .map(service => service.href.startsWith("/dashboard") ? `/login?next=${encodeURIComponent(service.href)}` : service.href);
   return (
     <footer className="relative mt-24 overflow-hidden border-t border-line/70 bg-cream-2/60">
       <div className="pointer-events-none absolute -left-24 top-10 h-72 w-72 rounded-full bg-lav-200/40 blur-3xl" />
@@ -167,7 +171,7 @@ export function SiteFooter() {
                   {column.title}
                 </p>
                 <ul className="mt-4 space-y-2.5">
-                  {column.links.map((link) => (
+                  {column.links.filter(link => !excluded.includes(link.href)).map((link) => (
                     <li key={link.href}>
                       <Link
                         href={link.href}

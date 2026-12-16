@@ -1,3 +1,4 @@
+import { storefrontHidden } from "@/lib/services/storefront";
 import type { MetadataRoute } from "next";
 import { blogPosts } from "@/lib/content/blog";
 import { canonicalSiteUrl } from "@/lib/platform/net";
@@ -31,9 +32,12 @@ const routes = [
   "/signup",
 ];
 
-export default function sitemap(): MetadataRoute.Sitemap {
+export const dynamic = "force-dynamic";
+export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
+  const hidden = await storefrontHidden();
   const base = canonicalSiteUrl();
-  const staticRoutes = routes.map((route) => ({
+  const services = new Map([["/virtual-numbers", "numbers"], ["/esim", "esim"], ["/accounts", "accounts"], ["/proxies", "proxies"], ["/email-otp", "email"]]);
+  const staticRoutes = routes.filter(route => !hidden.includes(services.get(route) ?? "") && !(route === "/gift-cards" && hidden.includes("gift-cards")) && !(route === "/digital-services" && hidden.includes("subscriptions"))).map((route) => ({
     url: `${base}${route}`,
     lastModified: new Date(),
     changeFrequency: (route === "" ? "weekly" : "monthly") as "weekly" | "monthly",

@@ -1,3 +1,4 @@
+import { hiddenResponse, storefrontHidden } from "@/lib/services/storefront";
 import { NextRequest, NextResponse } from "next/server";
 import { requireAuthApi } from "@/lib/identity/auth";
 import { clientIp } from "@/lib/identity/auth-rate-limit";
@@ -84,6 +85,7 @@ export async function POST(request: NextRequest) {
     // everyone. Degrading to the account keeps a bound in place, and the database
     // still enforces one free inbox per account per day regardless.
     const ip = clientIp(request);
+    if ((await storefrontHidden()).includes("email")) return hiddenResponse();
     const limitKey = ip === "unknown" ? `inbox-create:account:${user.id}` : `inbox-create:ip:${ip}`;
     const limit = await inboxCreateIpRateLimiter(limitKey);
     if (limit.unavailable) return NextResponse.json({ error: "Temporarily unavailable." }, { status: 503 });

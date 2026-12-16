@@ -1,4 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+// Exercise the published service, independently of the launch defaults.
+vi.mock("@/lib/services/storefront", () => ({ storefrontHidden: async () => [] }));
 const mocks = vi.hoisted(() => ({ auth: vi.fn(), configured: vi.fn(), plans: vi.fn(), catalogue: vi.fn(), snapshot: vi.fn(), limit: vi.fn() }));
 vi.mock("@/lib/identity/auth", () => ({ requireAuthApi: mocks.auth }));
 vi.mock("@/lib/providers/clubkonnect", async () => {

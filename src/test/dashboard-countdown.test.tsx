@@ -10,7 +10,7 @@ const initialNow = Date.parse("2030-01-01T00:00:00.000Z");
 const expiresAt = new Date(initialNow + 125_000).toISOString();
 const code: LiveCode = {
   id: "order-1", productName: "Test", planLabel: "Number", region: "Nigeria", amount: 500,
-  referenceCode: "ref", otpCode: null, expiresAt, createdAt: new Date(initialNow).toISOString(),
+  hasCode: false, expiresAt, createdAt: new Date(initialNow).toISOString(),
 };
 
 afterEach(() => vi.useRealTimers());
@@ -19,7 +19,7 @@ describe("hydration-safe order countdowns", () => {
   it("renders the same live-code countdown even if the browser clock advances before hydration", () => {
     vi.useFakeTimers();
     vi.setSystemTime(initialNow);
-    const coded = { ...code, otpCode: "123456" };
+    const coded = { ...code, hasCode: true };
     const server = renderToStaticMarkup(<LiveCodeCard codes={[coded]} initialNow={initialNow} />);
     vi.setSystemTime(initialNow + 45_000);
     const client = renderToStaticMarkup(<LiveCodeCard codes={[coded]} initialNow={initialNow} />);
@@ -30,7 +30,7 @@ describe("hydration-safe order countdowns", () => {
     expect(server).toContain("Live codes");
     const waiting = renderToStaticMarkup(<LiveCodeCard codes={[code]} initialNow={initialNow} />);
     expect(waiting).toContain("Waiting for code");
-    expect(waiting).not.toContain("02:05");
+    expect(waiting).toContain("02:05");
     expect(waiting).not.toContain("Copy");
   });
 

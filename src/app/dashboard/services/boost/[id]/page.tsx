@@ -1,3 +1,5 @@
+import { storefrontHidden } from "@/lib/services/storefront";
+import { notFound as missingShop } from "next/navigation";
 import { maintenanceNotice } from "@/components/purchase/MaintenanceNotice";
 import { ServiceIcon } from "@/components/ServiceIcon";
 import { ServiceHeader } from "@/components/ServiceHeader";
@@ -24,6 +26,7 @@ export const dynamic = "force-dynamic";
 export default async function BoostPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const user = await requireUser("/dashboard/services");
+  if ((await storefrontHidden()).includes("social")) missingShop();
 
   if (!isSmmPanelConfigured()) notFound();
 

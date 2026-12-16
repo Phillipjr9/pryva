@@ -1,8 +1,9 @@
+import { storefrontHidden } from "@/lib/services/storefront";
 import { applySalesControls } from "@/lib/services/sales-controls";
 import { SavedServices } from "@/components/dashboard/SavedServices";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { and, count, desc, eq, gt, inArray, isNull, sql } from "drizzle-orm";
+import { and, count, desc, eq, gt, inArray, isNull, or, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { orders, walletTransactions } from "@/db/schema";
 import { requireUser } from "@/lib/identity/auth";
@@ -10,7 +11,6 @@ import { formatNaira } from "@/lib/services/catalog";
 import { walletEntryDirection, walletEntrySign } from "@/lib/payments/wallet-activity";
 
 import { LiveCodeCard, type LiveCode } from "@/components/dashboard/LiveCodeCard";
-import { EmptyState } from "@/components/dashboard/EmptyState";
 import { BalanceHero } from "@/components/dashboard/BalanceHero";
 import { LoyaltyProgress } from "@/components/dashboard/LoyaltyProgress";
 import { readLoyaltyProgress } from "@/lib/services/loyalty/progress";
@@ -67,9 +67,11 @@ export default async function DashboardOverviewPage() {
   const accountReadiness = readiness.get("accounts");
   const accountState = accountReadiness?.state ?? "unavailable";
   const accountShortcut = quickBuys.find((item) => item.category === "accounts")!;
+  const hidden = await storefrontHidden();
   const serviceTiles = orderByReadiness(
-    quickBuys.filter((item) => item.category !== "accounts").map((item) => ({
+    quickBuys.filter((item) => item.category !== "accounts" && !hidden.includes(item.category === "tools" ? "bulk" : item.category)).map((item) => ({
       ...item,
+      ...(item.category === "topups" && hidden.includes("stars") ? { label: "Digital top-ups" } : {}),
       state: readiness.get(item.category)?.state ?? ("unavailable" as const),
     })),
   );
@@ -107,7 +109,7 @@ export default async function DashboardOverviewPage() {
   );
   const liveFields = {
     id: orders.id, productName: orders.productName, planLabel: orders.planLabel,
-    region: orders.region, amount: orders.amount, referenceCode: orders.referenceCode,
+    region: orders.region, amount: orders.amount,
     otpCode: orders.otpCode, expiresAt: orders.expiresAt, createdAt: orders.createdAt,
     status: orders.status, refundedAt: orders.refundedAt,
   };
@@ -121,10 +123,12 @@ export default async function DashboardOverviewPage() {
       .where(and(liveCriteria, sql`translate(${orders.otpCode}, ${CODE_TRIM_WHITESPACE}, '') <> ''`))
       .orderBy(desc(orders.createdAt), desc(orders.id)).limit(2);
 
-  const [recentOrders, recentTx, liveRows, [orderCount], activeNumbers, loyalty] =
+  const [recentOrders, recentTx, liveRows, [orderCount], activeNumbers, loyalty, current] =
     await Promise.all([
       db
-        .select()
+        .select({ id: orders.id, productName: orders.productName, planLabel: orders.planLabel,
+          reference: orders.reference, amount: orders.amount, status: orders.status, createdAt: orders.createdAt,
+          service: orders.service, refundedAt: orders.refundedAt })
         .from(orders)
         .where(eq(orders.userId, user.id))
         .orderBy(desc(orders.createdAt), desc(orders.id))
@@ -142,21 +146,26 @@ export default async function DashboardOverviewPage() {
         logger.warn("Loyalty progress could not be read");
         return null;
       }),
+      db.select({ ...liveFields, service: orders.service, quantity: orders.quantity }).from(orders)
+        .where(and(eq(orders.userId, user.id), isNull(orders.refundedAt), or(
+          inArray(orders.status, ["pending", "processing", "review", "preparing"]),
+          and(eq(orders.status, "active"), or(gt(orders.expiresAt, new Date(now)), isNull(orders.expiresAt))),
+        ))).orderBy(desc(orders.createdAt), desc(orders.id)).limit(6),
     ]);
 
   // Aggregates, never a slice: headline numbers must describe the whole account.
   const totalOrders = Number(orderCount?.value ?? 0);
-  const liveCodes: LiveCode[] = liveRows
-    .filter((order) => hasLiveOrderCode(order, now))
-    .slice(0, 2)
+  const received = liveRows.filter(order => hasLiveOrderCode(order, now)).slice(0, 2);
+  const waiting = current.filter(order => order.status === "active" && order.service === "numbers" &&
+    order.expiresAt && order.expiresAt.getTime() > now && !order.otpCode?.trim()).slice(0, 2);
+  const liveCodes: LiveCode[] = [...received, ...waiting]
     .map((order) => ({
       id: order.id,
       productName: order.productName,
       planLabel: order.planLabel,
-      region: order.region ?? "Nigeria",
+      region: order.region ?? "",
       amount: order.amount,
-      referenceCode: order.referenceCode ?? null,
-      otpCode: order.otpCode ?? null,
+      hasCode: !!order.otpCode?.trim(),
       expiresAt: order.expiresAt ? new Date(order.expiresAt).toISOString() : null,
       createdAt: new Date(order.createdAt).toISOString(),
     }));
@@ -173,19 +182,29 @@ export default async function DashboardOverviewPage() {
         activeNumbers={activeNumbers}
       />
 
+      {(current.length > 0 || liveCodes.length > 0) && <section aria-label="Active orders" className="grid min-w-0 gap-3">
+        <div className="flex flex-wrap justify-between gap-2"><h2 className="text-lg font-semibold">Active orders</h2>
+          {activeNumbers > 0 && <Link prefetch={false} href="/dashboard/orders/rentals" className="text-meta font-semibold text-lav-700">Manage rentals</Link>}
+        </div>
+        {liveCodes.length > 0 && <LiveCodeCard codes={liveCodes} initialNow={now} />}
+        {current.filter(order => !liveCodes.some(code => code.id === order.id)).map(order => {
+          const proxy = order.service === "proxies" && order.status === "active";
+          const path = `/dashboard/orders/${order.id}`;
+          return <article key={order.id} className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-white p-4">
+            <div className="min-w-0 break-words">
+              <h3 className="font-semibold">{order.productName}</h3>
+              <p className="text-meta text-ink-2">{order.status === "review" ? "Under review" : proxy ? "Check slot availability" : order.status} · {formatNaira(order.amount)}</p>
+              {order.service === "social" && order.quantity && <p className="text-meta">{order.quantity.toLocaleString("en-NG")} units ordered</p>}
+              {order.status !== "active" && <p className="text-meta text-ink-3">Check this order before purchasing again.</p>}
+            </div>
+            <div className="flex flex-wrap items-center gap-4 text-meta font-semibold text-lav-700">
+              <Link prefetch={false} href={proxy ? "/dashboard/proxies#slots" : path}>{proxy ? "Manage slots" : order.service === "social" ? "Check progress" : "Open order"}</Link>
+              <Link prefetch={false} href={`${path}#order-help`}>Get help</Link>
+            </div>
+          </article>;
+        })}
+      </section>}
       <LoyaltyProgress progress={loyalty} />
-
-      {/* Keep a live code card and a country hint near the active account state,
-          while letting recent activity and quick actions lead the page. */}
-      {liveCodes.length > 0 ? (
-        <LiveCodeCard codes={liveCodes} initialNow={now} />
-      ) : (
-        <EmptyState
-          title="No code waiting right now"
-          body="When a verification code arrives it lands here first, with a timer."
-          action={{ label: "Explore number plans", href: "/dashboard/services?category=numbers" }}
-        />
-      )}
 
       <div className="grid min-w-0 grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,0.75fr)]">
         {/* Recent orders lead the overview because they reflect what the account is
@@ -218,6 +237,7 @@ export default async function DashboardOverviewPage() {
                       {order.productName} · {order.planLabel}
                     </p>
                     <p className="[overflow-wrap:anywhere] text-meta text-ink-3">
+                      {!order.refundedAt && order.status === "delivered" && (order.service === "accounts" || order.service === "esim") && <span className="font-semibold text-lav-700">{order.service === "accounts" ? "View delivery" : "Installation details"} · </span>}
                       {order.reference} ·{" "}
                       {new Date(order.createdAt).toLocaleDateString("en-NG", {
                         day: "numeric",
@@ -253,8 +273,8 @@ export default async function DashboardOverviewPage() {
                Marketplace
             </Link>
           </div>
-          <SavedServices key={user.id} userId={user.id} />
-          <Link prefetch={false}
+          <SavedServices hidden={hidden} key={user.id} userId={user.id} />
+          {!hidden.includes("accounts") && <Link prefetch={false}
             href={accountShortcut.href}
             className="group mt-3 flex min-h-[76px] min-w-0 items-center gap-3 rounded-2xl border border-lav-200 bg-lav-50/70 p-3 transition-colors hover:border-lav-400 hover:bg-lav-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-lav-500 sm:p-3.5"
           >
@@ -266,7 +286,7 @@ export default async function DashboardOverviewPage() {
               </span>
             </span>
 
-          </Link>
+          </Link>}
           <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-2 sm:gap-2.5 lg:grid-cols-1">
             {serviceTiles.slice(0, 4).map(renderServiceTile)}
           </div>
@@ -274,6 +294,7 @@ export default async function DashboardOverviewPage() {
             <summary className="cursor-pointer text-meta font-semibold text-lav-700">More services</summary>
             <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-2 sm:gap-2.5 lg:grid-cols-1">
               {serviceTiles.slice(4).map(renderServiceTile)}
+              {hidden.includes("topups") && !hidden.includes("stars") && <Link prefetch={false} href="/dashboard/telegram-stars" className="rounded-xl border border-line bg-white p-3 text-sm font-semibold">Telegram Stars</Link>}
             </div>
           </details>
         </section>

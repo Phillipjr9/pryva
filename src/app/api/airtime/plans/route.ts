@@ -1,3 +1,4 @@
+import { hiddenResponse, storefrontHidden } from "@/lib/services/storefront";
 import { MAX_SNAPSHOT_AGE_MS, readDataSnapshot, type SnapshotValue } from "@/lib/services/data/shared-catalogue";
 import { NextResponse } from "next/server";
 import { requireAuthApi } from "@/lib/identity/auth";
@@ -30,6 +31,7 @@ function decodeSnapshot(value: unknown): SnapshotValue | null {
 }
 
 export async function GET(request?: Request) {
+  if ((await storefrontHidden()).includes("data")) return hiddenResponse();
   const user = await requireAuthApi();
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401, headers });
   if (!isClubkonnectCatalogueConfigured()) {

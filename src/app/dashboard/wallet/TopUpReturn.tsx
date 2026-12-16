@@ -1,5 +1,7 @@
 "use client";
+import { WALLET_TOPUP_MIN_NGN, WALLET_TOPUP_MAX_NGN } from "@/lib/payments/topup-limits";
 
+import { prepareSelection, readCheckoutReturn } from "@/lib/payments/checkout-return";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { MoneyFlowDialog, MoneyProcessing, downloadTextReceipt, moneyDate } from "@/components/dashboard/MoneyFlowDialog";
@@ -13,7 +15,7 @@ type State = "verifying" | "credited" | "pending" | "failed";
 function confirmedReceipt(value: unknown, reference: string): Receipt | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   const receipt = value as Record<string, unknown>;
-  if (receipt.reference !== reference || typeof receipt.amount !== "number" || !Number.isSafeInteger(receipt.amount) || receipt.amount < 1_000 || receipt.amount > 500_000 ||
+  if (receipt.reference !== reference || typeof receipt.amount !== "number" || !Number.isSafeInteger(receipt.amount) || receipt.amount < WALLET_TOPUP_MIN_NGN || receipt.amount > WALLET_TOPUP_MAX_NGN ||
       typeof receipt.balanceAfter !== "number" || !Number.isSafeInteger(receipt.balanceAfter) || receipt.balanceAfter < 0 ||
       typeof receipt.creditedAt !== "string" || !Number.isFinite(Date.parse(receipt.creditedAt))) return null;
   return { reference, amount: receipt.amount, balanceAfter: receipt.balanceAfter, creditedAt: receipt.creditedAt };
@@ -25,6 +27,7 @@ export function TopUpReturn({ status, reference, userId, testMode = false }: { s
   const active = status === "return" || status === "success"; // Accept links initialized by older versions too.
   const [state, setState] = useState<State>(reference ? "verifying" : "pending");
   const [message, setMessage] = useState(reference ? "" : "No payment reference was returned. Check your wallet history or contact support before paying again.");
+  const [resume, setResume] = useState<string | null>(null);
   const [receipt, setReceipt] = useState<Receipt | null>(null);
   const [open, setOpen] = useState(true);
   const [attempt, setAttempt] = useState(0);
@@ -47,6 +50,7 @@ export function TopUpReturn({ status, reference, userId, testMode = false }: { s
         const confirmed = confirmedReceipt(result.receipt, reference!);
         if (response.ok && result.ok === true && result.status === "completed" && confirmed &&
             (result.credited === true || (result.credited === false && result.reason === "already_credited"))) {
+          setResume(readCheckoutReturn(userId, confirmed.reference));
           setReceipt(confirmed);
           setState("credited");
           setMessage(testMode
@@ -116,6 +120,10 @@ export function TopUpReturn({ status, reference, userId, testMode = false }: { s
         <div className={styles.row}><span>Balance at credit</span><strong>{formatNaira(receipt.balanceAfter)}</strong></div>
       </div>
       <p className={styles.small}>{testMode ? "This is a test-mode wallet credit, not a real payment." : "This records the wallet credit, not a bank or card statement."} Your current balance may have changed.</p>
+      {resume && receipt.reference === reference && <div className="space-y-2">
+        <p className={styles.small}>Review the current price and availability again. No purchase has been made by this top-up.</p>
+        <a className="btn btn-primary w-full" href={resume} onClick={() => prepareSelection(userId, receipt.reference)}>Return to product</a>
+      </div>}
       <div className={styles.actions}><button type="button" className={styles.button} onClick={download}>Download receipt</button><button type="button" className={`${styles.button} ${styles.primary}`} onClick={close}>Done</button></div>
     </>}
     {(state === "pending" || state === "failed") && <>

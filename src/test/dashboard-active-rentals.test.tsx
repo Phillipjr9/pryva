@@ -14,7 +14,7 @@ import { fulfilablePlans } from "@/lib/services/fulfillment";
 const mocks = vi.hoisted(() => ({ db: undefined as unknown, requireUser: vi.fn() }));
 vi.mock("@/db", () => ({ get db() { return mocks.db; } }));
 vi.mock("@/lib/platform/demo-policy", () => ({ isPreviewDatabase: () => false }));
-vi.mock("@/lib/identity/auth", () => ({ requireUser: mocks.requireUser }));
+vi.mock("@/lib/identity/auth", () => ({ requireUser: mocks.requireUser, requireAuthApi: mocks.requireUser }));
 
 const CUSTOMER = "11111111-1111-4111-8111-111111111111";
 const OTHER = "22222222-2222-4222-8222-222222222222";
@@ -164,7 +164,7 @@ describe("active rented numbers on the dashboard", () => {
     expect(metrics).not.toContain("Shown with code");
     expect(metrics).not.toContain("Refunded");
     expect(document.querySelector("#live-codes-heading")?.textContent).toContain("Live codes");
-    expect(document.querySelector('section[aria-labelledby="live-codes-heading"]')?.textContent).toContain("123456");
+    expect(document.querySelector('section[aria-labelledby="live-codes-heading"]')?.textContent).not.toContain("123456");
     expect(html).toContain("refunded");
     expect(html).toContain("Refund for previous order");
     expect(document.querySelector('a[href="/dashboard/wallet"]')?.textContent).toContain("Top up");
@@ -185,8 +185,8 @@ describe("active rented numbers on the dashboard", () => {
     ]);
     const { document } = await renderedDashboard();
     const text = document.querySelector('section[aria-labelledby="live-codes-heading"]')?.textContent ?? "";
-    expect(text).toContain("456789");
-    expect(text).toContain("987654");
+    expect(text).not.toContain("456789");
+    expect(text).not.toContain("987654");
     for (const excluded of ["111111", "222222", "333333", "444444", "555555"]) expect(text).not.toContain(excluded);
     // A whitespace-only code is still no code: it must not be offered for copying.
     expect(text).toContain("Live codes");
@@ -195,6 +195,31 @@ describe("active rented numbers on the dashboard", () => {
   it("shows zero when there are no confirmed rentals", async () => {
     const { count, html } = await renderedDashboard();
     expect(count).toBe("0");
-    expect(html).toContain("No code waiting right now");
+    expect(html).not.toContain("Reveal details");
   });
+});
+
+it("shows waiting and processing orders without embedding numbers or codes, then checks each reveal", async () => {
+  const rows = await database.insert(schema.orders).values([
+    rental({ referenceCode: "+15550001111", otpCode: "591732" }), rental(),
+    rental({ status: "processing", service: "social", quantity: 120 }),
+    rental({ userId: OTHER }), rental({ expiresAt: past }), rental({ refundedAt: past }),
+    rental({ service: "accounts" }), rental({ status: "review" }),
+  ]).returning();
+  const { html } = await renderedDashboard();
+  expect(html).toContain("Waiting for code");
+  expect(html).toContain("Check progress");
+  expect(html).not.toContain("591732");
+  expect(html).not.toContain("+15550001111");
+  const { POST } = await import("@/app/api/orders/[id]/delivery/route");
+  const reveal = (index: number, origin = "https://shop.test") => POST(new Request("https://shop.test/api/orders", {
+    method: "POST", headers: { host: "shop.test", origin },
+  }), { params: Promise.resolve({ id: rows[index].id }) });
+  const response = await reveal(0);
+  expect(response.headers.get("cache-control")).toContain("no-store");
+  expect(await response.json()).toEqual({ address: "+15550001111", code: "591732" });
+  expect((await reveal(0, "https://other.test")).status).toBe(403);
+  for (const index of [2, 3, 4, 5, 6, 7]) expect((await reveal(index)).status).toBe(404);
+  mocks.requireUser.mockResolvedValueOnce(null);
+  expect((await reveal(0)).status).toBe(401);
 });

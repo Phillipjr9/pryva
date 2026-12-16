@@ -12,8 +12,8 @@ import { CountrySelector } from "./CountrySelector";
 
 const countryKey = "pryva:selected-country";
 
-export function MarketplaceHome({ userId, initialCountry, ranked, readiness }: {
-  userId: string; initialCountry: string | null; ranked: ExplorerCategory[]; readiness: ServiceReadinessEntry[];
+export function MarketplaceHome({ hidden = [], userId, initialCountry, ranked, readiness }: {
+  hidden?: string[]; userId: string; initialCountry: string | null; ranked: ExplorerCategory[]; readiness: ServiceReadinessEntry[];
 }) {
   const router = useRouter();
   const [pending, start] = useTransition();
@@ -43,11 +43,11 @@ export function MarketplaceHome({ userId, initialCountry, ranked, readiness }: {
     <section className="rounded-[1.5rem] border border-line bg-[#fffdfa] p-4 sm:p-6">
       <h2 className="font-semibold text-ink">Choose a service</h2>
       <p className="mt-1 text-meta text-ink-3">{readinessSummary(readiness)} Labels describe setup, not current stock.</p>
-      <CategorySelect category="all" readiness={readiness} chooseCategory={choose} />
-      <SavedServices userId={userId} current="all" onChoose={choose} />
+      <CategorySelect hidden={hidden} category="all" readiness={readiness} chooseCategory={choose} />
+      <SavedServices hidden={hidden} userId={userId} current="all" onChoose={choose} />
       {pending && <p role="status">Loading listings…</p>}
-      <ServiceDirectory ranked={ranked} readiness={readiness} choose={choose} browse={() => choose("all")} />
-      <Link prefetch={false} href="/dashboard/inbox" className="mt-3 inline-block text-meta text-lav-700 underline">Open the free temporary inbox</Link>
+      <ServiceDirectory hidden={hidden} ranked={ranked} readiness={readiness} choose={choose} browse={() => choose("all")} />
+      {!hidden.includes("email") && <Link prefetch={false} href="/dashboard/inbox" className="mt-3 inline-block text-meta text-lav-700 underline">Open the free temporary inbox</Link>}
     </section>
     <section className="rounded-[1.5rem] border border-lav-200 bg-lav-50 p-4">
       <h2 className="mb-2 font-semibold">Country for relevant offers</h2>

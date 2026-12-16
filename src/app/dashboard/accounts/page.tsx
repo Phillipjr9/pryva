@@ -1,3 +1,5 @@
+import { notFound as missingShop } from "next/navigation";
+import { storefrontHidden } from "@/lib/services/storefront";
 import { maintenanceNotice } from "@/components/purchase/MaintenanceNotice";
 import { SavedServices } from "@/components/dashboard/SavedServices";
 import type { Metadata } from "next";
@@ -21,6 +23,7 @@ export const metadata: Metadata = { title: "Social & Digital Accounts" };
  */
 export default async function DashboardAccountsPage() {
   const user = await requireUser("/dashboard/accounts");
+  if ((await storefrontHidden()).includes("accounts")) missingShop();
 
   return (
     <div className="grid min-w-0 gap-6">
@@ -33,7 +36,7 @@ export default async function DashboardAccountsPage() {
         </span>
       </div>
 
-      <SavedServices key={user.id} userId={user.id} current="accounts" />
+      <SavedServices hidden={await storefrontHidden()} key={user.id} userId={user.id} current="accounts" />
       <p className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50/70 px-3.5 py-2.5 text-meta leading-relaxed text-amber-900">
 
         Accounts are delivered exactly as described. Some platforms restrict account transfers — you
@@ -44,7 +47,7 @@ export default async function DashboardAccountsPage() {
       </p>
 
       {await maintenanceNotice("accounts")}
-      <AccountsBrowser purchaseEnabled={isMarketplaceCheckoutConfigured()} />
+      <AccountsBrowser wallet={user.availableWalletBalance == null ? undefined : { userId: user.id, balance: user.availableWalletBalance }} purchaseEnabled={isMarketplaceCheckoutConfigured()} />
 
       <p className="text-meta text-ink-3">
         Wallet balance: <strong className="text-ink">{user.walletBalance.toLocaleString("en-NG", { style: "currency", currency: "NGN", minimumFractionDigits: 0 })}</strong>{" "}

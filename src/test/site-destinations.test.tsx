@@ -21,7 +21,7 @@ describe("public site destinations", () => {
     // /blog, /help, /testimonials and /status were published pages that nothing
     // on the site linked to; /terms and /privacy were missing from the footer
     // while the less central refund and cookie policies were listed.
-    for (const href of ["/blog", "/help", "/testimonials", "/status", "/terms", "/privacy", "/refund-policy", "/account-provenance", "/cookie-policy", "/about", "/how-it-works", "/pricing", "/faq", "/contact", "/digital-services", "/accounts"]) {
+    for (const href of ["/blog", "/help", "/testimonials", "/status", "/terms", "/privacy", "/refund-policy", "/account-provenance", "/cookie-policy", "/about", "/how-it-works", "/pricing", "/faq", "/contact", "/accounts"]) {
       expect(hrefs.has(href), href).toBe(true);
     }
   });
@@ -48,8 +48,9 @@ describe("public site destinations", () => {
     expect(external.length).toBeLessThanOrEqual(4);
   });
 
-  it("lists the help centre, feedback page and every blog post in the sitemap", () => {
-    const urls = sitemap().map((entry) => entry.url);
+  it("lists the help centre, feedback page and every blog post in the sitemap", async () => {
+    const urls = (await sitemap()).map((entry) => entry.url);
+    expect(urls.some(url => /\/(gift-cards|digital-services)$/.test(url))).toBe(false);
     // Host-agnostic on purpose: the origin is configuration, the paths are the
     // contract. A path contract must not depend on an environment-specific host.
     expect(urls.some((url) => url.endsWith("/help"))).toBe(true);

@@ -1,3 +1,4 @@
+import { storefrontHidden } from "@/lib/services/storefront";
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -35,7 +36,7 @@ export default async function DashboardLayout({ children }: { children: ReactNod
     .where(and(eq(notifications.userId, user.id), eq(notifications.read, 0)));
 
   return (
-    <DashboardShell
+    <DashboardShell hidden={await storefrontHidden()}
       user={{ name: user.name, email: user.email, walletBalance: user.walletBalance }}
       unreadNotifications={Number(unread?.value ?? 0)}
       buildId={BUILD_ID}

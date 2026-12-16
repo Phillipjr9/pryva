@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { startCheckoutReturn, bindCheckoutReturn, readCheckoutReturn } from "@/lib/payments/checkout-return";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { PaystackTopUpFlow } from "@/components/dashboard/PaystackTopUpFlow";
@@ -110,6 +111,13 @@ describe("real Paystack top-up flow", () => {
 
 describe("Paystack return confirmation", () => {
   it("keeps pending payments unconfirmed and shows a receipt only after a verified wallet credit", async () => {
+    window.history.replaceState(null, "", "/dashboard/wallet#fund-order");
+    const product = "/dashboard/digital-codes?product=digital-123";
+    startCheckoutReturn(userId, product);
+    bindCheckoutReturn(userId, reference);
+    expect(readCheckoutReturn(userId, reference)).toBe(product);
+    expect(readCheckoutReturn("other", reference)).toBeNull();
+    expect(readCheckoutReturn(userId, "other")).toBeNull();
     let finishFirst!: (result: Response) => void;
     const fetchMock = vi.fn().mockImplementationOnce(() => new Promise<Response>((resolve) => { finishFirst = resolve; }))
       .mockResolvedValueOnce(response({ ok: true, status: "completed", credited: true, receipt: topupReceipt() }));
@@ -120,10 +128,14 @@ describe("Paystack return confirmation", () => {
     expect(screen.queryByRole("button", { name: "Download receipt" })).toBeNull();
     await act(async () => { finishFirst(response({ ok: true, status: "pending", message: "Payment is not confirmed yet." }, 202)); });
     expect(screen.getByRole("heading", { name: "Payment not confirmed yet" })).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "Return to product" })).toBeNull();
     expect(mocks.confetti).not.toHaveBeenCalled();
     expect(readPendingPaystackTopUps(localStorage, userId)).toHaveLength(1);
     fireEvent.click(screen.getByRole("button", { name: "Check again" }));
     expect(await screen.findByRole("heading", { name: "Funds added to your wallet" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Return to product" }).getAttribute("href")).toBe(product);
+    window.history.replaceState(null, "", "/dashboard/wallet");
+    sessionStorage.clear();
     expect(screen.getByText("₦7,000")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Download receipt" })).toBeTruthy();
     expect(mocks.confetti).not.toHaveBeenCalled();
@@ -269,4 +281,16 @@ describe("withdrawal request review", () => {
     fireEvent.click(screen.getByRole("button", { name: "View requests" }));
     expect(screen.getByRole("button", { name: "Retry original request" })).toBeTruthy();
   });
+});
+
+it("rejects external, sensitive and stale checkout destinations", () => {
+  for (const url of ["//outside.example", "/dashboard/wallet", "/dashboard/telegram-stars?username=private", "/dashboard/services/plan/..", "/dashboard/digital-codes?product=one&token=private"]) {
+    startCheckoutReturn(userId, url);
+    expect(readCheckoutReturn(userId, "")).toBeNull();
+  }
+  startCheckoutReturn(userId, "/dashboard/services/otp/otp-123?country=ng&from=numbers");
+  expect(readCheckoutReturn(userId, "")).toContain("otp-123");
+  const clock = vi.spyOn(Date, "now").mockReturnValue(Date.now() + 31 * 60_000);
+  expect(readCheckoutReturn(userId, "")).toBeNull();
+  clock.mockRestore();
 });

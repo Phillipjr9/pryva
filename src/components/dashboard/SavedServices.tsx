@@ -11,8 +11,8 @@ function read(storage: Storage, key: string): ServiceId[] {
 }
 
 /** Store category IDs only. Recent visits expire with the tab; favourites persist. */
-export function SavedServices({ userId, current, onChoose }: {
-  userId: string; current?: ServiceId | "all"; onChoose?: (id: ServiceId) => void;
+export function SavedServices({ hidden = [], userId, current, onChoose }: {
+  hidden?: string[]; userId: string; current?: ServiceId | "all"; onChoose?: (id: ServiceId) => void;
 }) {
   const favKey = `pryva:favourites:v1:${userId}`;
   const recentKey = `pryva:recent:v1:${userId}`;
@@ -51,8 +51,9 @@ export function SavedServices({ userId, current, onChoose }: {
     catch { setNotice("Browser storage is unavailable. Changes only apply on this page."); }
   }
 
-  const visits = recent.filter(id => id !== selected && !saved.includes(id));
-  if (!selected && !saved.length && !visits.length && !notice) return null;
+  const favourites = saved.filter(id => !hidden.includes(id));
+  const visits = recent.filter(id => !hidden.includes(id) && id !== selected && !saved.includes(id));
+  if (!selected && !favourites.length && !visits.length && !notice) return null;
   function shortcut(id: ServiceId) {
     const label = SERVICES.find(entry => entry.id === id)?.label;
     const style = "rounded-full border border-lav-200 bg-lav-50 px-3 py-2 text-meta font-medium text-lav-800 hover:border-lav-400";
@@ -63,7 +64,7 @@ export function SavedServices({ userId, current, onChoose }: {
     {selected && <button type="button" className="text-meta font-semibold text-lav-700" aria-pressed={saved.includes(selected)} onClick={() => toggle(selected)}>
       {saved.includes(selected) ? "★ Remove from favourites" : "☆ Add to favourites"}
     </button>}
-    {saved.length > 0 && <div className="flex flex-wrap items-center gap-2"><strong className="text-meta">Favourites</strong>{saved.map(shortcut)}</div>}
+    {favourites.length > 0 && <div className="flex flex-wrap items-center gap-2"><strong className="text-meta">Favourites</strong>{favourites.map(shortcut)}</div>}
     {visits.length > 0 && <div className="flex flex-wrap items-center gap-2">
       <strong className="text-meta">Recently viewed</strong>{visits.map(shortcut)}
       <button type="button" className="text-meta text-ink-3 underline" onClick={() => {

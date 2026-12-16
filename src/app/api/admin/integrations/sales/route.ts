@@ -1,3 +1,5 @@
+import { revalidatePath } from "next/cache";
+import { published, visibilitySwitch } from "@/lib/services/visibility";
 import { randomUUID } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import { db } from "@/db";
@@ -32,11 +34,15 @@ export async function POST(request: Request) {
         .where(and(eq(salesControls.id, 1), eq(salesControls.revision, revision))).returning();
       if (!saved) return null;
       await tx.insert(adminAuditLog).values({ actorId: access.user.id, actorEmail: access.user.email,
-        action: pause ? "sales.pause" : "sales.resume", targetType: "sales_control", targetId: key,
-        summary: `${pause ? "Paused" : "Resumed"} new purchases for ${key}.` });
+        action: visibilitySwitch(key) ? (published(key, pause) ? "service.show" : "service.hide") : pause ? "sales.pause" : "sales.resume", targetType: "sales_control", targetId: key,
+        summary: visibilitySwitch(key) ? `${published(key, pause) ? "Published" : "Hid"} ${key.slice(5)}.` : `${pause ? "Paused" : "Resumed"} new purchases for ${key}.` });
       return saved;
     });
     if (!updated) return error("Controls changed. Reload before making another change.", 409);
+    if (visibilitySwitch(key)) {
+      // The write has committed. Failed invalidation must not invite a duplicate edit.
+      try { revalidatePath("/", "layout"); } catch { /* ISR also expires the public shell. */ }
+    }
     return Response.json(updated, { headers });
   } catch { return error("Control update failed. Reload to verify the current state.", 503); }
 }

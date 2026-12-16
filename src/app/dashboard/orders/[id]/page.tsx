@@ -1,14 +1,17 @@
+import { storefrontHidden } from "@/lib/services/storefront";
+import { visibleDigital } from "@/lib/services/visibility";
+import { RentalMessages } from "@/components/dashboard/RentalMessages";
 import { OrderReport } from "@/components/support/OrderReport";
 import { readInstructions } from "@/lib/services/instruction-store";
 import { UsageGuide, orderGuide } from "@/components/purchase/UsageGuide";
 import { findGiftCardDenomination } from "@/lib/services/gift-cards/brand-catalog";
-import { reorderLink } from "@/lib/services/reorder";
+import { newRentalLink, reorderLink } from "@/lib/services/reorder";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { requireUser } from "@/lib/identity/auth";
 import { db } from "@/db";
-import { foxreloadQuotes, orders } from "@/db/schema";
-import { eq, and } from "drizzle-orm";
+import { foxreloadQuotes, orders, proxySlots } from "@/db/schema";
+import { eq, and, gt, asc } from "drizzle-orm";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
 import { formatNaira } from "@/lib/services/catalog";
@@ -24,7 +27,7 @@ import { CredentialList } from "./CredentialList";
 import { EsimProfile } from "./EsimProfile";
 import { OrderActions } from "@/components/dashboard/OrderActions";
 import { isUndeliveredSingleNumber } from "@/lib/services/refund-policy";
-import { pollsForCode } from "@/lib/services/order-providers";
+import { pollsForCode, supportsRentalHistory } from "@/lib/services/order-providers";
 import { canResendNumberCode } from "@/lib/services/numbers/otp-resend";
 import { syncBoostOrderStatus, type BoostSyncResult } from "@/lib/services/boosts/boost-status";
 import { esimQrDataUrl } from "@/lib/services/esim/esim-qr";
@@ -91,7 +94,9 @@ export default async function OrderDetailsPage({ params }: { params: Promise<{ i
       .from(foxreloadQuotes).where(and(eq(foxreloadQuotes.orderId, order.id), eq(foxreloadQuotes.userId, user.id))).limit(1))[0]
     : null;
   const topupTerms = hasTerms ? quote?.terms : null;
-  const buyAgain = reorderLink(order, quote?.productId);
+  const hidden = await storefrontHidden();
+  const kind = order.productSlug === "digital-code" ? "codes" : ["direct-topup", "login-topup"].includes(order.productSlug) ? "topups" : null;
+  const buyAgain = (kind && !visibleDigital(hidden, order.productName, kind)) || (order.productSlug === "telegram-stars" && hidden.includes("stars")) || (order.service === "esim" && hidden.includes("esim")) ? null : reorderLink(order, quote?.productId);
 
   // Ask the delivery side how far this order has got, for boosts only. Best
   // effort: an unreachable panel leaves the stored status in place rather than
@@ -103,6 +108,17 @@ export default async function OrderDetailsPage({ params }: { params: Promise<{ i
   // Share the request-time clock with the client for hydration-safe countdowns.
   // eslint-disable-next-line react-hooks/purity
   const now = Date.now();
+  const rentalEnd = order.refundedAt ? null : order.service === "proxies" && status === "active"
+    ? (await db.select({ end: proxySlots.expiresAt }).from(proxySlots).where(and(
+        eq(proxySlots.orderId, order.id), eq(proxySlots.status, "active"), gt(proxySlots.expiresAt, new Date(now)),
+      )).orderBy(asc(proxySlots.expiresAt)).limit(1))[0]?.end
+    : (order.service === "esim" && (status === "delivered" || status === "active")) ||
+      (status === "active" && ((order.service === "numbers" && order.duration.startsWith("Rent")) ||
+        (order.service === "subscriptions" && order.productSlug.startsWith("rent-"))))
+      ? order.expiresAt : null;
+  const activeTerm = rentalEnd && rentalEnd.getTime() > now ? rentalEnd : null;
+  const plans = buyAgain ?? (order.service === "numbers" ? newRentalLink(order.productSlug)
+    : order.service === "proxies" ? "/dashboard/proxies" : order.service === "esim" ? "/dashboard/esim" : "/dashboard/services?category=subscriptions");
   const guide = orderGuide({ service: order.service, productSlug: order.productSlug, status, refundedAt: order.refundedAt });
   const custom = guide ? await readInstructions(guide, order.provider, order.productSlug, quote?.productId) : undefined;
   const progress = progressLine(boostSync, order.quantity ?? null);
@@ -237,15 +253,20 @@ export default async function OrderDetailsPage({ params }: { params: Promise<{ i
                   </Link>
                   <Link prefetch={false} href={`/dashboard/support#ask=${encodeURIComponent(`I need help with order ${order.reference}. `)}`}
                     className="font-semibold text-lav-700 hover:underline">Get order help</Link>
-                  {buyAgain && <Link prefetch={false} href={buyAgain} className="btn btn-primary">Buy again</Link>}
+                  {activeTerm && <div id="renewal" className="w-full scroll-mt-24 space-y-2 rounded-xl bg-cream p-4">
+                    <p className="font-semibold text-ink">{order.service === "proxies" ? "Next slot expires" : "Service expires"} {activeTerm.toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "Africa/Lagos" })} (Lagos time)</p>
+                    <p className="text-ink-2">Extension unavailable. {order.service === "numbers" ? "A new rental gives you a different number." : "A new purchase won’t extend this service."}</p>
+                    {!hidden.includes(order.service) && <Link prefetch={false} className="btn btn-primary" href={plans}>View new plans and prices</Link>}
+                  </div>}
+                  {buyAgain && !activeTerm && <Link prefetch={false} href={buyAgain} className="btn btn-primary">Buy again</Link>}
                 </div>
                 {order.service === "accounts" && status === "delivered" && !order.refundedAt && (
                   <p className="mt-3 text-meta text-ink-2">{order.warrantyUntil
                     ? `Replacement warranty ${order.warrantyUntil > new Date() ? "active until" : "expired on"} ${order.warrantyUntil.toLocaleString("en-NG", { timeZone: "Africa/Lagos" })} (Lagos time).`
                     : "Warranty date not recorded. Support can check your coverage."}</p>
                 )}
-                <OrderReport orderId={order.id} refunded={!!order.refundedAt || status === "refunded"} />
-                {buyAgain && <p className="mt-2 text-meta text-ink-3">Review current prices and availability before confirming a new purchase.</p>}
+                <div id="order-help" className="scroll-mt-24"><OrderReport orderId={order.id} refunded={!!order.refundedAt || status === "refunded"} /></div>
+                {buyAgain && !activeTerm && <p className="mt-2 text-meta text-ink-3">Review current prices and availability before confirming a new purchase.</p>}
               </CardContent>
             </Card>
 
@@ -314,6 +335,7 @@ export default async function OrderDetailsPage({ params }: { params: Promise<{ i
               canResendCode={canResendNumberCode(order)}
               initialNow={now}
             />
+            {supportsRentalHistory(order) && status === "active" && !order.refundedAt && order.expiresAt && order.expiresAt.getTime() > now && <RentalMessages orderId={order.id} expires={order.expiresAt.getTime()} />}
             {guide && <UsageGuide kind={guide} custom={custom} accountTitle={order.productName} reference={order.reference}
               instructions={guide === "gift-cards" ? findGiftCardDenomination(order.productSlug)?.card.redemptionGuide : undefined} />}
             <Card>

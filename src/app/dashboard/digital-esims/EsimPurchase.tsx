@@ -54,7 +54,7 @@ export function EsimPurchase({ balance, userId, offers, initialProduct }: { bala
       <select id="esim-product" disabled={busy} value={selected} onChange={(event) => { setSelected(event.target.value); setQuote(null); }} className="field"><option value="" disabled>Choose a product</option>{offers.map((offer) => <option key={offer.id} value={offer.id}>{offer.name} — {offer.region}</option>)}</select>
       <button type="button" disabled={busy || !selected} onClick={() => void getQuote()} className="btn btn-primary min-h-11 disabled:opacity-50">{busy ? "Checking price…" : "Get current price"}</button>
       {quote && (
-        <CheckoutReview summary={`${quote.name} · ${quote.region}`} amount={quote.amount} balance={balance} busy={busy} onConfirm={() => void submit()}>
+        <CheckoutReview resume={{ userId, path: `/dashboard/digital-esims?product=${encodeURIComponent(selected)}` }} expiresAt={quote.expiresAt} summary={`${quote.name} · ${quote.region}`} amount={quote.amount} balance={balance} busy={busy} onConfirm={() => void submit()}>
           <p className="text-meta text-ink-2">One eSIM profile. Confirm your device supports eSIM and the coverage suits your travel. Payment comes from your wallet; price and availability are rechecked.</p>
           <p className="text-meta text-ink-2 whitespace-pre-wrap">{quote.terms}</p>
           <p className="text-meta text-ink-3">Quote expires {new Date(quote.expiresAt).toLocaleTimeString()}.</p>

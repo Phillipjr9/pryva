@@ -65,3 +65,7 @@ export const FOXRELOAD_PROVIDER = ORDER_PROVIDERS.foxreload;
 export const MANUAL_PROVIDER = ORDER_PROVIDERS.manual;
 export const ESIM_PROVIDER = ORDER_PROVIDERS.bitcall;
 export const SMM_PROVIDER = ORDER_PROVIDERS.smm;
+
+export function supportsRentalHistory(order: { service: string; provider: string; productSlug: string; providerRequestId: string | null }) {
+  return order.service === "numbers" && order.productSlug.startsWith("rent-") && order.provider === FLEEXA_PROVIDER && !!order.providerRequestId;
+}

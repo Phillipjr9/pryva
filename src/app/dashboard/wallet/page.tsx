@@ -105,7 +105,7 @@ export default async function WalletPage({
 
           </div>
           <p className="mt-2 text-[1.55rem] font-semibold leading-none">{formatNaira(added)}</p>
-          <p className="mt-2 text-micro text-ink-3">Credits and refunds (including gift-card redemptions)</p>
+          <p className="mt-2 text-micro text-ink-3">Credits and refunds</p>
         </div>
         <div className="rounded-2xl border border-line bg-[#fffdfa] p-5">
           <div className="flex items-center justify-between">

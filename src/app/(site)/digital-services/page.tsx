@@ -1,3 +1,6 @@
+import { storefrontHidden } from "@/lib/services/storefront";
+import { notFound as unavailablePage } from "next/navigation";
+export const dynamic = "force-dynamic";
 import Link from "next/link";
 import { ServiceIcon } from "@/components/ServiceIcon";
 import { ArrowRight, Bell, Check } from "@/components/icons";
@@ -14,7 +17,8 @@ const planned = [
   { name: "Gaming", detail: "Xbox Game Pass, PlayStation Plus and gaming credits." },
 ];
 
-export default function DigitalServicesPage() {
+export default async function DigitalServicesPage() {
+  if ((await storefrontHidden()).includes("subscriptions")) unavailablePage();
   return (
     <div className="min-h-screen bg-cream">
       <section className="py-16 sm:py-20">

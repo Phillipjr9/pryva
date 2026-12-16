@@ -54,7 +54,7 @@ export function CodePurchase({ balance, userId, offers, initialProduct }: { bala
       <select id="code-product" disabled={busy} value={selected} onChange={(event) => { setSelected(event.target.value); setQuote(null); }} className="field"><option value="" disabled>Choose a product</option>{offers.map((offer) => <option key={offer.id} value={offer.id}>{offer.name} — {offer.region}</option>)}</select>
       <button type="button" disabled={busy || !selected} onClick={() => void getQuote()} className="btn btn-primary min-h-11 disabled:opacity-50">{busy ? "Checking price…" : "Get current price"}</button>
       {quote && (
-        <CheckoutReview summary={`${quote.name} · ${quote.region}`} amount={quote.amount} balance={balance} busy={busy} onConfirm={() => void submit()}>
+        <CheckoutReview resume={{ userId, path: `/dashboard/digital-codes?product=${encodeURIComponent(selected)}` }} expiresAt={quote.expiresAt} summary={`${quote.name} · ${quote.region}`} amount={quote.amount} balance={balance} busy={busy} onConfirm={() => void submit()}>
           <p className="text-meta text-ink-2">One code. Confirm your account can redeem this region. Payment comes from your wallet; price and availability are rechecked.</p>
           <p className="text-meta text-ink-3">Quote expires {new Date(quote.expiresAt).toLocaleTimeString()}.</p>
         </CheckoutReview>

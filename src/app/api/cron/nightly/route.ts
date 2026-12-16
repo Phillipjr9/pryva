@@ -105,6 +105,10 @@ async function handler(request: NextRequest) {
     if (isPreviewDatabase() || !walletEmailConfigured()) {
       return { ok: true, detail: "skipped: email worker not configured" };
     }
+    try {
+      const { queueExpiryReminders } = await import("@/lib/email/expiry-reminders");
+      await queueExpiryReminders();
+    } catch { logger.error("Expiry reminder scheduling failed"); }
     const counts = await dispatchWalletEmails();
     // `retry` and `review` are not failures of the run: the outbox owns them,
     // with its own lease and retry budget.
@@ -217,6 +221,8 @@ async function handler(request: NextRequest) {
 
   const rentals = await runStep("rental-expiry", async () => {
     const result = await expireFinishedRentals();
+    const { remindExpiringRentals } = await import("@/lib/notifications/rental-reminders");
+    await remindExpiringRentals();
     return { ok: true, detail: `expired ${result.expired}` };
   });
 

@@ -31,9 +31,20 @@ describe("marketplace entry", () => {
     const select = screen.getByRole("combobox", { name: "Country of service" });
     const selectedFlag = () => select.parentElement!.querySelector("img")!;
     expect(selectedFlag().getAttribute("src")).toBe("/images/flags/ng.svg");
-    expect(within(screen.getByRole("button", { name: "US" })).getByRole("presentation").getAttribute("src")).toBe("/images/flags/us.svg");
+    expect(screen.queryByRole("group", { name: "Quick country choices" })).toBeNull();
     fireEvent.change(select, { target: { value: "bj" } });
     expect(selectedFlag().getAttribute("src")).toBe("/images/flags/bj.svg");
     expect(select).toHaveProperty("value", "bj");
   });
+});
+
+it("shows one unavailable state instead of unrelated shopping controls for disconnected SMS", () => {
+  const fetchMock = vi.fn();
+  vi.stubGlobal("fetch", fetchMock);
+  render(<ServiceExplorer initialCountry="us" initialCategory="verification" enableDigitalCatalogue readiness={[{ id: "verification", label: "SMS OTP verification", state: "unavailable", detail: "Not connected" }]} />);
+  expect(screen.getByRole("status").textContent).toContain("temporarily unavailable");
+  expect(screen.queryByRole("combobox")).toBeNull();
+  expect(screen.queryByRole("searchbox")).toBeNull();
+  expect(screen.queryByText(/Load more digital/)).toBeNull();
+  expect(fetchMock).not.toHaveBeenCalled();
 });

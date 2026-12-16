@@ -1,3 +1,4 @@
+import { storefrontHidden } from "@/lib/services/storefront";
 import { salesPaused, numberLane } from "@/lib/services/sales-controls";
 import { financialActionsUnavailable } from "@/lib/platform/financial-environment";
 import { randomUUID } from "node:crypto";
@@ -109,7 +110,7 @@ export async function processScheduledOrder(scheduled: typeof scheduledOrders.$i
   const plan = typeof scheduled.productSlug === "string" ? findPlan(scheduled.productSlug) : undefined;
   if (!plan || scheduled.service !== plan.service) throw new Error("Invalid scheduled product");
   const intent = fulfilmentIntent(plan.slug);
-  if (!intent || await salesPaused(numberLane(plan.slug))) return false;
+  if (!intent || (await storefrontHidden()).includes("scheduled") || await salesPaused(numberLane(plan.slug))) return false;
   const orderId = randomUUID();
   const reference = makeReference("SCH");
 

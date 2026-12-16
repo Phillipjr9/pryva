@@ -1,3 +1,5 @@
+import { visibleItem } from "@/lib/services/visibility";
+import { hiddenResponse, storefrontHidden } from "@/lib/services/storefront";
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/identity/auth";
 import { financialActionsUnavailable } from "@/lib/platform/financial-environment";
@@ -131,7 +133,9 @@ export async function GET(request: NextRequest) {
     );
   }
 
-  const requestedFeeds = requestedFeed ? [requestedFeed] : [...validFeeds];
+  const hidden = await storefrontHidden();
+  const requestedFeeds = (requestedFeed ? [requestedFeed] : [...validFeeds]).filter(feed => !hidden.includes(feed));
+  if (!requestedFeeds.length) return hiddenResponse();
   const feedBudgetKeys = [...requestedFeeds].sort().map((feed) => `supplier-catalog:${user.id}:${feed}`);
   let limits: Awaited<ReturnType<typeof catalogRateLimiter>>[];
   try { limits = await withinBudget(() => Promise.all(feedBudgetKeys.map((key) => catalogRateLimiter(key)))); }
@@ -169,10 +173,10 @@ export async function GET(request: NextRequest) {
   let otp: Source<{ offers: Awaited<ReturnType<typeof readOtpOffersForSupplier>>["offers"]; partial: boolean; degraded: "funding" | "outage" | null; fetchedAt: string | null; countryConflict: boolean; }> | null = null;
 
   [supplier, boost, esim, otp] = await Promise.all([
-    (!requestedFeed || requestedFeed === "numbers") ? readSocial() : null,
-    (!requestedFeed || requestedFeed === "social") ? readBoost() : null,
-    (!requestedFeed || requestedFeed === "esim") ? readEsim() : null,
-    (!requestedFeed || requestedFeed === "verification") ? readOtp() : null,
+    requestedFeeds.includes("numbers") ? readSocial() : null,
+    requestedFeeds.includes("social") ? readBoost() : null,
+    requestedFeeds.includes("esim") ? readEsim() : null,
+    requestedFeeds.includes("verification") ? readOtp() : null,
   ]);
 
   const sources = [supplier, boost, esim, otp].filter((source): source is NonNullable<typeof source> => source !== null);
@@ -264,7 +268,7 @@ export async function GET(request: NextRequest) {
     ...(otp?.snapshot ? bitcallOtpItemsForCountry(otp.snapshot.offers, country.code, country.name, !otp.snapshot.countryConflict) : []),
     ...(esim?.snapshot ? esimItemsForCountry(esim.snapshot.listings, country.code) : []),
     ...(boost?.snapshot ? boostItems(boost.snapshot) : []),
-  ];
+  ].filter(item => visibleItem(hidden, item));
   // Partial means "this may be incomplete": a configured source that failed, or
   // one that reported its own degraded read. A source that is simply not
   // configured is the steady state, not a warning.

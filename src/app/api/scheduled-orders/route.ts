@@ -1,3 +1,4 @@
+import { hiddenResponse, storefrontHidden } from "@/lib/services/storefront";
 import { salesPaused, pausedResponse, numberLane } from "@/lib/services/sales-controls";
 import { financialActionsUnavailable, isVercelPreview } from "@/lib/platform/financial-environment";
 import { isPreviewDatabase } from "@/lib/platform/demo-policy";
@@ -49,6 +50,7 @@ export async function POST(request: NextRequest) {
     if (!isSameOriginMutation(request)) return NextResponse.json({ error: "Invalid origin" }, { status: 403 });
     if (!isJsonRequest(request)) return NextResponse.json({ error: "Expected JSON" }, { status: 415 });
     if (financialActionsUnavailable()) return NextResponse.json({ error: "Scheduled purchases are unavailable in this environment." }, { status: 503 });
+    if ((await storefrontHidden()).includes("scheduled")) return hiddenResponse();
     const limit = await purchaseRateLimiter(`scheduled-create:${user.id}`);
     if (limit.unavailable) return NextResponse.json({ error: "Scheduled purchases are temporarily unavailable." }, { status: 503 });
     if (!limit.allowed) return NextResponse.json({ error: "Too many attempts. Try again later." }, { status: 429 });
@@ -107,6 +109,7 @@ export async function PATCH(request: NextRequest) {
     if (action === "pause") {
       updated = await pauseScheduledOrder(orderId, user.id);
     } else if (action === "resume") {
+      if ((await storefrontHidden()).includes("scheduled")) return hiddenResponse();
       updated = await resumeScheduledOrder(orderId, user.id);
     } else if (action === "cancel") {
       updated = await cancelScheduledOrder(orderId, user.id);

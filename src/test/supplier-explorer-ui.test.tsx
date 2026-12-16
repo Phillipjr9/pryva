@@ -148,16 +148,16 @@ describe("service explorer live listings", () => {
     render(<ServiceExplorer initialCountry={null} initialCategory="verification" />);
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
     expect(String(fetchMock.mock.calls[0][0])).toContain("/api/services/catalog?country=ng&feed=verification");
-    fireEvent.click(screen.getByRole("button", { name: "US" }));
+    fireEvent.change(screen.getByLabelText("Country of service"), { target: { value: "us" } });
     const card = (await screen.findByRole("heading", { name: "Example live app" })).closest("article")!;
     expect(within(card).getByText("Live listing")).toBeTruthy();
     expect(within(card).getByText("Reported region: United States")).toBeTruthy();
     expect(within(card).getByText("Indicative price ₦1,250")).toBeTruthy();
     expect(within(card).getAllByText("7 left").length).toBeGreaterThan(0);
-    expect(within(card).getByText("Not tracked")).toBeTruthy();
+    expect(within(card).queryByText("Not tracked")).toBeNull();
     expect(within(card).getByRole("button", { name: "Purchasing locked" }).hasAttribute("disabled")).toBe(true);
-    expect(screen.getByText(/Live listings loaded/)).toBeTruthy();
-    expect(screen.getByText("2026-01-01 12:34:56 UTC")).toBeTruthy();
+    expect(screen.queryByText(/Live listings loaded/)).toBeNull();
+    expect(screen.queryByText("2026-01-01 12:34:56 UTC")).toBeNull();
   });
 
   it("links a priced boost straight into its purchase page", async () => {
@@ -270,8 +270,7 @@ describe("service explorer live listings", () => {
     render(<ServiceExplorer initialCountry="us" initialCategory="verification" />);
     await waitFor(() => expect(screen.getByRole("status").textContent).toMatch(/refreshed too quickly/), { timeout: 5000 });
     expect(screen.getByRole("button", { name: "Retry" })).toBeTruthy();
-    // The neutral note explains it too, rather than claiming nothing is shown yet.
-    expect(screen.getAllByText(/refreshed too quickly/).length).toBeGreaterThan(1);
+    expect(screen.getAllByText(/refreshed too quickly/).length).toBe(1);
   });
 });
 

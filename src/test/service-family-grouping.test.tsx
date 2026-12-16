@@ -74,17 +74,17 @@ it("keeps the same live app offer available in Virtual numbers & rentals and SMS
     ok: true, country: "ng", live: true, items: new URL(url, "https://example.test").searchParams.get("feed") === "verification" ? [otp] : [],
   }) }));
   vi.stubGlobal("fetch", fetchMock);
-  render(<ServiceExplorer initialCountry="ng" initialCategory="numbers" />);
+  render(<ServiceExplorer initialCountry="ng" initialCategory="numbers" topCategories={[]} />);
   expect(await screen.findByRole("button", { name: /WhatsApp.*1 option/ })).toBeTruthy();
   const numberSection = screen.getByRole("region", { name: "Apps for single-use numbers" });
   expect(within(numberSection).getByRole("link", { name: "Choose service" }).getAttribute("href")).toBe(`${otp.action?.href}&from=numbers`);
-  expect(screen.getByText(/SMS OTP verification focuses on those same app-specific offers/)).toBeTruthy();
-  fireEvent.click(screen.getByRole("button", { name: "Browse app-specific SMS" }));
+  fireEvent.click(screen.getByRole("button", { name: /All services/ }));
+  fireEvent.click(screen.getByRole("button", { name: "SMS OTP verification" }));
   expect(screen.getByRole("heading", { level: 1, name: "SMS OTP verification" })).toBeTruthy();
   const card = (await screen.findByRole("heading", { name: "WhatsApp" })).closest("article")!;
   expect(within(card).getByRole("link", { name: "Choose service" }).getAttribute("href")).toBe(otp.action?.href);
   expect(new URLSearchParams(window.location.search).get("country")).toBe("ng");
-  expect(fetchMock).toHaveBeenCalledTimes(2);
+  expect(fetchMock.mock.calls.map(([url]) => new URL(url, "https://example.test").searchParams.get("feed")).sort()).toEqual(["numbers", "verification", "verification"]);
 });
 
 it("loads the live data catalogue inside the data category without unrelated feeds", async () => {

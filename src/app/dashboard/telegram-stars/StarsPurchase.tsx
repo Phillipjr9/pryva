@@ -1,4 +1,5 @@
 "use client";
+import { takeSelection } from "@/lib/payments/checkout-return";
 import { ConfirmationGuide } from "@/components/purchase/ConfirmationGuide";
 import { useEffect, useState, type FormEvent } from "react";
 import { CheckoutReview, CheckoutResult } from "@/components/purchase/CheckoutReview";
@@ -19,6 +20,13 @@ export function StarsPurchase({ balance, userId, available = true, prices = [], 
   const [message, setMessage] = useState<string | null>(null);
   const [storageReady, setStorageReady] = useState(false);
 
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      const count = takeSelection(userId)?.quantity;
+      if (count && Number.isSafeInteger(count) && count > 0 && count <= 1_000_000) setQuantity(String(count));
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [userId]);
   useEffect(() => {
     try {
       const raw = localStorage.getItem(storageKey);
@@ -85,7 +93,7 @@ export function StarsPurchase({ balance, userId, available = true, prices = [], 
         <button type="submit" disabled={busy || !available} className="btn btn-primary min-h-11 disabled:cursor-not-allowed disabled:opacity-50">{busy ? "Checking price…" : "Get current price"}</button>
       </form>
       {quote && (
-        <CheckoutReview summary={`${quote.quantity.toLocaleString("en-NG")} Stars`} amount={quote.amount} balance={balance} busy={busy} onConfirm={() => void submit()}>
+        <CheckoutReview resume={{ userId, selection: { quantity: quote.quantity }, path: "/dashboard/telegram-stars" }} expiresAt={quote.expiresAt} summary={`${quote.quantity.toLocaleString("en-NG")} Stars`} amount={quote.amount} balance={balance} busy={busy} onConfirm={() => void submit()}>
           <p className="break-words text-meta text-ink">Recipient: {username.trim() || "Enter a username above"}</p>
           <p className="text-meta text-ink-3">Quote expires {new Date(quote.expiresAt).toLocaleTimeString()}. Availability and price are rechecked before charging.</p>
           <p className="text-meta text-ink-2">Confirm the recipient above carefully. Payment comes from your Pryva wallet.</p>

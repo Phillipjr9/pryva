@@ -1,3 +1,5 @@
+import { storefrontHidden } from "@/lib/services/storefront";
+import { visibleDigital } from "@/lib/services/visibility";
 import { maintenanceNotice } from "@/components/purchase/MaintenanceNotice";
 import { ServiceIcon } from "@/components/ServiceIcon";
 import { ServiceHeader } from "@/components/ServiceHeader";
@@ -10,7 +12,9 @@ export default async function DigitalTopupsPage({ searchParams }: { searchParams
   const user = await requireUser("/dashboard/digital-topups");
   const { product } = await searchParams;
   if (!product) redirect("/dashboard/services?category=topups");
-  const offers = listedTopupOffers();
+  const hidden = await storefrontHidden();
+  const offers = listedTopupOffers().filter(offer => visibleDigital(hidden, offer.name, "topups"));
+  if (!offers.some(offer => offer.id === product)) redirect("/dashboard/services");
   return <div className="min-w-0 space-y-6">
     <ServiceHeader icon={<ServiceIcon service="topups" size="sm" decorative />} title="Account top-ups" href="/dashboard/services?category=topups" back="Account top-ups">
       Check the product, region and recipient carefully. Never enter a password or verification code here.

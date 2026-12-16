@@ -1,4 +1,6 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+// Exercise the published service, independently of the launch defaults.
+vi.mock("@/lib/services/storefront", () => ({ storefrontHidden: async () => [] }));
 import { readFile } from "node:fs/promises";
 import { createHmac } from "node:crypto";
 import { PGlite } from "@electric-sql/pglite";
@@ -213,6 +215,9 @@ beforeAll(async () => {
   await pg.exec(await readFile("migrations/0048_purchase_instructions.sql", "utf8"));
   await pg.exec(await readFile("migrations/0049_sales_controls.sql", "utf8"));
   await pg.exec(await readFile("migrations/0050_order_support.sql", "utf8"));
+  await pg.exec(await readFile("migrations/0051_delivery_alerts.sql", "utf8"));
+  await pg.exec(await readFile("migrations/0052_expiry_email.sql", "utf8"));
+  await pg.exec(await readFile("migrations/0053_core_visibility.sql", "utf8"));
   database = drizzle(pg, { schema });
   mocks.db = database;
   [purchaseRoute, refundRoute, bankRoute, verifyBankRoute, googleRoute, signupRoute, contactRoute, deleteRoute, passwordRoute, sessionsRoute, autoRefund, giftPurchaseRoute, giftCheckRoute, giftRedeemRoute, topUpRoute, verifyTopUpRoute, webhookRoute, profileRoute, notificationsRoute, markReadRoute, logoutRoute, syncRoute, scheduledRoute, promoRoute, withdrawalRoute, adminWithdrawalRoute, integrity] = await Promise.all([
@@ -2082,6 +2087,10 @@ describe("order sync and scheduler safety", () => {
       .toMatchObject({ otpCode: "654321", status: "delivered" });
     const [saved] = await database.select().from(schema.orders).where(eq(schema.orders.id, order.id));
     expect(saved).toMatchObject({ otpCode: "654321", status: "delivered" });
+    const summary = await syncRoute.GET(new Request(`${url}?view=dashboard`), context);
+    expect(await summary.json()).toEqual({ state: "ready" });
+    expect(summary.headers.get("cache-control")).toContain("no-store");
+    expect(mocks.otpActivation).toHaveBeenCalledTimes(2);
   });
 
   it("keeps a rental active after a code so a later message can still be synced", async () => {
@@ -2218,4 +2227,66 @@ describe("the ten-year horizon for closed accounts", () => {
     expect(await retention.countDueForPurge()).toBe(1);
     expect(await database.select().from(schema.users)).toHaveLength(4);
   });
+});
+
+describe("persistent delivery alerts", () => {
+  it("only publishes committed events and never includes private delivery content", async () => {
+    const { remindExpiringRentals } = await import("@/lib/notifications/rental-reminders");
+    const { notificationDestination } = await import("@/lib/notifications/destination");
+    const base = { userId: USER, productSlug: "rent-us", productName: "private-value", planLabel: "private-value", region: "US", duration: "Rent for 7 days", amount: 1000, provider: "fleexa" };
+    const [rental] = await database.insert(schema.orders).values({ ...base, service: "numbers", reference: "RENT-1", status: "active", expiresAt: new Date(Date.now() + 3600000) }).returning();
+    for (let i = 0; i < 2; i++) {
+      await database.update(schema.orders).set({ otpCode: "812345" }).where(eq(schema.orders.id, rental.id));
+      await remindExpiringRentals();
+    }
+    for (const service of ["accounts", "social", "esim"] as const) {
+      const [row] = await database.insert(schema.orders).values({ ...base, service, reference: service, status: "processing" }).returning();
+      for (let i = 0; i < 2; i++) await database.update(schema.orders).set({ status: "delivered", esimActivationCode: service === "esim" ? "private-value" : null }).where(eq(schema.orders.id, row.id));
+    }
+    await database.update(schema.orders).set({ status: "refunded" }).where(eq(schema.orders.id, rental.id));
+    const alerts = () => database.select().from(schema.notifications).where(eq(schema.notifications.userId, USER));
+    expect(await alerts()).toHaveLength(5);
+    await database.insert(schema.walletTransactions).values({ userId: USER, orderId: rental.id, type: "refund", amount: 1000, balanceAfter: 1000, description: "private-value", reference: "REFUND-ALERT" });
+    const rows = await alerts();
+    expect(rows.map(row => row.type).sort()).toEqual(["order_code", "order_delivery", "order_delivery", "order_delivery", "order_refund", "rental_expiry"]);
+    for (const row of rows) expect(notificationDestination(row)).toBe(`/dashboard/orders/${row.targetId}`);
+    expect(JSON.stringify(rows)).not.toMatch(/812345|private-value/);
+  });
+});
+
+it("links support replies once per message without disclosing subjects", async () => {
+  const { notifyUserOfChatReply } = await import("@/lib/notifications/chat-notifications");
+  const { notificationDestination } = await import("@/lib/notifications/destination");
+  const ticketId = crypto.randomUUID(), messageId = crypto.randomUUID();
+  for (let i = 0; i < 2; i++) await notifyUserOfChatReply({ userId: USER, ticketId, messageId, ticketSubject: "private-subject", actorName: "private-name", actorRole: "admin" });
+  const rows = await database.select().from(schema.notifications).where(eq(schema.notifications.userId, USER));
+  expect(rows).toHaveLength(1);
+  expect(notificationDestination(rows[0])).toBe(`/dashboard/support/${ticketId}`);
+  expect(JSON.stringify(rows)).not.toContain("private-");
+  expect(notificationDestination({ type: "chat_reply", targetId: "//example.test" })).toBeNull();
+});
+
+it("returns only dated messages within the buyer's active rental period", async () => {
+  const { POST } = await import("@/app/api/orders/[id]/messages/route");
+  const [row] = await database.insert(schema.orders).values({ userId: USER, reference: "RENTAL-HISTORY", service: "numbers", productSlug: "rent-us-30", productName: "Rental", planLabel: "30 days", region: "US", duration: "Rent for 30 days", amount: 1000, provider: "fleexa", providerRequestId: "private-reference", status: "active", createdAt: new Date(Date.now() - 60_000), expiresAt: new Date(Date.now() + 60_000) }).returning();
+  mocks.rentalSms.mockResolvedValueOnce({ raw: "private", messages: [{ at: new Date().toISOString(), body: "current" }, { at: null, body: "undated" }, { at: new Date(0).toISOString(), body: "previous" }] });
+  const read = () => POST(new Request("https://pryva.test/api/orders/messages", { method: "POST", headers: { host: "pryva.test", origin: "https://pryva.test" } }), { params: Promise.resolve({ id: row.id }) });
+  const response = await read();
+  expect(response.status).toBe(200);
+  expect(response.headers.get("Cache-Control")).toContain("no-store");
+  expect(await response.json()).toEqual({ messages: [{ time: expect.any(Number), sender: null, text: "current" }] });
+  await database.update(schema.orders).set({ refundedAt: new Date() }).where(eq(schema.orders.id, row.id));
+  expect((await read()).status).toBe(404);
+  expect(mocks.rentalSms).toHaveBeenCalledTimes(1);
+});
+
+it("counts usable proxy slots beyond the first page and excludes elapsed slots", async () => {
+  const { GET } = await import("@/app/api/proxies/orders/route");
+  const [row] = await database.insert(schema.orders).values({ userId: USER, reference: "PROXY-SLOTS", service: "proxies", productSlug: "plan", productName: "Proxy", planLabel: "Plan", region: "US", duration: "6h", amount: 1000, provider: "fleexa", status: "active" }).returning();
+  await database.insert(schema.proxySlots).values(Array.from({ length: 102 }, (_, i) => ({ orderId: row.id, country: "US", proxyType: 2, providerSlotId: `private-${i}`, status: i < 2 ? "active" : "purchased", expiresAt: i === 0 ? new Date(0) : null })));
+  const response = await GET(new Request("https://pryva.test/api/proxies/orders"));
+  const body = await response.json();
+  expect(body).toMatchObject({ available: 100, active: 1, next: 100 });
+  expect(body.slots).toHaveLength(100);
+  expect(JSON.stringify(body)).not.toContain("private-");
 });

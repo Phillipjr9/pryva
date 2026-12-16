@@ -1,3 +1,4 @@
+import { hiddenResponse, storefrontHidden } from "@/lib/services/storefront";
 import { NextRequest, NextResponse } from "next/server";
 import {
   labelId,
@@ -28,6 +29,7 @@ const ALLOWED_SORTS = new Set(["sort_key", "total_price", "available_stock", "ti
  * label.
  */
 export async function GET(request: NextRequest) {
+  if ((await storefrontHidden()).includes("accounts")) return hiddenResponse();
   if (!isMarketplaceCatalogAvailable()) {
     return NextResponse.json({ configured: false, listings: [], meta: null }, { headers: { "Cache-Control": "no-store" } });
   }

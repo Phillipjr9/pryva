@@ -1,3 +1,4 @@
+import { storefrontHidden } from "@/lib/services/storefront";
 import { Metadata } from "next";
 import Link from "next/link";
 import { Accordion, AccordionItem } from "@/components/ui/Accordion";
@@ -103,7 +104,9 @@ const faqCategories = [
   },
 ];
 
-export default function FAQPage() {
+export const dynamic = "force-dynamic";
+export default async function FAQPage() {
+  const hidden = await storefrontHidden();
   return (
     <div className="min-h-screen bg-cream">
       {/* Hero */}
@@ -122,7 +125,7 @@ export default function FAQPage() {
       <section className="pb-16">
         <div className="shell max-w-3xl">
           <div className="space-y-8">
-            {faqCategories.map((category) => (
+            {faqCategories.filter(c => c.title !== "Gift Cards" || !hidden.includes("gift-cards")).map((category) => (
               <div key={category.title}>
                 <h2 className="text-[1.5rem] font-semibold text-ink mb-4">
                   {category.title}

@@ -1,3 +1,5 @@
+import { storefrontHidden } from "@/lib/services/storefront";
+import { notFound as unavailablePage } from "next/navigation";
 import { ServiceIcon } from "@/components/ServiceIcon";
 import { ServiceHeader } from "@/components/ServiceHeader";
 import { requireUser } from "@/lib/identity/auth";
@@ -7,6 +9,7 @@ export const dynamic = "force-dynamic";
 
 export default async function CallOfDutyMobilePage() {
   await requireUser("/dashboard/call-of-duty-mobile");
+  if ((await storefrontHidden()).includes("games")) unavailablePage();
   return <div className="min-w-0 space-y-6">
     <ServiceHeader icon={<ServiceIcon service="games" size="sm" decorative />} title="Call of Duty: Mobile CP" href="/dashboard/services?category=games" back="Games &amp; gaming">
       Browse Activision CP top-ups by the region where your account is registered.

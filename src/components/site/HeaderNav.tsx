@@ -1,4 +1,5 @@
 "use client";
+import { usePublicVisibility } from "./PublishedService";
 
 import { useEffect, useState } from "react";
 import { SiteLink as Link } from "@/components/site/SiteLink";
@@ -28,6 +29,7 @@ const primaryLinks = [
 ];
 
 export function HeaderNav({ user }: { user: NavUser }) {
+  const hidden = usePublicVisibility();
   const pathname = usePathname();
   // The drawer is keyed to the route it was opened on: navigating (including via
   // back/forward) closes it without a setState-in-effect.
@@ -66,7 +68,7 @@ export function HeaderNav({ user }: { user: NavUser }) {
           <BrandLockup size="sm" priority />
 
           <nav className="hidden items-center gap-0.5 lg:flex" aria-label="Main">
-            {primaryLinks.map((link) => (
+            {primaryLinks.filter(link => link.href !== "/accounts" || !hidden.includes("accounts")).map((link) => (
               <Link
                 key={link.href}
                 href={link.href}
@@ -138,7 +140,7 @@ export function HeaderNav({ user }: { user: NavUser }) {
           </div>
           <div className="shell h-[calc(100vh-66px)] overflow-y-auto pb-16 sm:h-[calc(100vh-74px)]">
             <div className="mt-2 grid gap-1">
-              {primaryLinks.map((link) => (
+              {primaryLinks.filter(link => link.href !== "/accounts" || !hidden.includes("accounts")).map((link) => (
                 <Link
                   key={link.href}
                   href={link.href}

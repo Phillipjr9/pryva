@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from "vitest";
+// Exercise the published service, independently of the launch defaults.
+vi.mock("@/lib/services/storefront", () => ({ storefrontHidden: async () => [] }));
 
 const mocks = vi.hoisted(() => ({ auth: vi.fn(), blocked: vi.fn(), codes: vi.fn(), topups: vi.fn(), esims: vi.fn(), stars: vi.fn(), legacy: vi.fn(), readiness: vi.fn() }));
 vi.mock("@/lib/identity/auth", () => ({ requireUser: mocks.auth }));

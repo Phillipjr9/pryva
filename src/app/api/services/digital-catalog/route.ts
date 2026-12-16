@@ -1,3 +1,5 @@
+import { storefrontHidden } from "@/lib/services/storefront";
+import { visibleDigital } from "@/lib/services/visibility";
 import { createHash } from "node:crypto";
 import type { DigitalArtwork } from "@/lib/content/digital-artwork";
 import { topupArtwork } from "@/lib/services/foxreload/topup-artwork";
@@ -40,6 +42,7 @@ export async function GET(request: NextRequest) {
     const checkout = new Map<string, { name: string; kind: "codes" | "topups" | "esims" }>();
     for (const [kind, offers] of [["codes", listedCodeOffers()], ["topups", listedTopupOffers()], ["esims", listedEsimOffers()]] as const)
       for (const offer of offers) checkout.set(offer.id, { name: offer.name, kind });
+    const hidden = await storefrontHidden();
     const seen = new Set<string>();
     let skipped = 0;
     for (const row of page.rows) {
@@ -55,6 +58,7 @@ export async function GET(request: NextRequest) {
       if (seen.has(publicId)) { skipped++; continue; }
       seen.add(publicId);
       const approved = checkout.get(publicId);
+      if (!visibleDigital(hidden, name, approved?.kind)) continue;
       const stock = typeof product.quantity === "number" && Number.isSafeInteger(product.quantity) && product.quantity >= 0
         ? product.quantity > 0 ? "reported" : "out" : "unknown";
       const artwork = topupArtwork(name, typeof product.slug === "string" ? product.slug : undefined, product.categoryId, product.deliveryType);

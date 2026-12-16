@@ -1,3 +1,4 @@
+import { storefrontHidden } from "@/lib/services/storefront";
 import { maintenanceNotice } from "@/components/purchase/MaintenanceNotice";
 import { ServiceIcon } from "@/components/ServiceIcon";
 import { ServiceHeader } from "@/components/ServiceHeader";
@@ -28,6 +29,7 @@ export default async function DashboardPlanPage({
   if (!country || !plan || !canPreviewPlan(plan, country.code)) notFound();
 
   const category = plan.service === "email-otp" ? "email" : plan.service;
+  if ((await storefrontHidden()).includes(category === "numbers" && !slug.startsWith("rent-") ? "verification" : category)) notFound();
   const back = `/dashboard/services?country=${country.code}&category=${category}`;
 
   /**

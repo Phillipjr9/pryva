@@ -869,3 +869,20 @@ non-production database with outbound payments, delivery and mail disabled.
 Check wallet totals, ledger, holds, order ownership, support links and schema
 versions. Record restore time, latest recoverable timestamp and sign-off.
 Do not use the production database as a restore test target.
+
+Delivery alerts: apply 0051_delivery_alerts.sql before rolling out the new notification readers.
+Triggers create alerts only for new transitions and posted positive refund credits, not historical orders.
+The nightly rental-expiry step also sends reminders for active rentals ending within 26 hours.
+Inspect only event counts and timestamps in diagnostics. No SMS, credentials, ticket subjects or customer names in new alert previews.
+
+Expiry mail: apply 0052_expiry_email.sql before deploying the worker. Nightly
+scheduling plus normal outbox drains target 72h and 24h before recorded expiry.
+Monitor notification_due_at backlog and review rows (including stale terms).
+Short rentals may fall between runs. No activation date inference for eSIMs.
+
+Admin → Integrations → Storefront visibility uses revision-checked sales_controls
+flags (hide: for core, show: for optional). Apply 0053 before enabling switches.
+Existing order delivery and refunds remain accessible. A hidden schedule cannot
+run; review due schedules before publishing again. Before rolling back to a
+version that does not recognize these flags, reset visibility to launch defaults
+via the current admin panel, retaining independent service and source pauses.

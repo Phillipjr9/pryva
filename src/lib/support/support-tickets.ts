@@ -140,6 +140,7 @@ export async function addCustomerMessage(input: {
       .limit(1);
     if (customer) {
       await notifyAdminsOfNewMessage({
+        messageId: message.id,
         ticketId: input.ticket.id,
         ticketSubject: input.ticket.subject,
         customerName: customer.name ?? "Customer",
@@ -237,6 +238,7 @@ export async function addAdminMessage(input: {
       .limit(1);
     if (owner) {
       await notifyUserOfChatReply({
+        messageId: message.id,
         userId: owner.id,
         ticketId: input.ticket.id,
         ticketSubject: input.ticket.subject,

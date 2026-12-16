@@ -14,6 +14,7 @@ interface Command {
 }
 
 interface CommandPaletteProps {
+  hidden?: string[];
   isOpen: boolean;
   onClose: () => void;
 }
@@ -53,7 +54,7 @@ type Row = {
  * caller at all. Typing an order reference did nothing. Results now come from
  * that endpoint, with arrow-key navigation and a click-outside close.
  */
-export function CommandPalette({ isOpen, onClose }: CommandPaletteProps) {
+export function CommandPalette({ hidden = [], isOpen, onClose }: CommandPaletteProps) {
   const router = useRouter();
   const [search, setSearch] = useState("");
   const [rows, setRows] = useState<Row[]>([]);
@@ -102,9 +103,9 @@ export function CommandPalette({ isOpen, onClose }: CommandPaletteProps) {
 
   const matches = useMemo(() => {
     const needle = search.trim().toLowerCase();
-    const commands = COMMANDS.filter((command) => !needle || command.label.toLowerCase().includes(needle));
+    const commands = COMMANDS.filter(c => !hidden.includes(c.id === "digital" ? "subscriptions" : c.id === "pryva-gift-cards" ? "gift-cards" : c.id)).filter((command) => !needle || command.label.toLowerCase().includes(needle));
     return [...commands.map((command) => ({ ...command, hint: command.hint ?? "" })), ...rows];
-  }, [search, rows]);
+  }, [search, rows, hidden]);
 
   // The highlighted row is derived, never synced in an effect: a shorter result
   // list simply clamps the index during render.
@@ -271,7 +272,7 @@ export function CommandPalette({ isOpen, onClose }: CommandPaletteProps) {
               setSearch(event.target.value);
               setActive(0);
             }}
-            placeholder="Search orders, transactions, gift cards or jump to a page…"
+            placeholder="Search orders, transactions or jump to a page…"
             aria-label="Search the dashboard"
             className="min-w-0 flex-1 bg-transparent text-[0.9375rem] text-ink outline-none placeholder:text-ink-3"
           />

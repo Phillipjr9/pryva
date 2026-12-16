@@ -23,6 +23,7 @@ beforeAll(async () => {
   await pg.exec(`CREATE TABLE orders (id serial primary key, service text, product_slug text, provider text, status text);
     CREATE TABLE admin_audit_log (id uuid, actor_id uuid, actor_email text, action text, target_type text, target_id text, summary text, created_at timestamptz);`);
   await pg.exec(await readFile("migrations/0049_sales_controls.sql", "utf8"));
+  await pg.exec(await readFile("migrations/0053_core_visibility.sql", "utf8"));
 }, 30000);
 afterAll(() => pg.close());
 beforeEach(async () => {
@@ -88,4 +89,50 @@ it("stores low balance and sanitized failure alerts without probing disabled fee
   expect(alerts).toHaveLength(2);
   expect(alerts.every(item => item.warning)).toBe(true);
   expect(JSON.stringify(alerts)).not.toContain("private request details");
+});
+
+it("hides launch extras by default and lets admins publish without lifting a sales pause", async () => {
+  const { storefrontHidden } = await import("@/lib/services/storefront");
+  const { visibleItem, visibleDigital } = await import("@/lib/services/visibility");
+  expect(await storefrontHidden()).toEqual(expect.arrayContaining(["bulk", "scheduled", "data", "gift-cards", "games", "prepaid", "subscriptions", "topups", "tools"]));
+  expect((await toggle("codes")).status).toBe(200);
+  expect((await toggle("show:gift-cards")).status).toBe(200);
+  expect(visibleDigital(await storefrontHidden(), "Amazon Gift Card", "codes")).toBe(true);
+  expect(await salesPaused("codes")).toBe(true);
+  expect((await toggle("show:gift-cards", false)).status).toBe(200);
+  expect(visibleDigital(await storefrontHidden(), "Amazon Gift Card", "codes")).toBe(false);
+  expect(visibleDigital(await storefrontHidden(), "US eSIM", "esims")).toBe(true);
+  expect((await toggle("show:bulk")).status).toBe(200);
+  expect(visibleItem(await storefrontHidden(), { category: "tools", id: "bulk-orders" })).toBe(true);
+  expect(visibleItem(await storefrontHidden(), { category: "tools", id: "scheduled-orders" })).toBe(false);
+  expect((await toggle("show:unknown")).status).toBe(400);
+});
+
+it("independently hides all core services, keeping purchase pauses and existing deliveries intact", async () => {
+  const { storefrontHidden } = await import("@/lib/services/storefront");
+  const { coreServices, published, visibleItem } = await import("@/lib/services/visibility");
+  const claim = "insert into orders(service,product_slug,provider) values ('numbers','vn-ng','bitcall')";
+  await pg.exec(claim);
+  for (const id of Object.keys(coreServices)) {
+    const key = `hide:${id}`;
+    expect(published(key, false)).toBe(true);
+    expect((await toggle(key)).status).toBe(200);
+    const hidden = await storefrontHidden();
+    expect(hidden).toContain(id);
+    if (id === "verification") {
+      expect(visibleItem(hidden, { category: "numbers", id: "plan-vn-ng", tag: "Single use" })).toBe(false);
+      expect(visibleItem(hidden, { category: "numbers", id: "plan-rent-ng-30", tag: "Rental" })).toBe(true);
+      expect(await salesPaused("otp")).toBe(true);
+      expect(await salesPaused("rentals")).toBe(false);
+      await expect(pg.exec(claim)).rejects.toThrow(/paused/);
+      await pg.exec("update orders set status='delivered'");
+    }
+    expect((await toggle(key, false)).status).toBe(200);
+    expect(await storefrontHidden()).not.toContain(id);
+  }
+  await toggle("stars");
+  await toggle("hide:stars");
+  await toggle("hide:stars", false);
+  expect(await salesPaused("stars")).toBe(true);
+  expect((await pg.query<{action: string}>("select action from admin_audit_log where target_id='hide:stars' order by created_at")).rows.map(row => row.action)).toEqual(["service.hide", "service.show", "service.hide", "service.show"]);
 });
