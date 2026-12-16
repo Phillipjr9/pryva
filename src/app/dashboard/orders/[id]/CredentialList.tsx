@@ -1,5 +1,7 @@
 "use client";
 
+import { AccountFields } from "@/components/purchase/AccountFields";
+import type { Format } from "@/lib/services/instructions";
 import { useState } from "react";
 
 /**
@@ -7,7 +9,7 @@ import { useState } from "react";
  * Each line gets its own copy button; nothing is fetched on the client, the
  * values are handed down from the server component.
  */
-export function CredentialList({ accounts }: { accounts: string[] }) {
+export function CredentialList({ accounts, format }: { accounts: string[]; format?: Format }) {
   const [copied, setCopied] = useState<number | "all" | null>(null);
 
   async function copy(value: string, key: number | "all") {
@@ -32,9 +34,9 @@ export function CredentialList({ accounts }: { accounts: string[] }) {
   return (
     <div className="space-y-2">
       {accounts.map((account, index) => (
-        <div key={`${index}-${account.slice(0, 8)}`} className="flex items-center gap-2">
+        <div key={index} className="flex items-center gap-2">
           <code className="min-w-0 flex-1 break-all rounded-lg border border-line bg-white px-3 py-2 font-mono text-meta text-ink">
-            {account}
+            <AccountFields line={account} format={format} />
           </code>
           <button
             type="button"

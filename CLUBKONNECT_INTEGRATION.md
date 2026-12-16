@@ -105,3 +105,42 @@ supplier-published prices, reload/error states and existing carrier artwork or
 explicit text fallbacks. No retail quote or numeric stock is fabricated.
 Checkout remains explicitly pending. Remaining families and branding assets are
 not yet connected to customer pages. No existing working purchase route changed.
+
+## Mobile order simulation
+
+`src/lib/services/data/mobile-orders.ts` defines the server-only quote guard,
+submission mapping and recovery decisions. Tests currently supply the external supplier
+ports. mobile-wallet.ts links reservations and orders atomically and supports
+lookup-only recovery by order ID. Do not enable the route until fresh
+account pricing and network limits, authenticated identity and reversal
+verification, and a durable recovery worker are implemented and staged.
+A cancellation label alone is not evidence that the supplier reversed a charge.
+
+## Staging boundary: submission and checkout
+
+`purchaseMobile` accepts a trusted fresh-quote resolver. The transport defaults
+OFF; leave CLUBKONNECT_MOBILE_ENABLED unset. Enabling that flag alone does not
+open the public API. The checkout component is intentionally unmounted until
+opaque retail offers and their authenticated server resolver exist. The public
+purchase route still returns 503. No production credentials are needed for tests.
+
+The strict lookup shape in mobile-supplier.ts is a test fixture contract, not
+verified provider documentation. Before activation compare redacted authenticated
+query results for both services, including ported numbers, cancellation and
+reversal, to the parser. Unknown results keep the hold. Verify account funding
+costs and network limits, add scheduled recovery, then test in staging. Do not
+log raw URLs, API keys, recipients or complete transaction responses.
+
+## Nightly mobile recovery (off by default)
+
+Keep CLUBKONNECT_RECOVERY_ENABLED unset until the authenticated lookup mapping
+is verified. This separate switch allows recovery while new sales remain off.
+The existing nightly job skips previews and explicit day reruns. One batch
+checks up to four processing orders older than five minutes with matching held
+reservations, least recently checked first. A 15-minute database cooldown
+prevents overlapping claims. Queries have a four-second timeout. This is a
+nightly safety net, not real-time tracking or a guaranteed time to resolution.
+Review unresolved holds manually; no automated cancellation release is wired.
+Do not resubmit. Inspect the nightly mobile step counts and expired holds.
+The future quote issuer must bind a stable per-user request UUID to each offer,
+reuse it on refresh, and verify the offer, total and attempt server-side.

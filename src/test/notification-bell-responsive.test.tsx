@@ -124,3 +124,12 @@ describe("dashboard notification popover", () => {
     await waitFor(() => expect(screen.queryByRole("region", { name: "Notifications" })).toBeNull());
   });
 });
+
+it("uses the dashboard count without a mount request and loads details on demand", async () => {
+  stubNotifications();
+  render(<NotificationBell initialUnread={3} />);
+  expect(fetch).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "3 unread notifications" }));
+  expect(await screen.findByText(notification.title)).toBeTruthy();
+  expect(fetch).toHaveBeenCalledTimes(1);
+});

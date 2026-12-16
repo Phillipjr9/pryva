@@ -159,3 +159,17 @@ describe("live data catalogue route", () => {
     expect(JSON.stringify(warn.mock.calls)).not.toMatch(/secret|private-account/);
   });
 });
+
+it("bounds bundle pages and searches beyond the first 20 results", async () => {
+  mocks.auth.mockResolvedValue({ id: "u" });
+  mocks.configured.mockReturnValue(true);
+  mocks.limit.mockResolvedValue({ allowed: true });
+  const plans = Array.from({ length: 51 }, (_, i) => ({ ...plan, id: String(i), name: `Bundle ${i}` }));
+  mocks.snapshot.mockResolvedValue({ value: plans, refreshedAt: new Date().toISOString(), stale: false });
+  const read = async (query: string) => (await GET(new Request(`https://example.org/?${query}`))).json();
+  const first = await read("");
+  expect(first.plans).toHaveLength(20);
+  expect(JSON.stringify(first).length).toBeLessThan(10000);
+  expect((await read("offset=40")).plans).toHaveLength(11);
+  expect((await read("q=bundle+50")).plans).toEqual([plans[50]]);
+});

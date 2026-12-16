@@ -1,3 +1,4 @@
+import { salesPaused, pausedResponse } from "@/lib/services/sales-controls";
 import { beginPurchase } from "@/lib/checkout/purchase";
 import { randomUUID } from "node:crypto";
 import { and, eq, inArray, isNull } from "drizzle-orm";
@@ -85,6 +86,7 @@ export async function POST(request: Request) {
     .where(and(eq(orders.userId, user.id), eq(orders.requestId, requestId))).limit(1);
   if (existing) return replay(existing);
   // Recovery of an existing order must work even while the provider is offline.
+  if (await salesPaused("codes")) return pausedResponse();
   if (!legacyBrandGiftCardSalesEnabled()) {
     return Response.json({ ok: false, error: "Brand gift card purchases are currently unavailable. Check your orders for previous purchases." }, { status: 503 });
   }

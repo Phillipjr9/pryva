@@ -54,6 +54,21 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Invalid request." }, { status: 400 });
   }
 
+  if ("orderId" in body) {
+    try {
+      const { reportOrder } = await import("@/lib/support/order-disputes");
+      const report = await reportOrder(user.id, body as Record<string, unknown>);
+      if (!report) return NextResponse.json({ error: "Check the order and requested action." }, { status: 400 });
+      if (report.created) {
+        try {
+          const { notifyAdminsOfNewMessage } = await import("@/lib/notifications/chat-notifications");
+          await notifyAdminsOfNewMessage({ ticketId: report.id, ticketSubject: report.subject, customerName: user.name ?? "Customer", customerEmail: user.email });
+        } catch { logger.warn("Order support notification unavailable"); }
+      }
+      return NextResponse.json({ ok: true, ticketId: report.id, status: "escalated" });
+    } catch { return NextResponse.json({ error: "Unable to open order report." }, { status: 503 }); }
+  }
+
   const { message, subject } = body as { message?: unknown; subject?: unknown };
   if (!isValidTicketBody(message)) {
     return NextResponse.json({ error: "Please describe the problem in a sentence or two." }, { status: 400 });

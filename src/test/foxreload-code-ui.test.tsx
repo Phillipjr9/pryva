@@ -45,3 +45,19 @@ describe("digital code checkout", () => {
     expect(screen.queryByRole("button", { name: "Get current price" })).toBeNull();
   });
 });
+
+it("shows the shortfall before starting a new purchase and preserves recovery access", async () => {
+  const quote = { id: "quote-1", name: "Game key", region: "US", amount: 3255, expiresAt: "2099-01-01T00:00:00Z" };
+  const fetchMock = vi.fn(async () => Response.json({ ok: true, quote }));
+  vi.stubGlobal("fetch", fetchMock);
+  const view = render(<CodePurchase userId="buyer" balance={3000} offers={OFFERS} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Get current price" }));
+  expect(await screen.findByText(/You need ₦255 more/)).toBeTruthy();
+  expect(screen.getByRole("button", { name: /Confirm and pay/ })).toHaveProperty("disabled", true);
+  expect(screen.getByRole("link", { name: "Top up" }).getAttribute("href")).toBe("/dashboard/wallet");
+  view.unmount();
+  localStorage.setItem("pryva:code-attempt:buyer", JSON.stringify({ quote, requestId: "original" }));
+  render(<CodePurchase userId="buyer" balance={0} offers={OFFERS} />);
+  expect(await screen.findByRole("button", { name: "Recover purchase" })).toHaveProperty("disabled", false);
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+});

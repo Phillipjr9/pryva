@@ -60,7 +60,7 @@ export default async function VirtualNumbersPage() {
             <span className="inline-block rounded-full bg-lav-100 px-4 py-1.5 text-meta font-semibold text-lav-700 mb-4">
               {service.eyebrow}
             </span>
-            <h1 className="text-[2.5rem] font-medium tracking-tight text-ink sm:text-[3.5rem]">
+            <h1 className="service-hero-title">
               {service.tagline}
             </h1>
             <p className="mt-6 text-[1.125rem] text-ink-2 leading-relaxed">

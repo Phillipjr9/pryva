@@ -117,6 +117,8 @@ export function WithdrawalDashboard({ balance, userId, testMode = false }: { bal
     ? chosenBankAccountId
     : (bankAccounts.find((account) => account.isDefault) ?? bankAccounts[0])?.id ?? "";
 
+  const [bankSearch, setBankSearch] = useState("");
+  const matchingBanks = banks.filter(bank => bank.name.toLowerCase().includes(bankSearch.trim().toLowerCase()));
   const [bankCode, setBankCode] = useState("");
   const [accountNumber, setAccountNumber] = useState("");
   const [accountName, setAccountName] = useState("");
@@ -283,6 +285,7 @@ export function WithdrawalDashboard({ balance, userId, testMode = false }: { bal
           duration: warning ? 9_000 : undefined,
         });
         setBankCode("");
+        setBankSearch("");
         setAccountNumber("");
         setAccountName("");
         fetchBankAccounts();
@@ -523,7 +526,7 @@ export function WithdrawalDashboard({ balance, userId, testMode = false }: { bal
       </div>
 
       {activeTab === "withdraw" && (
-        <div className="rounded-[1.5rem] border border-line bg-[#fffdfa] p-5">
+        <div className="card p-4 sm:p-5">
           {bankState === "loading" ? (
             <p className="text-sm text-ink-2">Loading your bank accounts…</p>
           ) : bankState === "error" ? (
@@ -645,7 +648,7 @@ export function WithdrawalDashboard({ balance, userId, testMode = false }: { bal
       )}
 
       {activeTab === "history" && (
-        <div className="rounded-[1.5rem] border border-line bg-[#fffdfa] p-5">
+        <div className="card p-4 sm:p-5">
           {pendingIntents.map((intent) => (
             <div key={intent.requestId} role="alert" className="mb-4 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
               Your {formatNaira(intent.amount)} request may already be recorded. Request ID: {intent.requestId}. Retrying uses this same ID and will not create a second withdrawal for it. If the original was never recorded, retrying may submit it.
@@ -715,7 +718,7 @@ export function WithdrawalDashboard({ balance, userId, testMode = false }: { bal
 
       {activeTab === "accounts" && (
         <div id="bank-accounts" className="grid gap-3 lg:grid-cols-2">
-          <div className="rounded-[1.5rem] border border-line bg-[#fffdfa] p-5">
+          <div className="card p-4 sm:p-5">
             <p className="text-[0.9375rem] font-semibold">Add a bank account</p>
             <p className="mt-0.5 text-meta text-ink-2">
               We verify the name on the account before saving it.
@@ -723,6 +726,18 @@ export function WithdrawalDashboard({ balance, userId, testMode = false }: { bal
 
             <div className="mt-3.5 grid gap-3">
               <div>
+                {banks.length > 10 && (
+                  <label className="mb-3 block text-meta font-semibold text-ink">Find a bank
+                    <input type="search" className="field mt-1 block font-normal" placeholder="Search by bank name"
+                      value={bankSearch} disabled={verifyingAccount || loading}
+                      onChange={event => {
+                        setBankSearch(event.target.value);
+                        setBankCode("");
+                        setAccountName("");
+                        setVerifyError(null);
+                      }} />
+                  </label>
+                )}
                 <label htmlFor="bank" className="field-label">
                   Bank
                 </label>
@@ -737,8 +752,8 @@ export function WithdrawalDashboard({ balance, userId, testMode = false }: { bal
                   }}
                   className="field"
                 >
-                  <option value="">Choose a bank</option>
-                  {banks.map((bank) => (
+                  <option value="">{bankSearch && !matchingBanks.length ? "No matching banks" : "Choose a bank"}</option>
+                  {matchingBanks.map((bank) => (
                     <option key={bank.code} value={bank.code}>
                       {bank.name}
                     </option>
@@ -831,7 +846,7 @@ export function WithdrawalDashboard({ balance, userId, testMode = false }: { bal
             </div>
           </div>
 
-          <div className="rounded-[1.5rem] border border-line bg-[#fffdfa] p-5">
+          <div className="card p-4 sm:p-5">
             <p className="text-[0.9375rem] font-semibold">Saved accounts</p>
             {!loaded ? (
               <p className="mt-3 text-[0.8125rem] text-ink-3">Loading…</p>

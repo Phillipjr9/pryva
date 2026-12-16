@@ -1,13 +1,10 @@
-import { createHash } from "node:crypto";
+import { MAX_SNAPSHOT_AGE_MS, readDataSnapshot, type SnapshotValue } from "@/lib/services/data/shared-catalogue";
 import { NextResponse } from "next/server";
 import { requireAuthApi } from "@/lib/identity/auth";
 import {
   ClubkonnectAccountError,
   isClubkonnectCatalogueConfigured,
-  listClubkonnectCatalogue,
-  type ClubkonnectCatalogue,
 } from "@/lib/providers/clubkonnect";
-import { readSharedSnapshot } from "@/lib/platform/shared-snapshot";
 import { catalogRateLimiter } from "@/lib/platform/rate-limit";
 import { retryAfterReset } from "@/lib/platform/retry-after";
 import { logger } from "@/lib/platform/logger";
@@ -15,21 +12,6 @@ import { logger } from "@/lib/platform/logger";
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 const headers = { "Cache-Control": "private, no-store" };
-
-/**
- * How old a published catalogue may be before it is withheld.
- *
- * This used to be thirty minutes. The snapshot refreshes itself every minute, so
- * the only way to exceed thirty minutes is for the supplier read to keep failing —
- * and withholding the last complete catalogue then replaced browsable listings
- * with "the snapshot has expired, retry shortly", which no amount of retrying
- * could fix. Published prices on this page are explicitly not checkout quotes
- * (`checkoutAvailable` is false), so a six-hour-old complete catalogue is far more
- * useful than an empty page, and the response still says `stale: true`.
- */
-const MAX_SNAPSHOT_AGE_MS = 6 * 60 * 60_000;
-
-type SnapshotValue = Pick<ClubkonnectCatalogue, "plans" | "skipped" | "emptyNetworks">;
 
 /**
  * Snapshots written before this route reported completeness hold a bare array.
@@ -47,7 +29,7 @@ function decodeSnapshot(value: unknown): SnapshotValue | null {
   return { plans: body.plans as SnapshotValue["plans"], skipped, emptyNetworks };
 }
 
-export async function GET() {
+export async function GET(request?: Request) {
   const user = await requireAuthApi();
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401, headers });
   if (!isClubkonnectCatalogueConfigured()) {
@@ -61,19 +43,7 @@ export async function GET() {
     headers: { ...headers, "Retry-After": limit.unavailable ? "30" : retryAfterReset(limit.resetTime) },
   });
   try {
-    // Scope snapshots by supplier account, without storing the account ID as a key.
-    const account = createHash("sha256").update(process.env.CLUBKONNECT_USER_ID!.trim()).digest("hex").slice(0, 24);
-    const snapshot = await readSharedSnapshot<SnapshotValue>({
-      key: `clubkonnect:data:v1:${account}`,
-      ttlMs: 60_000,
-      refresh: async () => {
-        const catalogue = await listClubkonnectCatalogue();
-        return {
-          value: { plans: catalogue.plans, skipped: catalogue.skipped, emptyNetworks: catalogue.emptyNetworks },
-          checkedAt: new Date().toISOString(),
-        };
-      },
-    });
+    const snapshot = await readDataSnapshot();
     const catalogue = decodeSnapshot(snapshot.value);
     if (!catalogue || !catalogue.plans.length) {
       logger.warn("Mobile data catalogue unavailable", { reason: "snapshot_empty" });
@@ -84,8 +54,27 @@ export async function GET() {
       logger.warn("Mobile data catalogue unavailable", { reason: "snapshot_expired" });
       return NextResponse.json({ error: "The catalogue snapshot has expired. Please retry shortly." }, { status: 503, headers: { ...headers, "Retry-After": "30" } });
     }
+    const params = new URLSearchParams(request ? new URL(request.url).search : "");
+    const offset = Number(params.get("offset"));
+    const network = params.get("network");
+    const type = params.get("type");
+    const sort = params.get("sort");
+    const query = (params.get("q") ?? "").trim().toLowerCase();
+    if (!Number.isSafeInteger(offset) || offset < 0 || query.length > 128) {
+      return NextResponse.json({ error: "Invalid page or search." }, { status: 400, headers });
+    }
+    const all = catalogue.plans;
+    const matches = all.filter(plan => (!network || network === plan.networkCode) && (!type || type === plan.dataType) &&
+      `${plan.network} ${plan.name} ${plan.dataType ?? ""}`.toLowerCase().includes(query))
+      .sort((a, b) => sort === "name" ? a.name.localeCompare(b.name, "en", { numeric: true })
+        : (sort === "high" ? -1 : 1) * (a.publishedAmountKobo - b.publishedAmountKobo));
     return NextResponse.json({
-      plans: catalogue.plans,
+      plans: matches.slice(offset, offset + 20),
+      ...(all.length > 20 || params.size ? { page: {
+        offset, total: matches.length,
+        networks: [...new Map(all.map(plan => [plan.networkCode, plan.network])).entries()],
+        types: [...new Set(all.flatMap(plan => plan.dataType ? [plan.dataType] : []))].sort(),
+      } } : {}),
       checkedAt: snapshot.refreshedAt,
       stale: snapshot.stale,
       priceKind: "supplier-published",

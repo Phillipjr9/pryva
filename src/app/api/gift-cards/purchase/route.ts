@@ -1,3 +1,4 @@
+import { pausedMessage, pausedResponse } from "@/lib/services/sales-controls";
 import { beginPurchase } from "@/lib/checkout/purchase";
 import { NextRequest, NextResponse } from "next/server";
 import { createGiftCard } from "@/lib/services/gift-cards/credit";
@@ -72,6 +73,7 @@ export async function POST(request: NextRequest) {
       headers: { "Cache-Control": "private, no-store" },
     });
   } catch (error) {
+    if (error instanceof Error && error.message === pausedMessage) return pausedResponse();
     if (error instanceof Error && error.message === "Purchase request ID belongs to a different gift card") {
       return NextResponse.json({ error: "This purchase attempt used different card details. Check your gift card history before starting another." }, { status: 409 });
     }

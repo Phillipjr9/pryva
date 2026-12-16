@@ -1,13 +1,13 @@
 import { requireAdmin } from "@/lib/identity/auth";
 import { db } from "@/db";
-import { orders } from "@/db/schema";
+import { orders, referrals } from "@/db/schema";
 import { configuredFloor } from "@/lib/services/margin-guard";
-import { desc } from "drizzle-orm";
+import { desc, sql } from "drizzle-orm";
 
 export const dynamic = "force-dynamic";
 
 /**
- * Realised margin per product.
+ * Estimated contribution per product.
  *
  * Selling prices are a markup on planned wholesale costs, so the honest question
  * is not "what margin did we set" but "what margin did we actually make". Each
@@ -30,6 +30,7 @@ type Row = {
   name: string;
   units: number;
   revenue: number;
+  rewards: number;
   cost: number;
   refunds: number;
   unknownCost: number;
@@ -50,42 +51,58 @@ export default async function AdminMarginPage() {
       amount: orders.amount,
       cost: orders.providerCostNgn,
       status: orders.status,
+      refunded: orders.refundedAt,
+      reward: sql<number>`(select coalesce(sum(${referrals.rewardAmount}),0) from ${referrals}
+        where ${referrals.qualifyingOrderId} = "orders"."id" and ${referrals.status} = 'credited')`.mapWith(Number),
     })
     .from(orders)
     .orderBy(desc(orders.createdAt))
     .limit(WINDOW);
 
   const bySlug = new Map<string, Row>();
+  let unresolved = 0;
+  let excludedRewards = 0;
   for (const order of recent) {
+    const refunded = !!order.refunded || order.status === "refunded";
+    if (!refunded && !["active", "delivered", "expired"].includes(order.status)) {
+      unresolved++;
+      excludedRewards += order.reward ?? 0;
+      continue;
+    }
     const slug = order.slug ?? "unknown";
-    const row = bySlug.get(slug) ?? {
+    const key = JSON.stringify([order.service, slug]);
+    const row = bySlug.get(key) ?? {
       slug,
       name: order.name ?? slug,
       units: 0,
       revenue: 0,
+      rewards: 0,
       cost: 0,
       refunds: 0,
       unknownCost: 0,
     };
-    if (order.status === "refunded") row.refunds += 1;
+
     // The eSIM amount is a quote converted before purchase, not a confirmed
     // charge or verified funding cost. Do not present it as realised margin.
-    if (typeof order.cost === "number" && order.service !== "esim") {
+    if (typeof order.cost === "number" && order.cost > 0 && order.service !== "esim") {
       row.units += 1;
       row.cost += order.cost;
-      if (order.status !== "refunded") row.revenue += order.amount;
+      row.rewards += order.reward ?? 0;
+      if (refunded) row.refunds++;
+      else row.revenue += order.amount;
     } else {
+      excludedRewards += order.reward ?? 0;
       row.unknownCost += 1;
     }
-    bySlug.set(slug, row);
+    bySlug.set(key, row);
   }
 
   const floor = configuredFloor();
-  const rows = [...bySlug.values()]
-    .map((row) => {
-      const margin = row.revenue - row.cost;
+  const rows = [...bySlug.entries()]
+    .map(([key, row]) => {
+      const margin = row.revenue - row.cost - row.rewards;
       const ratio = row.revenue > 0 ? margin / row.revenue : null;
-      return { ...row, margin, ratio };
+      return { key, ...row, margin, ratio };
     })
     .sort((a, b) => (a.ratio ?? 0) - (b.ratio ?? 0));
 
@@ -95,22 +112,24 @@ export default async function AdminMarginPage() {
     (acc, row) => ({
       revenue: acc.revenue + row.revenue,
       cost: acc.cost + row.cost,
+      rewards: acc.rewards + row.rewards,
       units: acc.units + row.units,
     }),
-    { revenue: 0, cost: 0, units: 0 },
+    { revenue: 0, cost: 0, units: 0, rewards: 0 },
   );
-  const totalRatio = totals.revenue > 0 ? (totals.revenue - totals.cost) / totals.revenue : null;
+  const totalRatio = totals.revenue > 0 ? (totals.revenue - totals.cost - totals.rewards) / totals.revenue : null;
 
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-xl font-semibold text-ink">Realised margin</h1>
+        <h1 className="text-xl font-semibold text-ink">Estimated contribution</h1>
         <p className="mt-1 text-sm text-ink-2">
           Recorded costs can include supplier quotes. eSIM estimates are excluded until actual costs
-          can be verified. The floor every sale must clear is {(floor * 100).toFixed(0)}%.
+          can be verified. After credited referrals, before fees and overhead. Review threshold: {(floor * 100).toFixed(0)}%.
         </p>
       </div>
 
+      <p className="text-sm text-ink-2">Excluded: {unresolved} unsettled or unsuccessful orders, {rows.reduce((n, r) => n + r.unknownCost, 0)} without usable costs. Referral credits on excluded orders: {naira(excludedRewards)}.</p>
       {measurable.length === 0 ? (
         <div className="rounded-xl border border-line bg-white/70 p-5 text-sm text-ink-2">
           <p className="font-semibold text-ink">No measured margin yet.</p>
@@ -126,7 +145,10 @@ export default async function AdminMarginPage() {
         <>
           <div className="grid gap-3 sm:grid-cols-3">
             {[
-              { label: "Units measured", value: totals.units.toLocaleString("en-NG") },
+              { label: "Orders measured", value: totals.units.toLocaleString("en-NG") },
+              { label: "Recorded costs", value: naira(totals.cost) },
+              { label: "Referral credits", value: naira(totals.rewards) },
+              { label: "Contribution", value: naira(totals.revenue - totals.cost - totals.rewards) },
               { label: "Revenue", value: naira(totals.revenue) },
               {
                 label: "Blended margin",
@@ -147,18 +169,19 @@ export default async function AdminMarginPage() {
               <thead>
                 <tr className="border-b border-line text-left text-meta uppercase tracking-[0.12em] text-ink-3">
                   <th className="px-3 py-2.5 font-semibold">Product</th>
-                  <th className="px-3 py-2.5 text-right font-semibold">Units</th>
+                  <th className="px-3 py-2.5 text-right font-semibold">Orders</th>
                   <th className="px-3 py-2.5 text-right font-semibold">Revenue</th>
                   <th className="px-3 py-2.5 text-right font-semibold">Cost</th>
+                  <th>Rewards</th><th>Contribution</th>
                   <th className="px-3 py-2.5 text-right font-semibold">Margin</th>
                   <th className="px-3 py-2.5 text-right font-semibold">Refunds</th>
                 </tr>
               </thead>
               <tbody>
                 {measurable.map((row) => {
-                  const below = row.ratio !== null && row.ratio < floor;
+                  const below = row.ratio === null || row.ratio < floor;
                   return (
-                    <tr key={row.slug} className="border-b border-line/60 last:border-0">
+                    <tr key={row.key} className="border-b border-line/60 last:border-0">
                       <td className="px-3 py-2.5">
                         <span className="font-medium text-ink">{row.name}</span>
                         <span className="ml-2 text-meta text-ink-3">{row.slug}</span>
@@ -170,6 +193,8 @@ export default async function AdminMarginPage() {
                       <td className="px-3 py-2.5 text-right tabular-nums text-ink-2">
                         {naira(row.cost)}
                       </td>
+                      <td className="text-right">{naira(row.rewards)}</td>
+                      <td className="text-right">{naira(row.margin)}</td>
                       <td className="px-3 py-2.5 text-right">
                         <span
                           className={`inline-flex rounded-full px-2 py-0.5 text-meta font-semibold tabular-nums ${

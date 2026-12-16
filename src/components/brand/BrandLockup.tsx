@@ -36,23 +36,28 @@ export function BrandMark({
 }) {
   const px = MARK_PX[size];
   return (
+    <picture className="contents">
+      <source type="image/webp" srcSet="/images/brand/pryva-mark.webp" />
     <Image
       src={MARK_SRC}
       alt=""
       aria-hidden="true"
       width={px}
       height={px}
-      priority={priority}
+      fetchPriority={priority ? "high" : undefined}
+      loading={priority ? "eager" : "lazy"}
       // The art already carries its own perspective; a shadow here would double it.
       className={cn("select-none object-contain", className)}
       style={{ width: px, height: px }}
     />
+    </picture>
   );
 }
 
 export function BrandLockup({
   size = "sm",
   href = "/",
+  prefetch,
   tone = "auto",
   showName = true,
   className,
@@ -60,6 +65,7 @@ export function BrandLockup({
 }: {
   size?: Size;
   href?: string | null;
+  prefetch?: false;
   /** `auto` follows the theme tokens; `light` forces white text (dark panels). */
   tone?: "auto" | "light";
   showName?: boolean;
@@ -86,7 +92,7 @@ export function BrandLockup({
   if (!href) return content;
 
   return (
-    <Link
+    <Link prefetch={prefetch}
       href={href}
       aria-label="PryvaLogs home"
       className="inline-flex shrink-0 items-center rounded-xl outline-none transition-opacity hover:opacity-85 focus-visible:ring-2 focus-visible:ring-lav-400"

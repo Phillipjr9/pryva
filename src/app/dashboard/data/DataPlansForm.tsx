@@ -12,6 +12,8 @@ import type { ClubkonnectPlan } from "@/lib/providers/clubkonnect";
 interface DataPlansFormProps { user?: PublicUser; initialPlanId?: string }
 type DisplayPlan = Pick<ClubkonnectPlan, "id" | "network" | "networkCode" | "name" | "publishedAmountKobo" | "dataType">;
 type Catalogue = {
+  page?: { offset: number; total: number; networks: [string, string][]; types: string[] };
+  url?: string;
   plans: DisplayPlan[];
   checkedAt: string | null;
   stale: boolean;
@@ -73,40 +75,82 @@ export function DataPlansForm({ initialPlanId }: DataPlansFormProps) {
   const retryBlocked = useRetryCooldown(retryAt);
   const [loading, setLoading] = useState(true);
   const [reload, setReload] = useState(0);
+  const [offset, setOffset] = useState(0);
+  const [bundleType, setBundleType] = useState("");
+  const [sort, setSort] = useState("low");
   const [network, setNetwork] = useState("");
   const [search, setSearch] = useState("");
+  const page = catalogue?.page;
+  const params = new URLSearchParams();
+  if (page) {
+    if (offset) params.set("offset", String(offset));
+    if (search.trim()) params.set("q", search.trim());
+    if (network) params.set("network", network);
+    if (bundleType) params.set("type", bundleType);
+    if (sort !== "low") params.set("sort", sort);
+  }
+  const url = "/api/airtime/plans" + (params.size ? `?${params}` : "");
+  const pending = Boolean(catalogue && catalogue.url !== url);
   useEffect(() => {
     const controller = new AbortController();
-    fetchCatalogue("/api/airtime/plans", controller.signal, { timeoutMs: SHARED_CATALOGUE_TIMEOUT_MS })
-      .then(async response => {
-        const body = await response.json().catch(() => null);
-        if (!response.ok) {
-          if (!controller.signal.aborted) {
-            setErrorReason(catalogueFailureReason(response.status, body?.code));
-            setRetryAt(retryAfterDeadline(response.headers?.get("retry-after") ?? null, response.status === 429 ? 60_000 : 0));
+    const load = () => {
+      setLoading(true);
+      setError("");
+      fetchCatalogue(url, controller.signal, { timeoutMs: SHARED_CATALOGUE_TIMEOUT_MS })
+        .then(async response => {
+          const body = await response.json().catch(() => null);
+          if (!response.ok) {
+            if (!controller.signal.aborted) {
+              setErrorReason(catalogueFailureReason(response.status, body?.code));
+              setRetryAt(retryAfterDeadline(response.headers?.get("retry-after") ?? null, response.status === 429 ? 60_000 : 0));
+            }
+            throw new Error(typeof body?.error === "string" ? body.error : "Unable to load data plans.");
           }
-          throw new Error(typeof body?.error === "string" ? body.error : "Unable to load data plans.");
-        }
-        const next = readCatalogue(body);
-        if (!next || (body.plans.length > 0 && next.plans.length === 0)) throw new Error("The data catalogue could not be read.");
-        if (!controller.signal.aborted) { setCatalogue(next); setErrorReason(null); }
-      })
-      .catch((reason: unknown) => {
-        if (!controller.signal.aborted) setError(reason instanceof Error && reason.name !== "TimeoutError" ? reason.message : "Unable to load data plans. Please check your connection.");
-      })
-      .finally(() => { if (!controller.signal.aborted) setLoading(false); });
-    return () => controller.abort();
-  }, [reload]);
+          const next = readCatalogue(body);
+          if (!next || (body.plans.length > 0 && next.plans.length === 0)) throw new Error("The data catalogue could not be read.");
+          if (!controller.signal.aborted) { setCatalogue({ ...next, url, page: body.page }); setErrorReason(null); }
+        })
+        .catch((reason: unknown) => {
+          if (!controller.signal.aborted) setError(reason instanceof Error && reason.name !== "TimeoutError" ? reason.message : "Unable to load data plans. Please check your connection.");
+        })
+        .finally(() => { if (!controller.signal.aborted) setLoading(false); });
+    };
+    const timer = setTimeout(load, url.includes("q=") ? 300 : 0);
+    return () => { clearTimeout(timer); controller.abort(); };
+  }, [reload, url]);
   const plans = catalogue?.plans ?? [];
-  const networks = [...new Map(plans.map(plan => [plan.networkCode, plan.network])).entries()];
-  const visible = plans.filter(plan => (!network || plan.networkCode === network) &&
+  const networks = page?.networks ?? [...new Map(plans.map(plan => [plan.networkCode, plan.network])).entries()];
+  const types = page?.types ?? [...new Set(plans.flatMap(plan => plan.dataType ? [plan.dataType] : []))].sort();
+  const activeType = types.length > 1 && types.includes(bundleType) ? bundleType : "";
+  const visible = plans.filter(plan => (!activeType || plan.dataType === activeType) && (!network || plan.networkCode === network) &&
     `${plan.network} ${plan.name} ${plan.dataType ?? ""}`.toLowerCase().includes(search.toLowerCase().trim()))
-    .sort((a, b) => a.publishedAmountKobo - b.publishedAmountKobo);
+    .sort((a, b) => sort === "name" ? a.name.localeCompare(b.name, "en", { numeric: true })
+      : (sort === "low" ? 1 : -1) * (a.publishedAmountKobo - b.publishedAmountKobo));
   return <section className="space-y-4" aria-label="Live mobile data catalogue">
-    <div className="flex flex-wrap items-end gap-3">
-      <label className="text-meta">Network<select className="mt-1 block rounded-lg border border-line bg-white p-3" value={network} onChange={event => setNetwork(event.target.value)}><option value="">All networks</option>{networks.map(([code, name]) => <option key={code} value={code}>{name}</option>)}</select></label>
-      <label className="text-meta">Search bundles<input className="mt-1 block rounded-lg border border-line bg-white p-3" value={search} onChange={event => setSearch(event.target.value)} placeholder="e.g. 1GB or monthly" /></label>
-      <button className="rounded-lg border border-line p-3 text-meta font-semibold disabled:opacity-50" disabled={loading || retryBlocked || errorReason === "unconfigured" || errorReason === "sign-in"} onClick={() => { setLoading(true); setError(""); setErrorReason(null); setRetryAt(0); setReload(value => value + 1); }}>Reload listings</button>
+    <div className="grid items-end gap-3 rounded-2xl border border-line bg-white p-4 sm:grid-cols-2 xl:grid-cols-5">
+      <label className="text-meta font-semibold text-ink">Network
+        <select className="field mt-1 block font-normal" value={network} onChange={event => { setOffset(0); setNetwork(event.target.value); }}>
+          <option value="">All networks</option>
+          {networks.map(([code, name]) => <option key={code} value={code}>{name}</option>)}
+        </select>
+      </label>
+      {types.length > 1 && <label className="text-meta font-semibold text-ink">Bundle type
+        <select className="field mt-1 block font-normal" value={activeType} onChange={event => { setOffset(0); setBundleType(event.target.value); }}>
+          <option value="">All bundle types</option>
+          {types.map(type => <option key={type}>{type}</option>)}
+        </select>
+      </label>}
+      <label className="text-meta font-semibold text-ink">Search bundles
+        <input className="field mt-1 block font-normal" maxLength={128} value={search} onChange={event => { setOffset(0); setSearch(event.target.value); }} placeholder="e.g. 1GB or monthly" />
+      </label>
+      <label className="text-meta font-semibold text-ink">Sort by
+        <select className="field mt-1 block font-normal" value={sort} onChange={event => { setOffset(0); setSort(event.target.value); }}>
+          <option value="low">Lowest price</option>
+          <option value="high">Highest price</option>
+          <option value="name">Name (A–Z)</option>
+        </select>
+      </label>
+      <button className="btn btn-ghost min-h-12 disabled:opacity-50" disabled={loading || retryBlocked || errorReason === "unconfigured" || errorReason === "sign-in"} onClick={() => { setLoading(true); setError(""); setErrorReason(null); setRetryAt(0); setReload(value => value + 1); }}>Reload listings</button>
     </div>
     {catalogue && <QuickShortcuts
       label="Quick network shortcuts"
@@ -114,8 +158,8 @@ export function DataPlansForm({ initialPlanId }: DataPlansFormProps) {
       description="Network names come from the loaded catalogue; stock is not reported and listings may change."
       options={networks.map(([code, name]) => ({ key: code, label: name }))}
       selected={network || null}
-      onSelect={(code) => { setNetwork((current) => current === code ? "" : code); setSearch(""); }}
-      onClear={() => setNetwork("")}
+      onSelect={(code) => { setOffset(0); setNetwork((current) => current === code ? "" : code); setSearch(""); }}
+      onClear={() => { setOffset(0); setNetwork(""); }}
       clearLabel="All networks"
       alwaysShowClear
     />}
@@ -132,8 +176,8 @@ export function DataPlansForm({ initialPlanId }: DataPlansFormProps) {
       <p className="text-meta text-ink-2">{catalogue.checkedAt ? <>Catalogue snapshot: <time dateTime={catalogue.checkedAt}>{new Date(catalogue.checkedAt).toLocaleString()}</time>.</> : "Catalogue snapshot time unavailable."} {catalogue.stale ? "Refresh delayed; these listings may have changed." : ""}</p>
       <p className="rounded-xl border border-line bg-white p-4 text-meta">Prices below are published catalogue prices, not checkout quotes. Numeric stock is not reported. {catalogue.checkoutReason}</p>
       {initialPlanId && <p className="text-meta">Choose a current bundle below; old plan links do not select a different product automatically.</p>}
-      <p role="status" className="text-meta">{visible.length} bundles · lowest price first</p>
-      {plans.length === 0 ? <p>No data bundles are published right now. Use Reload listings to check again.</p>
+      <p role="status" className="text-meta">{page?.total ?? visible.length} bundles · {sort === "high" ? "highest price first" : sort === "name" ? "name (A–Z)" : "lowest price first"}</p>
+      {pending ? null : !page && plans.length === 0 ? <p>No data bundles are published right now. Use Reload listings to check again.</p>
         : <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{visible.map(plan => <article key={plan.id} className="rounded-xl border border-line bg-white p-4">
         <div className="flex items-center gap-3"><span className="text-meta font-semibold">{plan.network}</span></div>
         <h2 className="mt-3 text-[0.9375rem] font-semibold">{plan.name}</h2>
@@ -141,7 +185,11 @@ export function DataPlansForm({ initialPlanId }: DataPlansFormProps) {
         {plan.dataType && <p className="mt-1 text-meta">{plan.dataType}</p>}
         <p className="mt-2 text-meta text-ink-2">Currently listed · stock count unavailable</p>
       </article>)}</div>}
-      {plans.length > 0 && !visible.length && <p>No matching bundles. Try another network or search.</p>}
+      {page && <nav aria-label="Bundle pages" className="flex items-center gap-3">
+        {offset > 0 && <button type="button" className="btn btn-ghost" disabled={loading || retryBlocked} onClick={() => setOffset(offset - 20)}>Previous bundles</button>}
+        {!pending && offset + 20 < page.total && <button type="button" className="btn btn-ghost" disabled={loading || retryBlocked} onClick={() => setOffset(offset + 20)}>Next bundles</button>}
+      </nav>}
+      {!pending && (page || plans.length > 0) && !visible.length && <p>No matching bundles. Try another network or search.</p>}
     </>}
   </section>;
 }

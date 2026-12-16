@@ -7,7 +7,7 @@ import { isSmmPanelConfigured } from "@/lib/providers/smm-panel";
 import { boostItems, readBoostSnapshot } from "@/lib/services/boosts/smm-catalog";
 import { isBitcallConfigured } from "@/lib/providers/bitcall";
 import { esimItemsForAllDestinations, esimItemsForCountry, ESIM_CATALOGUE_LIMIT, readEsimCatalog } from "@/lib/services/esim/esim-catalog";
-import { explorerCountry } from "@/lib/services/service-explorer";
+import { explorerCountry, filterExplorerItems, type ExplorerItem } from "@/lib/services/service-explorer";
 import { catalogRateLimiter } from "@/lib/platform/rate-limit";
 import { retryAfterReset } from "@/lib/platform/retry-after";
 import { CatalogueReadTimeout, withCatalogueReadTimeout } from "@/lib/platform/catalogue-read-timeout";
@@ -92,6 +92,20 @@ export async function GET(request: NextRequest) {
   if (!country) return NextResponse.json({ error: "Choose a valid country" }, { status: 400 });
 
   const requestedFeed = request.nextUrl.searchParams.get("feed");
+  // Existing clients can still read a full feed. The marketplace requests
+  // bounded pages; search the entire snapshot before slicing, never just page 1.
+  const offsetParam = request.nextUrl.searchParams.get("offset");
+  const query = request.nextUrl.searchParams.get("q")?.trim() ?? "";
+  if ((offsetParam !== null && (!requestedFeed || !/^\d{1,8}$/.test(offsetParam))) || query.length > 128) {
+    return NextResponse.json({ error: "Invalid catalogue page" }, { status: 400 });
+  }
+  function page(rows: ExplorerItem[]) {
+    if (offsetParam === null) return { items: rows };
+    const start = Number(offsetParam);
+    const size = requestedFeed === "verification" ? 24 : 20;
+    const matches = query ? filterExplorerItems(rows, "all", query) : rows;
+    return { items: matches.slice(start, start + size), nextOffset: start + size < matches.length ? start + size : null };
+  }
   const allDestinations = request.nextUrl.searchParams.get("allDestinations") === "1";
   const validFeeds = ["esim", "numbers", "social", "verification"] as const;
   if (requestedFeed && !(validFeeds as readonly string[]).includes(requestedFeed)) {
@@ -223,9 +237,11 @@ export async function GET(request: NextRequest) {
   }
 
   if (allDestinations && requestedFeed === "esim" && esim) {
-    const items = esim.snapshot ? esimItemsForAllDestinations(esim.snapshot.listings) : [];
+    const items = !esim.snapshot ? [] : offsetParam === null
+      ? esimItemsForAllDestinations(esim.snapshot.listings)
+      : esimItemsForAllDestinations(esim.snapshot.listings, esim.snapshot.listings.length);
     const unreadable = Boolean(esim.snapshot && esim.snapshot.stats && esim.snapshot.stats.returned > 0 && esim.snapshot.listings.length === 0);
-    const truncated = Boolean(esim.snapshot && esim.snapshot.listings.length > ESIM_CATALOGUE_LIMIT);
+    const truncated = Boolean(offsetParam === null && esim.snapshot && esim.snapshot.listings.length > ESIM_CATALOGUE_LIMIT);
     const partial = unreadable || truncated || Boolean(esim.snapshot?.partial);
     return NextResponse.json(
       {
@@ -237,7 +253,7 @@ export async function GET(request: NextRequest) {
         truncated,
         unreadable,
         fetchedAt: esim.snapshot?.fetchedAt ?? null,
-        items,
+        ...page(items),
       },
       { headers: { "Cache-Control": "private, no-store" } },
     );
@@ -268,7 +284,7 @@ export async function GET(request: NextRequest) {
     .pop() ?? null;
 
   return NextResponse.json(
-    { ok: true, country: country.code, live: true, reason: fundingGap ? "funding" : partial ? "partial" : null, partial, fetchedAt, items },
+    { ok: true, country: country.code, live: true, reason: fundingGap ? "funding" : partial ? "partial" : null, partial, fetchedAt, ...page(items) },
     { headers: { "Cache-Control": "private, no-store", ...(otpRetryAfter !== null ? { "Retry-After": String(otpRetryAfter) } : {}) } },
   );
 }

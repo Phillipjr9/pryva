@@ -13,8 +13,8 @@ export default function ProxiesPage() {
       <section className="shell py-16 sm:py-20">
         <div className="max-w-3xl">
           <ServiceIcon service="proxies" size="lg" className="mb-5" />
-          <p className="mb-3 text-meta font-semibold uppercase tracking-widest text-lav-700">Residential proxies</p>
-          <h1 className="text-[2.5rem] font-medium tracking-tight text-ink sm:text-[3.5rem]">Live proxy plans, checked before purchase</h1>
+          <p className="mb-4 inline-block rounded-full bg-lav-100 px-4 py-1.5 text-meta font-semibold text-lav-700">Residential proxies</p>
+          <h1 className="service-hero-title">Live proxy plans, checked before purchase</h1>
           <p className="mt-6 text-[1.125rem] leading-relaxed text-ink-2">
             Sign in to load current plans and supported countries. Choose a country and state, review the current naira price, then extract each purchased IP when you are ready to activate it. Slots last up to six hours.
           </p>

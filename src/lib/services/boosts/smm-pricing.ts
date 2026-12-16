@@ -1,3 +1,4 @@
+import { checkMargin } from "../margin-guard";
 /**
  * Retail pricing for boosting.
  *
@@ -57,6 +58,7 @@ export function normalizeCurrency(value: string | null | undefined): "NGN" | "US
  * no configured conversion rate).
  */
 export function retailPerThousand(input: {
+  enforceFloor?: boolean;
   wholesaleRatePerThousand: number | null;
   currency: string | null;
   env?: NodeJS.ProcessEnv;
@@ -74,7 +76,8 @@ export function retailPerThousand(input: {
   }
 
   const markup = smmMarkupPercent(input.env);
-  return Math.max(1, Math.ceil(naira * (1 + markup / 100)));
+  const retail = Math.max(1, Math.ceil(naira * (1 + markup / 100)));
+  return input.enforceFloor && !checkMargin(retail, naira).ok ? null : retail;
 }
 
 /** What a specific quantity costs at a given retail price per 1,000. */

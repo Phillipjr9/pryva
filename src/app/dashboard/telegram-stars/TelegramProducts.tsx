@@ -6,7 +6,7 @@ type Prices = { stars: { quantity: number; amount: number | null }[]; premium: {
 const empty: Prices = { stars: [50, 100, 500, 1000, 2500, 5000].map((quantity) => ({ quantity, amount: null })), premium: [3, 6, 12].map((months) => ({ months, amount: null })) };
 const display = (amount: number | null) => amount === null ? "Price unavailable" : `₦${amount.toLocaleString("en-NG")}`;
 
-export function TelegramProducts({ userId, available }: { userId: string; available: boolean }) {
+export function TelegramProducts({ userId, available, balance }: { userId: string; balance?: number; available: boolean }) {
   const [tab, setTab] = useState<"stars" | "premium">("stars");
   const [prices, setPrices] = useState<Prices>(empty);
   const [loading, setLoading] = useState(true);
@@ -25,7 +25,7 @@ export function TelegramProducts({ userId, available }: { userId: string; availa
       {(["stars", "premium"] as const).map((item) => <button key={item} type="button" aria-pressed={tab === item} onClick={() => setTab(item)} className={`min-h-11 rounded-xl px-3 text-sm font-semibold transition-colors ${tab === item ? "bg-lav-100 text-lav-800" : "text-ink-2 hover:bg-cream"}`}>{item === "stars" ? "★ Stars" : "✦ Premium"}</button>)}
     </div>
     <p className="max-w-2xl text-meta leading-relaxed text-ink-3">{loading ? "Checking current prices…" : "Displayed prices are indicative and may change. A confirmed quote is required before payment."}</p>
-    <div hidden={tab !== "stars"}><StarsPurchase userId={userId} available={available} prices={prices.stars} loadingPrices={loading} /></div>
+    <div hidden={tab !== "stars"}><StarsPurchase balance={balance} userId={userId} available={available} prices={prices.stars} loadingPrices={loading} /></div>
     <section hidden={tab !== "premium"} className="w-full max-w-2xl space-y-4 rounded-[1.5rem] border border-line bg-[#fffdfa] p-4 sm:p-6">
       <h2 className="text-[1rem] font-semibold text-ink">Telegram Premium</h2>
       <p role="status" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-meta leading-relaxed text-amber-900">Premium ordering is not available yet. Prices shown are indicative, not a guarantee of availability.</p>

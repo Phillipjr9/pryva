@@ -1,3 +1,4 @@
+import { salesPaused, pausedMessage } from "@/lib/services/sales-controls";
 import "server-only";
 import { createHash, randomUUID } from "node:crypto";
 import { and, eq, gt, inArray, isNull, lte, or, sql } from "drizzle-orm";
@@ -23,6 +24,7 @@ export function listedEsimOffers() {
 }
 export async function quoteEsim(userId: string, publicId: string): Promise<Result> {
   if (!/^digital-[a-f0-9]{24}$/.test(publicId)) return { kind: "error", code: "invalid", message: "Invalid product." };
+  if (await salesPaused("esim", "source:foxreload")) return { kind: "error", code: "unavailable", message: pausedMessage };
   if (!configured()) return { kind: "error", code: "unavailable", message: "eSIM purchases are unavailable right now." };
   const offer = approvedEsimOffers().find((entry) => publicEsimId(entry.id) === publicId);
   if (!offer) return { kind: "error", code: "unavailable", message: "This product is unavailable." };
@@ -64,6 +66,7 @@ export async function buyEsim(input: { userId: string; quoteId: string; requestI
   const quoteId = input.quoteId.toLowerCase(), requestId = input.requestId.toLowerCase(), requestIntent = intent(quoteId);
   const [existing] = await db.select().from(orders).where(and(eq(orders.userId, input.userId), eq(orders.requestId, requestId))).limit(1);
   if (existing) return replay(existing, requestIntent);
+  if (await salesPaused("esim", "source:foxreload")) return { kind: "error", code: "unavailable", message: pausedMessage };
   if (!configured()) return { kind: "error", code: "unavailable", message: "eSIM purchases are unavailable right now." };
   const [quote] = await db.select().from(foxreloadQuotes).where(and(eq(foxreloadQuotes.id, quoteId), eq(foxreloadQuotes.userId, input.userId))).limit(1);
   if (!quote || quote.orderId || quote.expiresAt <= new Date() || quote.quantity !== 1 || quote.currency !== "usd") return { kind: "error", code: "changed", message: "Quote expired or already used. Get a new quote." };

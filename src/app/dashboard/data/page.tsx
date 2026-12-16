@@ -1,9 +1,11 @@
+import { ServiceIcon } from "@/components/ServiceIcon";
+import { ServiceHeader } from "@/components/ServiceHeader";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { DataPlansForm } from "./DataPlansForm";
 import { requireUser } from "@/lib/identity/auth";
 import { findDataPlan } from "@/lib/services/data/airtime";
-import { ServiceTitle } from "@/components/ServiceTitle";
+
 
 export const dynamic = "force-dynamic";
 
@@ -15,12 +17,7 @@ export default async function DataPlansPage({ searchParams }: { searchParams: Pr
 
   return (
     <div className="space-y-6">
-      <div>
-        <ServiceTitle service="data">Data Plans</ServiceTitle>
-        <p className="mt-1 text-[0.875rem] text-ink-2">
-          Browse current data bundles across networks, with prices shown lowest first.
-        </p>
-      </div>
+      <ServiceHeader icon={<ServiceIcon service="data" size="sm" decorative />} title="Data Plans">Compare current data bundles by network, bundle type and price. Browsing only — data purchases and airtime top-ups are not available yet.</ServiceHeader>
       <DataPlansForm key={initialPlan?.id ?? "all"} user={user} initialPlanId={initialPlan?.id} />
       <Link href="/dashboard/digital-catalog" className="inline-block text-meta font-semibold text-lav-700 underline">Explore the digital catalogue</Link>
     </div>

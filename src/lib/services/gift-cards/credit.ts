@@ -12,8 +12,10 @@
  *   brand*   — supplier vouchers            (`/api/gift-cards/order`)
  */
 
+import { pausedMessage, validSwitches } from "@/lib/services/sales-controls";
 import { db } from "@/db";
-import { giftCards, users, walletTransactions } from "@/db/schema";
+import { persistentDatabaseConfigured } from "@/lib/platform/database-config";
+import { giftCards, users, walletTransactions, salesControls } from "@/db/schema";
 import { eq, and, gte, gt, ne, isNull, sql } from "drizzle-orm";
 import { randomBytes } from "crypto";
 import { scheduleWalletEmails } from "@/lib/email/schedule-wallet-emails";
@@ -80,6 +82,10 @@ export async function createGiftCard(params: {
       return { code: existing.code, amount: existing.initialAmount, expiresAt: existing.expiresAt, replayed: true };
     }
 
+    if (persistentDatabaseConfigured()) {
+      const [state] = await tx.select().from(salesControls).where(eq(salesControls.id, 1)).for("share");
+      if (!state || !validSwitches(state.paused) || state.paused.includes("wallet")) throw new Error(pausedMessage);
+    }
     const [user] = await tx.update(users)
       .set({ walletBalance: sql`${users.walletBalance} - ${amount}` })
       // Buying a gift card spends real money, so it must not be funded with

@@ -1,5 +1,6 @@
 "use client";
 
+import { ConfirmationGuide } from "@/components/purchase/ConfirmationGuide";
 import { useState, useEffect, useId, useRef } from "react";
 import { formatNaira } from "@/lib/services/catalog";
 
@@ -395,6 +396,7 @@ export function GiftCardsManager({ user, brandSalesEnabled, initialTab = "create
                     </button>
                   </div>
                   <div className="mt-4 rounded-xl bg-white/70 border border-green-100 p-3 text-left">
+                    <ConfirmationGuide kind="gift-cards" reference={brandOrderSuccess.reference} />
                     <p className="text-meta font-bold uppercase tracking-wider text-green-900 mb-1">How to redeem:</p>
                     <p className="text-[0.8125rem] text-ink-2 leading-relaxed">{brandOrderSuccess.instructions}</p>
                   </div>
@@ -555,6 +557,7 @@ export function GiftCardsManager({ user, brandSalesEnabled, initialTab = "create
                 <p className="mt-3 text-[0.8125rem] text-green-600">
                   Amount: {formatNaira(success.amount)}
                 </p>
+                <ConfirmationGuide kind="wallet" />
                 <button type="button" onClick={() => setSuccess(null)} className="mt-3 text-sm font-semibold underline">
                   Create another card
                 </button>

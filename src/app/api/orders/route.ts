@@ -1,3 +1,4 @@
+import { salesPaused, pausedResponse, numberLane } from "@/lib/services/sales-controls";
 import { randomUUID } from "node:crypto";
 import { and, desc, eq, sql } from "drizzle-orm";
 import { db } from "@/db";
@@ -112,6 +113,7 @@ async function placeClaimedNumberOrder(
     return receipt(existing, await currentBalance(userId), true);
   }
 
+  if (await salesPaused(numberLane(plan.slug))) return pausedResponse();
   // A courtesy read, not the spend guard: `reserveWallet` below is what actually
   // decides, under a row lock, whether this account can cover the plan. Asking
   // for `spendableBalance` here means the answer already excludes money held for

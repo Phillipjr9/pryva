@@ -1,3 +1,4 @@
+import { maintenanceNotice } from "@/components/purchase/MaintenanceNotice";
 import type { Metadata } from "next";
 import { requireUser } from "@/lib/identity/auth";
 import { ProxyShop } from "./ProxyShop";
@@ -7,5 +8,5 @@ export const dynamic = "force-dynamic";
 
 export default async function DashboardProxiesPage() {
   await requireUser("/dashboard/proxies");
-  return <ProxyShop />;
+  return <>{await maintenanceNotice("proxies")}<ProxyShop /></>;
 }

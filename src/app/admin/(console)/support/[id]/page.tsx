@@ -54,6 +54,7 @@ export default async function AdminSupportTicketPage({ params }: { params: Promi
         <ArrowLeft className="h-3.5 w-3.5" /> Support queue
       </Link>
 
+      {ticket.orderId && <p className="mt-4 text-sm"><Link className="font-semibold text-lav-700 underline" href={`/admin/orders/${ticket.orderId}`}>Review linked order</Link> · Resolving this ticket does not issue a refund or replacement.</p>}
       <div className="mt-2 flex flex-wrap items-center gap-2">
         <h1 className="min-w-0 text-[1.4rem] font-semibold text-ink">{ticket.subject}</h1>
         <SupportStatusPill status={ticket.status} />

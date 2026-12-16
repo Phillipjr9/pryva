@@ -32,6 +32,24 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllEnvs());
 
 describe("shared complete catalogue snapshots", () => {
+  it("skips database calls for sequential warm reads without extending freshness", async () => {
+    const refresh = vi.fn(async () => ({ value: { rows: [1] }, checkedAt: new Date().toISOString() }));
+    const options = { key: randomUUID(), ttlMs: 60_000, refresh };
+    const first = await store.readSharedSnapshot(options);
+    const execute = vi.spyOn(database, "execute");
+    try {
+      expect(await store.readSharedSnapshot(options)).toEqual(first);
+      expect(execute).not.toHaveBeenCalled();
+      store.clearLocalSnapshots();
+      expect(await store.readSharedSnapshot(options)).toEqual(first);
+      expect(execute).toHaveBeenCalledTimes(1);
+      expect(refresh).toHaveBeenCalledTimes(1);
+    } finally {
+      execute.mockRestore();
+      await pg.query("DELETE FROM catalog_snapshots WHERE key = $1", [options.key]);
+    }
+  });
+
   it("serves a warm local snapshot to every reader while a refresh is in flight", async () => {
     vi.stubEnv("DATABASE_URL", "");
     vi.stubEnv("PGHOST", "");
@@ -125,6 +143,20 @@ describe("shared complete catalogue snapshots", () => {
     expect(refresh).toHaveBeenCalledTimes(2);
     const again = await store.readSharedSnapshot({ key: "test:failure", ttlMs: 60_000, refresh });
     expect(again.value).toEqual({ listings: ["complete"] });
+  });
+
+  it("backs off across instances after a cold supplier failure and recovers after expiry", async () => {
+    const key = randomUUID();
+    const refresh = vi.fn().mockRejectedValueOnce(new Error("upstream unavailable"))
+      .mockResolvedValue({ value: { complete: true }, checkedAt: new Date().toISOString() });
+    const options = { key, refresh, ttlMs: 60_000, coolColdFailure: true };
+    await expect(store.readSharedSnapshot(options)).rejects.toBeInstanceOf(store.SnapshotUnavailableError);
+    store.clearLocalSnapshots();
+    await expect(store.readSharedSnapshot(options)).rejects.toBeInstanceOf(store.SnapshotUnavailableError);
+    expect(refresh).toHaveBeenCalledTimes(1);
+    await pg.query("UPDATE catalog_snapshots SET lease_expires_at = now() - interval '1 second' WHERE key = $1", [key]);
+    await expect(store.readSharedSnapshot(options)).resolves.toMatchObject({ value: { complete: true }, stale: false });
+    expect(refresh).toHaveBeenCalledTimes(2);
   });
 
   it("does not expose an initial partial result or cache the failure", async () => {

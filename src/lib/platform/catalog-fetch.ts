@@ -3,7 +3,7 @@ import { retryAfterDelayMs } from "@/lib/platform/retry-after";
 /** The account and data routes may wait for another instance's cold refresh. */
 export const SHARED_CATALOGUE_TIMEOUT_MS = 65_000;
 const DEFAULT_CATALOGUE_TIMEOUT_MS = 35_000;
-const MAX_ATTEMPTS = 3;
+const MAX_ATTEMPTS = 2;
 
 type CatalogueOptions = { timeoutMs?: number; maxAttempts?: number };
 export type CatalogueFailureReason = "environment" | "unconfigured" | "sign-in" | "throttled" | "error";
@@ -16,6 +16,9 @@ export function catalogueFailureReason(status: number, code: unknown): Catalogue
   return "error";
 }
 
+type PendingRead = { controller: AbortController; readers: number; result: Promise<Response> };
+const pending = new Map<string, PendingRead>();
+
 /** Read-only catalogue requests only. Never use this for purchases or mutations. */
 export async function fetchCatalogue(url: string, signal?: AbortSignal, options: CatalogueOptions = {}): Promise<Response> {
   const requestedTimeout = options.timeoutMs;
@@ -24,6 +27,43 @@ export async function fetchCatalogue(url: string, signal?: AbortSignal, options:
     ? Math.min(Math.ceil(requestedTimeout), SHARED_CATALOGUE_TIMEOUT_MS) : DEFAULT_CATALOGUE_TIMEOUT_MS;
   const maxAttempts = typeof requestedAttempts === "number" && Number.isSafeInteger(requestedAttempts) && requestedAttempts > 0
     ? Math.min(requestedAttempts, MAX_ATTEMPTS) : MAX_ATTEMPTS;
+  signal?.throwIfAborted();
+  // Never share authenticated requests across server renders or retain completed reads.
+  if (typeof window === "undefined") return request(url, timeoutMs, maxAttempts, signal);
+  const key = JSON.stringify([url, timeoutMs, maxAttempts]);
+  let read = pending.get(key);
+  if (!read) {
+    const controller = new AbortController();
+    const result = request(url, timeoutMs, maxAttempts, controller.signal).finally(() => {
+      if (pending.get(key)?.controller === controller) pending.delete(key);
+    });
+    read = { controller, result, readers: 0 };
+    pending.set(key, read);
+  }
+  const active = read;
+  active.readers++;
+  return new Promise<Response>((resolve, reject) => {
+    const abort = () => {
+      if (--active.readers === 0) {
+        if (pending.get(key) === active) pending.delete(key);
+        active.controller.abort();
+      }
+      reject(signal?.reason);
+    };
+    signal?.addEventListener("abort", abort, { once: true });
+    active.result.then(response => {
+      if (signal?.aborted) return;
+      signal?.removeEventListener("abort", abort);
+      // Give the last reader the original stream, avoiding an unused tee branch.
+      resolve(--active.readers ? response.clone() : response);
+    }).catch(error => {
+      signal?.removeEventListener("abort", abort);
+      reject(error);
+    });
+  });
+}
+
+async function request(url: string, timeoutMs: number, maxAttempts: number, signal?: AbortSignal) {
   const deadline = AbortSignal.timeout(timeoutMs);
   const requestSignal = signal ? AbortSignal.any([signal, deadline]) : deadline;
   for (let attempt = 0; ; attempt++) {

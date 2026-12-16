@@ -1,3 +1,4 @@
+import { logText, redactContext } from "./log-redaction";
 type LogLevel = "debug" | "info" | "warn" | "error";
 
 interface LogEntry {
@@ -25,8 +26,8 @@ class Logger {
   }
 
   private formatEntry(entry: LogEntry): string {
-    const contextStr = entry.context ? ` ${JSON.stringify(entry.context)}` : "";
-    return `[${entry.timestamp}] [${entry.level.toUpperCase()}] ${entry.message}${contextStr}`;
+    const contextStr = entry.context ? ` ${JSON.stringify(redactContext(entry.context))}` : "";
+    return `[${entry.timestamp}] [${entry.level.toUpperCase()}] ${logText(entry.message)}${contextStr}`;
   }
 
   debug(message: string, context?: Record<string, unknown>) {

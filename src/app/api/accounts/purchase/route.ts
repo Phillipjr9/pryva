@@ -1,3 +1,5 @@
+import { checkMargin, MARGIN_BLOCKED_MESSAGE } from "@/lib/services/margin-guard";
+import { salesPaused, pausedResponse } from "@/lib/services/sales-controls";
 import { afterPurchase, beginPurchase } from "@/lib/checkout/purchase";
 import { createHash } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
@@ -97,7 +99,7 @@ async function markForReview(orderId: string, reference: string) {
  * than retried or automatically refunded. Live checkout is disabled by default.
  */
 export async function POST(request: NextRequest) {
-  const begun = await beginPurchase<{ slug?: unknown; quantity?: unknown; promoCode?: unknown; requestId?: unknown }>(
+  const begun = await beginPurchase<{ slug?: unknown; quantity?: unknown; promoCode?: unknown; expectedTotalNgn?: unknown; requestId?: unknown }>(
     request,
     {
       bucket: "accounts-purchase",
@@ -146,10 +148,15 @@ export async function POST(request: NextRequest) {
     return pendingResponse(reference);
   }
 
+  if (!Number.isSafeInteger(body.expectedTotalNgn) || Number(body.expectedTotalNgn) <= 0) {
+    return NextResponse.json({ error: "Reload to confirm the current total before paying." }, { status: 400 });
+  }
+
   if (isManual) {
     return NextResponse.json({ error: "This listing is no longer available. No payment was taken." }, { status: 410 });
   }
 
+  if (await salesPaused("accounts", slug.startsWith("p1:") ? "source:p1" : "source:p2")) return pausedResponse();
   let listing;
   let price;
   let appliedPromo: string | undefined;
@@ -215,6 +222,16 @@ export async function POST(request: NextRequest) {
   }
   if (price.totalNgn < MIN_ORDER_NGN) {
     return NextResponse.json({ error: `Minimum order is ${formatNaira(MIN_ORDER_NGN)}. Add a second unit or pick a bigger listing.`, minimumOrderNgn: MIN_ORDER_NGN, totalNgn: price.totalNgn }, { status: 400 });
+  }
+
+  // A display fallback is never a verified funding rate. Apply the floor
+  // after promotion validation, before the first debit or supplier purchase.
+  const cost = Math.ceil(price.exactCostNgn);
+  if (price.fxSource === "fallback" || !checkMargin(price.totalNgn, cost).ok) {
+    return NextResponse.json({ error: MARGIN_BLOCKED_MESSAGE }, { status: 409 });
+  }
+  if (body.expectedTotalNgn !== price.totalNgn) {
+    return NextResponse.json({ code: "price_changed", totalNgn: price.totalNgn, error: "Confirm the updated total before paying." }, { status: 409 });
   }
 
   let orderId: string;
@@ -318,6 +335,9 @@ export async function POST(request: NextRequest) {
   try {
     const [saved] = await db.update(orders).set({
       status: complete ? "delivered" : "review", referenceCode: supplierOrder,
+      warrantyUntil: complete && Number.isSafeInteger(listing.warrantyDays) && listing.warrantyDays > 0 && listing.warrantyDays <= 365
+        ? new Date(Date.now() + listing.warrantyDays * 86_400_000) : null,
+      providerCostNgn: complete ? cost : null,
       accounts: accounts.length ? JSON.stringify(accounts) : null,
     }).where(and(eq(orders.id, orderId), eq(orders.status, "processing"), isNull(orders.refundedAt)))
       .returning({ id: orders.id });

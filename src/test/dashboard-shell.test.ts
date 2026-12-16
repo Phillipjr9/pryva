@@ -124,11 +124,11 @@ describe("dashboard navigation", () => {
 
   it("uses the public brand and compact controls in a single mobile header", () => {
     const header = shell.slice(shell.indexOf('data-dashboard-header className="relative'), shell.indexOf("<main"));
-    expect(header).toContain('<BrandLockup size="sm" />');
+    expect(header).toContain('<BrandLockup size="sm" prefetch={false} />');
     expect(header).toContain('<Menu className="h-5 w-5" />');
     expect(header).toContain('aria-label="Open menu"');
     expect(header).toContain('<CommandPaletteTrigger onClick={() => setCommandPaletteOpen(true)} />');
-    expect(header).toContain('<NotificationBell textOnly compactOnMobile alignToHeader viewAllHref="/dashboard/notifications" />');
+    expect(header).toContain('<NotificationBell initialUnread={unreadNotifications} textOnly compactOnMobile alignToHeader viewAllHref="/dashboard/notifications" />');
     expect(header).toContain('lg:inline-flex');
     expect(header).not.toContain('flex-wrap');
     // Wallet and services stay reachable via the mobile navigation.

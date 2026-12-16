@@ -1,5 +1,7 @@
+import { maintenanceNotice } from "@/components/purchase/MaintenanceNotice";
+import { ServiceIcon } from "@/components/ServiceIcon";
+import { ServiceHeader } from "@/components/ServiceHeader";
 import { redirect } from "next/navigation";
-import Link from "next/link";
 import { requireUser } from "@/lib/identity/auth";
 import { listedTopupOffers } from "@/lib/services/foxreload/topup-orders";
 import { TopupPurchase } from "./TopupPurchase";
@@ -9,10 +11,11 @@ export default async function DigitalTopupsPage({ searchParams }: { searchParams
   const { product } = await searchParams;
   if (!product) redirect("/dashboard/services?category=topups");
   const offers = listedTopupOffers();
-  return <div className="grid gap-5">
-    <Link href="/dashboard/services?category=topups" className="w-fit text-meta font-semibold text-lav-700 underline">← Account top-ups</Link>
-    <h1 className="text-[1.6rem] font-semibold text-ink">Account top-ups</h1>
-    <p className="text-ink-2">Check the product, region and recipient carefully. Never enter a password or verification code here.</p>
-    <TopupPurchase userId={user.id} offers={offers} initialProduct={product} />
+  return <div className="min-w-0 space-y-6">
+    <ServiceHeader icon={<ServiceIcon service="topups" size="sm" decorative />} title="Account top-ups" href="/dashboard/services?category=topups" back="Account top-ups">
+      Check the product, region and recipient carefully. Never enter a password or verification code here.
+    </ServiceHeader>
+    {await maintenanceNotice("topups")}
+    <TopupPurchase userId={user.id} balance={user.availableWalletBalance} offers={offers} initialProduct={product} />
   </div>;
 }

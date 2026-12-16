@@ -1,11 +1,13 @@
 "use client";
+import { ConfirmationGuide } from "@/components/purchase/ConfirmationGuide";
 import { useEffect, useState } from "react";
+import { CheckoutReview, CheckoutResult } from "@/components/purchase/CheckoutReview";
 import Link from "next/link";
 type Offer = { id: string; name: string; region: string };
 type Quote = { id: string; name: string; region: string; terms: string; amount: number; expiresAt: string };
 type Attempt = { quote: Quote; requestId: string };
 type Order = { id: string; reference: string; status: string };
-export function EsimPurchase({ userId, offers, initialProduct }: { userId: string; offers: Offer[]; initialProduct?: string }) {
+export function EsimPurchase({ balance, userId, offers, initialProduct }: { balance?: number; userId: string; offers: Offer[]; initialProduct?: string }) {
   const storageKey = `pryva:fox-esim-attempt:${userId}`;
   const initial = initialProduct === undefined ? offers[0] : offers.find((item) => item.id === initialProduct);
   const [selected, setSelected] = useState(initial?.id ?? "");
@@ -43,18 +45,26 @@ export function EsimPurchase({ userId, offers, initialProduct }: { userId: strin
       else setMessage(`${data.error ?? "Could not confirm the purchase."} Check your orders before starting another.`);
     } catch { setMessage("The result is unknown. Recover this attempt or check your orders before buying again."); } finally { setBusy(false); }
   }
-  return <section className="rounded-2xl border border-line bg-white p-5 space-y-4">
+  return <section className="card w-full max-w-2xl space-y-4 p-4 sm:p-6">
     {!ready ? <p className="text-meta text-ink-2">{message ?? "Preparing purchase recovery…"}</p> : null}
     {ready && !attempt && !order && offers.length === 0 ? <p role="status">No verified products are available to order right now.</p> : null}
     {ready && !attempt && !order && offers.length > 0 ? <>
       <label htmlFor="esim-product" className="block text-meta font-semibold">Plan and coverage region</label>
       {initialProduct !== undefined && !selected && <p role="status" className="text-meta text-ink-2">That product is no longer available. Select another product to continue.</p>}
-      <select id="esim-product" value={selected} onChange={(event) => { setSelected(event.target.value); setQuote(null); }} className="w-full rounded-xl border border-line px-3 py-2"><option value="" disabled>Choose a product</option>{offers.map((offer) => <option key={offer.id} value={offer.id}>{offer.name} — {offer.region}</option>)}</select>
-      <button type="button" disabled={busy || !selected} onClick={() => void getQuote()} className="rounded-xl bg-lav-700 px-4 py-3 font-semibold text-white disabled:opacity-50">Get current price</button>
-      {quote && <div className="space-y-3 border-t border-line pt-4"><p className="font-semibold">{quote.name} · {quote.region} · ₦{quote.amount.toLocaleString("en-NG")}</p><p className="text-meta text-ink-2">One eSIM profile. Confirm your device supports eSIM and the coverage suits your travel. Payment comes from your wallet; price and availability are rechecked.</p><p className="text-meta text-ink-2 whitespace-pre-wrap">{quote.terms}</p><p className="text-meta text-ink-3">Quote expires {new Date(quote.expiresAt).toLocaleTimeString()}.</p><button type="button" disabled={busy} onClick={() => void submit()} className="rounded-xl bg-lav-700 px-4 py-3 font-semibold text-white disabled:opacity-50">Confirm and pay ₦{quote.amount.toLocaleString("en-NG")}</button></div>}
+      <select id="esim-product" disabled={busy} value={selected} onChange={(event) => { setSelected(event.target.value); setQuote(null); }} className="field"><option value="" disabled>Choose a product</option>{offers.map((offer) => <option key={offer.id} value={offer.id}>{offer.name} — {offer.region}</option>)}</select>
+      <button type="button" disabled={busy || !selected} onClick={() => void getQuote()} className="btn btn-primary min-h-11 disabled:opacity-50">{busy ? "Checking price…" : "Get current price"}</button>
+      {quote && (
+        <CheckoutReview summary={`${quote.name} · ${quote.region}`} amount={quote.amount} balance={balance} busy={busy} onConfirm={() => void submit()}>
+          <p className="text-meta text-ink-2">One eSIM profile. Confirm your device supports eSIM and the coverage suits your travel. Payment comes from your wallet; price and availability are rechecked.</p>
+          <p className="text-meta text-ink-2 whitespace-pre-wrap">{quote.terms}</p>
+          <p className="text-meta text-ink-3">Quote expires {new Date(quote.expiresAt).toLocaleTimeString()}.</p>
+        </CheckoutReview>
+      )}
     </> : null}
-    {attempt && !order ? <div className="space-y-3"><p className="font-semibold">Purchase attempt saved</p><p className="text-meta text-ink-2">{attempt.quote.name} · {attempt.quote.region}. Recover the original request before ordering again.</p><button type="button" disabled={busy} onClick={() => void submit(attempt)} className="rounded-xl bg-lav-700 px-4 py-3 font-semibold text-white disabled:opacity-50">Recover purchase</button><p className="text-meta text-ink-2">If no order was created and the quote expired, check your orders before starting a new quote.</p><button type="button" disabled={busy} onClick={() => { localStorage.removeItem(storageKey); setAttempt(null); setQuote(null); setMessage(null); }} className="text-meta font-semibold text-lav-700 underline">I checked my orders; start a new quote</button></div> : null}
-    {order ? <div className="space-y-3"><p className="font-semibold">{order.status === "delivered" ? "eSIM ready" : order.status === "refunded" ? "Purchase refunded" : "Delivery not yet confirmed"}</p><p className="text-meta text-ink-2">Reference: {order.reference}. Check your order; do not buy again while the outcome is being checked.</p><Link href={`/dashboard/orders/${order.id}`} className="text-meta font-semibold text-lav-700 underline">View order</Link></div> : null}
+    {attempt && !order && busy && <p role="status">Processing purchase…</p>}
+    {attempt && !order && !busy ? <div className="space-y-3"><p className="font-semibold">Purchase attempt saved</p><p className="text-meta text-ink-2">{attempt.quote.name} · {attempt.quote.region}. Recover the original request before ordering again.</p><button type="button" disabled={busy} onClick={() => void submit(attempt)} className="btn btn-primary min-h-11 disabled:opacity-50">Recover purchase</button><p className="text-meta text-ink-2">If no order was created and the quote expired, check your orders before starting a new quote.</p><button type="button" disabled={busy} onClick={() => { localStorage.removeItem(storageKey); setAttempt(null); setQuote(null); setMessage(null); }} className="text-meta font-semibold text-lav-700 underline">I checked my orders; start a new quote</button></div> : null}
+    {order && <CheckoutResult order={order} delivered="eSIM ready" />}
+    {order?.status === "delivered" && <ConfirmationGuide kind="esim" reference={order.reference} />}
     {message && ready ? <p role="alert" className="text-meta text-rose-700">{message}</p> : null}
     <Link href="/dashboard/orders" className="text-meta text-ink-3 underline">My orders</Link>
   </section>;

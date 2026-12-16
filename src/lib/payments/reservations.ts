@@ -127,7 +127,9 @@ export type ReserveResult =
  * transfer of funds are one statement, so this cannot hand out more holds than
  * an account can cover however many requests arrive at once.
  */
-export async function reserveWallet(input: ReserveInput): Promise<ReserveResult> {
+export async function reserveWallet(input: ReserveInput,
+  createOrder?: (tx: Parameters<Parameters<typeof db.transaction>[0]>[0]) => Promise<string>,
+): Promise<ReserveResult> {
   const { userId, requestId, service, amount, fingerprint } = input;
   if (!Number.isSafeInteger(amount) || amount <= 0 || amount > MAX_DATABASE_INTEGER) {
     throw new Error("A wallet hold must be a positive whole-naira amount");
@@ -166,8 +168,10 @@ export async function reserveWallet(input: ReserveInput): Promise<ReserveResult>
 
     if (!moved) return { kind: "ineligible-or-short" as const };
 
+    const orderId = await createOrder?.(tx);
     try {
       await tx.insert(walletReservations).values({
+        orderId,
         id: reservationId,
         userId,
         requestId,

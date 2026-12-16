@@ -184,3 +184,10 @@ describe("the scripts refuse the ways a restore goes wrong", () => {
     expect(restoreScript).toContain("COMMIT");
   });
 });
+
+it("checks declared row counts and rejects duplicate manifest entries", () => {
+  const entry = { name: "orders", rows: 0, sha256: sha256Hex("[]") };
+  for (const tables of [[entry, entry], [{ ...entry, rows: 1 }]]) {
+    expect(verifyManifest({ version: 1, tables }, { orders: "[]" }).ok).toBe(false);
+  }
+});

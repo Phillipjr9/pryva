@@ -114,3 +114,18 @@ describe("logger integration", () => {
     spy.mockRestore();
   });
 });
+
+it("protects stdout and alerts even with cyclic context, getters and nested delivery data", async () => {
+  const { logger } = await import("@/lib/platform/logger");
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+  const context: Record<string, unknown> = { count: BigInt(5), orderId: "order-123", nested: [{ accounts: ["secret-value"], referenceCode: "secret-value" }],
+    detail: "https://example.test/?token=secret-value", error: new Error("secret-value"), get unsafe() { throw new Error(); } };
+  context.loop = context;
+  try {
+    logger.warn("Failed\nBearer secret-value", context);
+    for (const text of [warn.mock.calls[0][0], alertText("Failed\nBearer secret-value", context)]) {
+      expect(text).not.toContain("secret-value");
+      expect(text).toContain("order-123");
+    }
+  } finally { warn.mockRestore(); }
+});

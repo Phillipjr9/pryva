@@ -18,7 +18,7 @@
 // runbook says so, and says where to put the file.
 
 import { createReadStream, createWriteStream, existsSync } from "node:fs";
-import { mkdir, readdir, stat, unlink } from "node:fs/promises";
+import { mkdir, readdir, stat, unlink, link, mkdtemp, rm } from "node:fs/promises";
 import path from "node:path";
 import process from "node:process";
 import { createInterface } from "node:readline";
@@ -52,17 +52,21 @@ function connectionString() {
 async function verify(file) {
   if (!existsSync(file)) {
     console.error(`No such backup: ${file}`);
-    process.exit(1);
+    throw new Error("Backup verification failed");
   }
-  const rowsByTable = {};
+  const rowsByTable = Object.create(null);
   let manifest = null;
   const reader = createInterface({ input: createReadStream(file).pipe(createGunzip()), crlfDelay: Infinity });
   for await (const line of reader) {
     if (!line.trim()) continue;
     const parsed = JSON.parse(line);
     if (parsed.__manifest) {
+      if (manifest) throw new Error("Duplicate manifest");
       manifest = parsed.__manifest;
       continue;
+    }
+    if (typeof parsed.table !== "string" || !Array.isArray(parsed.rows) || Object.hasOwn(rowsByTable, parsed.table)) {
+      throw new Error("Invalid or duplicate table");
     }
     rowsByTable[parsed.table] = JSON.stringify(parsed.rows);
   }
@@ -75,7 +79,7 @@ async function verify(file) {
   console.log(`  tables    ${result.tables}, rows ${result.rows}`);
   if (!result.ok) {
     for (const problem of result.problems) console.error(`  PROBLEM  ${problem}`);
-    process.exit(1);
+    throw new Error("Backup verification failed");
   }
   console.log("  checksums OK");
 }
@@ -104,13 +108,16 @@ async function main() {
   const keepDays = Number.parseInt(arg("keep", "14"), 10);
   const label = arg("label", "manual");
   const createdAt = new Date();
-  const file = path.join(outDir, backupFileName(createdAt));
-  await mkdir(outDir, { recursive: true });
+  const destination = path.join(outDir, backupFileName(createdAt));
+  await mkdir(outDir, { recursive: true, mode: 0o700 });
 
-  const client = new pg.Client({ connectionString: url, ssl: /sslmode=require/.test(url) ? { rejectUnauthorized: false } : undefined });
+  const client = new pg.Client({ connectionString: url });
   await client.connect();
 
+  let staging;
   try {
+    await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
+    await client.query("SET LOCAL row_security = off");
     const tables = (
       await client.query(
         `SELECT table_name FROM information_schema.tables
@@ -120,9 +127,8 @@ async function main() {
     ).rows.map((row) => row.table_name);
 
     const migrations = await client
-      .query(`SELECT name FROM schema_migrations ORDER BY name`)
-      .then((result) => result.rows.map((row) => row.name))
-      .catch(() => []);
+      .query(`SELECT filename FROM public.schema_migrations ORDER BY filename`)
+      .then((result) => result.rows.map((row) => row.filename));
 
     const foreignKeys = (
       await client.query(
@@ -137,48 +143,30 @@ async function main() {
 
     const manifest = { version: 1, createdAt: createdAt.toISOString(), label, migrations, tables: [], foreignKeys };
 
-    // Rows are read per table and written through the gzip stream one line at a
-    // time. A table larger than memory is the documented limit of this script;
-    // it fails loudly here rather than writing a truncated archive.
-    const gzip = createGzip({ level: 9 });
-    const output = createWriteStream(file);
-    const done = pipeline(gzip, output);
-
-    const write = (value) =>
-      new Promise((resolve, reject) => {
-        const line = `${JSON.stringify(value)}\n`;
-        if (!gzip.write(line)) gzip.once("drain", resolve);
-        else resolve();
-        gzip.once("error", reject);
-      });
-
-    // Checksums have to be known before the manifest line is written, so each
-    // table is serialized once and then streamed.
-    const payloads = {};
+    // Keep one database snapshot across the ledger and every table.
+    const payloads = Object.create(null);
     for (const table of tables) {
-      const rows = (await client.query(`SELECT * FROM "${table.replace(/"/g, '""')}"`)).rows;
+      const rows = (await client.query(`SELECT * FROM public."${table.replace(/"/g, '""')}"`)).rows;
       const payload = JSON.stringify(rows);
       payloads[table] = { payload, rows: rows.length, sha256: sha256Hex(payload) };
       manifest.tables.push({ name: table, rows: rows.length, sha256: sha256Hex(payload) });
     }
 
-    await write({ __manifest: manifest });
-    for (const table of tables) {
-      await write({ table, rows: JSON.parse(payloads[table].payload) });
-      delete payloads[table];
+    await client.query("COMMIT");
+    staging = await mkdtemp(path.join(outDir, ".pending-"));
+    const file = path.join(staging, path.basename(destination));
+    async function* lines() {
+      yield `${JSON.stringify({ __manifest: manifest })}\n`;
+      for (const table of tables) {
+        yield `{"table":${JSON.stringify(table)},"rows":${payloads[table].payload}}\n`;
+        delete payloads[table];
+      }
     }
-    gzip.end();
-    await done;
-
-    const size = (await stat(file)).size;
-    console.log(`Wrote ${file}`);
-    console.log(`  ${manifest.tables.length} tables, ${manifest.tables.reduce((sum, t) => sum + t.rows, 0)} rows, ${(size / 1024 / 1024).toFixed(2)} MB gzipped`);
-    console.log(`  migrations recorded: ${manifest.migrations.length}`);
-
-    // Verify what was just written before deleting anything older: a retention
-    // sweep that runs ahead of a successful backup is how people end up with no
-    // backups at all.
+    await pipeline(lines(), createGzip({ level: 9 }), createWriteStream(file, { flags: "wx", mode: 0o600 }));
     await verify(file);
+    // Publish without replacing a concurrent backup with the same timestamp.
+    await link(file, destination);
+    console.log(`Wrote ${destination}`);
 
     if (keepDays > 0) {
       const existing = await readdir(outDir);
@@ -188,7 +176,7 @@ async function main() {
           .map(async (name) => ({ name, createdAt: (await stat(path.join(outDir, name))).mtime })),
       );
       const stale = expiredBackups(files, keepDays, createdAt).filter(
-        (name) => path.join(outDir, name) !== file,
+        (name) => path.join(outDir, name) !== destination,
       );
       for (const name of stale) {
         await unlink(path.join(outDir, name));
@@ -196,19 +184,12 @@ async function main() {
       }
     }
   } finally {
+    if (staging) await rm(staging, { recursive: true, force: true });
     await client.end();
   }
 }
 
-main().catch(async (error) => {
-  console.error("Backup failed:", error instanceof Error ? error.message : error);
-  // A half-written archive must not be mistaken for a backup.
-  try {
-    const outDir = path.resolve(arg("out", "backups"));
-    const partial = path.join(outDir, backupFileName(new Date()));
-    if (existsSync(partial)) await unlink(partial);
-  } catch {
-    // best effort
-  }
-  process.exit(1);
+main().catch(() => {
+  console.error("Backup failed. Check database access, archive integrity and storage permissions.");
+  process.exitCode = 1;
 });

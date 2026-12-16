@@ -141,19 +141,30 @@ export function verifyManifest(
 
   let rows = 0;
   const tables = Array.isArray(candidate.tables) ? candidate.tables : [];
+  const seen = new Set<string>();
   for (const table of tables) {
+    if (!table || typeof table.name !== "string" || !table.name || seen.has(table.name) ||
+        !Number.isSafeInteger(table.rows) || table.rows < 0) {
+      problems.push("invalid or duplicate manifest entry");
+      continue;
+    }
+    seen.add(table.name);
     rows += table.rows;
     const payload = rowsByTable[table.name];
-    if (payload === undefined) {
+    if (!Object.hasOwn(rowsByTable, table.name) || typeof payload !== "string") {
       problems.push(`table ${table.name} is listed but missing from the archive`);
       continue;
     }
-    if (payload.length > 0 && sha256Hex(payload) !== table.sha256) {
+    try {
+      const decoded = JSON.parse(payload);
+      if (!Array.isArray(decoded) || decoded.length !== table.rows) problems.push(`row count mismatch for ${table.name}`);
+    } catch { problems.push(`invalid rows for ${table.name}`); }
+    if (sha256Hex(payload) !== table.sha256) {
       problems.push(`table ${table.name} does not match its checksum`);
     }
   }
   for (const name of Object.keys(rowsByTable)) {
-    if (!tables.some((table) => table.name === name)) {
+    if (!seen.has(name)) {
       problems.push(`table ${name} is in the archive but not in the manifest`);
     }
   }

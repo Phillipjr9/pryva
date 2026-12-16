@@ -41,7 +41,7 @@ export default async function AdminSuppliersPage({
         <div className="rounded-xl border border-line bg-white p-4">
           <p className="text-meta uppercase tracking-[0.12em] text-ink-3">Balance</p>
           <p className="mt-1 text-lg font-semibold text-ink">
-            {report.gateway.balance?.amount === null ? "—" : `${report.gateway.balance?.amount ?? 0} ${report.gateway.balance?.currency ?? ""}`.trim()}
+            {report.gateway.balance?.amount == null ? "—" : `${report.gateway.balance?.amount ?? 0} ${report.gateway.balance?.currency ?? ""}`.trim()}
           </p>
           <p className="mt-1 text-xs text-ink-3">{money(report.gateway.balance?.amountNgn ?? null)}</p>
         </div>
@@ -60,14 +60,14 @@ export default async function AdminSuppliersPage({
       <section className="rounded-2xl border border-line bg-white p-4">
         <div className="mb-3 flex flex-wrap items-center gap-2">
           <span className="text-[0.8125rem] font-semibold uppercase tracking-[0.12em] text-ink-3">Filter</span>
-          <Link
+          <Link prefetch={false}
             href="/admin/suppliers"
             className={`rounded-full px-2.5 py-1 text-xs font-medium ${selectedCountry ? "bg-cream text-ink" : "bg-lav-50 text-lav-800"}`}
           >
             All countries
           </Link>
           {destinationCards.map((item) => (
-            <Link
+            <Link prefetch={false}
               key={item.country}
               href={`/admin/suppliers?country=${item.country}`}
               className={`rounded-full px-2.5 py-1 text-xs font-medium ${selectedCountry === item.country ? "bg-lav-50 text-lav-800" : "bg-cream text-ink"}`}

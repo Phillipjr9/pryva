@@ -24,6 +24,13 @@ export async function GET(request: NextRequest) {
     const offset = Number(offsetText);
     if (limit < 1 || limit > 100 || offset > 10_000) return NextResponse.json({ error: "Invalid pagination" }, { status: 400 });
 
+    const [unread] = await db.select({ value: count() }).from(notifications).where(and(eq(notifications.userId, user.id), eq(notifications.read, 0)));
+    if (request.nextUrl.searchParams.get("view") === "badge") {
+      return NextResponse.json({ unreadCount: Number(unread?.value ?? 0) }, {
+        headers: { "Cache-Control": "private, no-store" },
+      });
+    }
+
     const userNotifications = await db.query.notifications.findMany({
       where: eq(notifications.userId, user.id),
       orderBy: [desc(notifications.createdAt), desc(notifications.id)],
@@ -32,7 +39,6 @@ export async function GET(request: NextRequest) {
     });
 
     const [total] = await db.select({ value: count() }).from(notifications).where(eq(notifications.userId, user.id));
-    const [unread] = await db.select({ value: count() }).from(notifications).where(and(eq(notifications.userId, user.id), eq(notifications.read, 0)));
 
     return NextResponse.json({
       ok: true,

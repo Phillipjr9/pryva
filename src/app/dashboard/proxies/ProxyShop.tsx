@@ -1,4 +1,7 @@
 "use client";
+import { ConfirmationGuide } from "@/components/purchase/ConfirmationGuide";
+import { ServiceIcon } from "@/components/ServiceIcon";
+import { ServiceHeader } from "@/components/ServiceHeader";
 import { useEffect, useMemo, useState } from "react";
 
 type Plan = { id: string; label: string; quantity: number; priceNgn: number };
@@ -9,6 +12,7 @@ const money = new Intl.NumberFormat("en-NG", { style: "currency", currency: "NGN
 
 export function ProxyShop() {
   const [catalogue, setCatalogue] = useState<Catalogue | null>(null);
+  const [purchaseReference, setPurchaseReference] = useState<string>();
   const [slots, setSlots] = useState<Slot[]>([]);
   const [planId, setPlanId] = useState("");
   const [countryCode, setCountryCode] = useState("");
@@ -57,6 +61,7 @@ export function ProxyShop() {
       });
       const body = await response.json();
       if (!response.ok && response.status !== 202) throw new Error(body.error || "Purchase could not be confirmed.");
+      setPurchaseReference(body.order?.status === "active" ? body.order.reference : undefined);
       setMessage(body.order?.status === "active" ? "Proxy order placed. Extract each slot to activate it and view credentials." : "Your order needs reconciliation. Check Orders; do not submit another purchase.");
       await loadSlots();
     } catch (reason) { setError(reason instanceof Error ? reason.message : "Purchase could not be confirmed."); }
@@ -88,10 +93,11 @@ export function ProxyShop() {
     finally { setBusy(false); }
   }
 
-  return <div className="space-y-8">
+  return <div className="space-y-6">
+    <ServiceHeader icon={<ServiceIcon service="proxies" size="sm" decorative />} title="Residential proxies">
+      Choose a live plan, country and proxy format. Each purchased IP is a slot; extract it to activate and receive its credentials. Slots last up to {catalogue?.expiryHours ?? 6} hours.
+    </ServiceHeader>
     <section className="rounded-2xl border border-line bg-white p-5 sm:p-7">
-      <h1 className="text-2xl font-semibold text-ink">Residential proxies</h1>
-      <p className="mt-2 max-w-3xl text-meta leading-relaxed text-ink-2">Choose a live plan, country and proxy format. Each purchased IP is a slot; extract it to activate and receive its credentials. Slots last up to {catalogue?.expiryHours ?? 6} hours.</p>
       {error && <p role="alert" className="mt-4 rounded-xl bg-rose-50 p-3 text-meta text-rose-800">{error}</p>}
       {message && <p role="status" className="mt-4 rounded-xl bg-emerald-50 p-3 text-meta text-emerald-800">{message}</p>}
       {!catalogue ? <p role="status" className="mt-5">Loading current plans…</p> : <div className="mt-6 grid gap-4 sm:grid-cols-2">
@@ -104,6 +110,7 @@ export function ProxyShop() {
     </section>
     <section className="space-y-3">
       <h2 className="text-xl font-semibold">Your proxy slots</h2>
+      {slots.some(slot => slot.status === "purchased" || slot.status === "active") && <ConfirmationGuide kind="proxies" reference={purchaseReference} compact />}
       {!slots.length ? <p className="rounded-xl border border-line bg-white p-4 text-meta text-ink-2">No proxy slots yet.</p> : slots.map((slot) => {
         const credential = credentials[slot.id];
         return <article key={slot.id} className="rounded-2xl border border-line bg-white p-4 sm:p-5">

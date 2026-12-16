@@ -402,3 +402,17 @@ it("does not let an unavailable verification feed degrade number plans", async (
   expect(state.otpRead).not.toHaveBeenCalled();
   expect(state.snapshot).toHaveBeenCalledTimes(1);
 });
+
+it("paginates live feeds and searches the full collection before slicing", async () => {
+  state.items.mockReturnValue(Array.from({ length: 23 }, (_, i) => ({ ...SIGNAL, description: "Number", tag: "Rental", id: `item-${i}`, name: `Signal ${i}` })));
+  const get = async (offset: string) => GET(new NextRequest(`https://pryva.test/api/services/catalog?country=us&feed=numbers&offset=${offset}`));
+  const first = await (await get("0")).json();
+  expect(first.items).toHaveLength(20);
+  expect(first.nextOffset).toBe(20);
+  const last = await (await get("20")).json();
+  expect(last.items).toHaveLength(3);
+  expect(last.nextOffset).toBeNull();
+  const match = await (await get("0&q=Signal%2022")).json();
+  expect(match.items.map((item: { id: string }) => item.id)).toEqual(["item-22"]);
+  expect((await get("-1")).status).toBe(400);
+});

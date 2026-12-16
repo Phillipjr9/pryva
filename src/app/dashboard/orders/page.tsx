@@ -98,17 +98,17 @@ export default async function OrdersPage({
         <div>
           <h1 className="text-[1.5rem] font-medium tracking-tight sm:text-[1.7rem]">Orders</h1>
           <p className="mt-1 text-[0.875rem] text-ink-2">
-            Every number, eSIM, proxy pack and inbox you&apos;ve bought — with codes kept safe.
+            Track purchases, check delivery and find your order references.
           </p>
         </div>
-        <Link href="/pricing" className="btn btn-primary !px-4 !py-2.5 !text-[0.8125rem] sm:!text-[0.8125rem]">
+        <Link href="/dashboard/services" className="btn btn-primary !px-4 !py-2.5 !text-[0.8125rem] sm:!text-[0.8125rem]">
            New order
         </Link>
       </div>
 
       {totals.all > 0 && (
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex flex-wrap gap-1.5">
+        <div className="flex flex-col gap-3 rounded-2xl border border-line bg-white p-4 lg:flex-row lg:items-center lg:justify-between">
+          <div className="hidden flex-wrap gap-1.5 sm:flex">
             {filters.map((filter) => {
               const active = status === filter.key;
               return (
@@ -118,7 +118,7 @@ export default async function OrdersPage({
                   aria-current={active ? "page" : undefined}
                   className={`whitespace-nowrap rounded-full border px-3 py-1.5 text-meta font-semibold transition-colors ${
                     active
-                      ? "border-ink bg-ink text-white"
+                      ? "border-lav-700 bg-lav-700 text-white"
                       : "border-line bg-white/70 text-ink-2 hover:border-lav-200"
                   }`}
                 >
@@ -127,8 +127,13 @@ export default async function OrdersPage({
               );
             })}
           </div>
-          <form action="/dashboard/orders" className="relative w-full sm:w-64">
-            {status !== "all" && <input type="hidden" name="status" value={status} />}
+          <form action="/dashboard/orders" className="grid w-full gap-2 sm:flex lg:max-w-md">
+            <label className="text-meta font-semibold sm:hidden">Order status
+              <select key={status} name="status" className="field mt-1 block font-normal" defaultValue={status}>
+                {!filters.some(filter => filter.key === status) && <option value={status}>{status}</option>}
+                {filters.map(filter => <option key={filter.key} value={filter.key}>{filter.label}</option>)}
+              </select>
+            </label>
 
             <input
               type="search"
@@ -136,8 +141,9 @@ export default async function OrdersPage({
               defaultValue={q}
               placeholder="Search reference or product"
               aria-label="Search orders"
-              className="w-full rounded-full border border-line bg-white py-2 px-3 text-meta text-ink outline-none placeholder:text-ink-3 focus:border-lav-300"
+              className="field"
             />
+            <button type="submit" className="btn btn-ghost">Search</button>
           </form>
         </div>
       )}

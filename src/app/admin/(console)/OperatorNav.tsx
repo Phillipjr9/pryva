@@ -28,6 +28,7 @@ export const ADMIN_SECTIONS: NavSection[] = [
       { href: "/admin/orders", label: "Orders", icon: ShoppingCart },
       { href: "/admin/fulfilment", label: "Fulfilment", icon: Receipt },
       { href: "/admin/services", label: "Services", icon: Globe },
+      { href: "/admin/instructions", label: "Instructions", icon: FileText },
       { href: "/admin/stock", label: "Stock", icon: Gift },
       { href: "/admin/integrations", label: "Integrations", icon: Activity },
       { href: "/admin/boosting", label: "Boosting", icon: Bolt },

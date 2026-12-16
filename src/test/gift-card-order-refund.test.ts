@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PgDialect } from "drizzle-orm/pg-core";
 import type { SQL } from "drizzle-orm";
 import { NextRequest } from "next/server";
-import { orders, users, walletTransactions } from "@/db/schema";
+import { orders, users, walletTransactions, salesControls } from "@/db/schema";
 
 /**
  * A gift card refund is two facts about one event.
@@ -92,6 +92,7 @@ vi.mock("@/db", () => {
         return api;
       },
       where(condition: SQL) {
+        if (table === salesControls) return [{ id: 1, paused: [] }];
         return {
           limit: () => readRows(fields, table, condition),
           for: () => ({ limit: () => readRows(fields, table, condition) }),

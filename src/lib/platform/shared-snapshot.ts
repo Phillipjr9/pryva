@@ -28,7 +28,7 @@ type LocalEntry = {
   pending: Promise<SharedSnapshot<unknown>> | null;
 };
 const localEntries = new Map<string, LocalEntry>();
-/** Emergency copy used only if PostgreSQL itself cannot be read. */
+/** Bounded warm reads and emergency fallback for database outages. */
 const lastGood = new Map<string, SharedSnapshot<unknown>>();
 
 export class SnapshotUnavailableError extends Error {
@@ -48,6 +48,8 @@ function fresh<T>(snapshot: SharedSnapshot<T>, ttlMs: number): SharedSnapshot<T>
 }
 
 function remember<T>(key: string, snapshot: SharedSnapshot<T>): SharedSnapshot<T> {
+  lastGood.delete(key);
+  if (lastGood.size >= 64) lastGood.delete(lastGood.keys().next().value!);
   lastGood.set(key, snapshot as SharedSnapshot<unknown>);
   return snapshot;
 }
@@ -91,6 +93,8 @@ async function localSnapshot<T>(
 }
 
 type SnapshotRow = {
+  leased: boolean;
+  cooling: boolean;
   payload: unknown;
   checked_at: string | Date | null;
   refreshed_at: string | Date | null;
@@ -98,7 +102,9 @@ type SnapshotRow = {
 
 async function readRow(key: string): Promise<SnapshotRow | null> {
   const result = await db.execute(sql`
-    SELECT payload, checked_at, refreshed_at
+    SELECT payload, checked_at, refreshed_at,
+      lease_expires_at > now() AS leased,
+      lease_owner IS NULL AND lease_expires_at > now() AS cooling
     FROM catalog_snapshots WHERE key = ${key}
   `);
   return (result as unknown as { rows: SnapshotRow[] }).rows[0] ?? null;
@@ -156,7 +162,7 @@ async function persistentRefresh<T>(
   owner: string,
   leaseMs: number,
   refresh: Refresh<T>,
-  hadGoodSnapshot: boolean,
+  coolOnFailure: boolean,
 ): Promise<SharedSnapshot<T>> {
   // Supplier walks can outlive a single serverless invocation's unlucky delay.
   // Heartbeat ownership prevents a second instance starting a duplicate crawl.
@@ -178,9 +184,10 @@ async function persistentRefresh<T>(
     return remember(key, { value, refreshedAt, stale: false });
   } finally {
     clearInterval(heartbeat);
-    // A failed warm refresh gets a 30-second retry cooldown. Without it, every
+    // A failed warm or opted-in cold refresh gets a 30-second retry cooldown. Without it, every
     // shopper arriving during an outage could immediately start another crawl.
-    await releaseLease(key, owner, !published && hadGoodSnapshot).catch(() => undefined);
+    // Successful publication already cleared the lease atomically.
+    if (!published) await releaseLease(key, owner, coolOnFailure).catch(() => undefined);
   }
 }
 
@@ -188,12 +195,18 @@ type SnapshotOptions<T> = {
   key: string; ttlMs: number; leaseMs?: number; refresh: Refresh<T>;
   /** Only for callers with an independent safe fallback when another instance owns a cold lease. */
   skipColdWait?: boolean;
+  /** Wait for a replacement when the last publication is too old to display. */
+  maxAgeMs?: number;
+  /** Supplier feeds only: avoid repeated upstream calls during a cold outage. */
+  coolColdFailure?: boolean;
+  /** Multi-stage catalogues must see invalidations from other instances. */
+  requireStoreRead?: boolean;
 };
 const sharedReads = new Map<string, Promise<SharedSnapshot<unknown>>>();
 
 /** One database/lease waiter per scope per instance, not one per shopper. */
 export async function readSharedSnapshot<T>(options: SnapshotOptions<T>): Promise<SharedSnapshot<T>> {
-  const scope = `${options.key}:${options.ttlMs}:${options.leaseMs ?? 120_000}:${options.skipColdWait === true}`;
+  const scope = `${options.key}:${options.ttlMs}:${options.leaseMs ?? 120_000}:${options.skipColdWait === true}:${options.maxAgeMs ?? "none"}:${!!options.coolColdFailure}:${!!options.requireStoreRead}`;
   const pending = sharedReads.get(scope);
   if (pending) return pending as Promise<SharedSnapshot<T>>;
   const read = readSharedSnapshotOnce(options).finally(() => {
@@ -209,9 +222,15 @@ async function readSharedSnapshotOnce<T>(options: SnapshotOptions<T>): Promise<S
   if (!/^[a-z0-9:_-]{1,120}$/i.test(key)) throw new Error("Invalid snapshot key");
   if (!persistentDatabaseConfigured()) return localSnapshot(key, ttlMs, refresh);
 
+  const warm = lastGood.get(key) as SharedSnapshot<T> | undefined;
+  const age = warm ? Date.now() - Date.parse(warm.refreshedAt) : Infinity;
+  if (!options.requireStoreRead && warm && age >= 0 && age < ttlMs) return warm;
+
+  let row: SnapshotRow | null;
   let current: SharedSnapshot<T> | null;
   try {
-    current = decodeRow<T>(await readRow(key));
+    row = await readRow(key);
+    current = decodeRow<T>(row);
   } catch (error) {
     const emergency = lastGood.get(key) as SharedSnapshot<T> | undefined;
     if (emergency) return { ...emergency, stale: true };
@@ -221,18 +240,25 @@ async function readSharedSnapshotOnce<T>(options: SnapshotOptions<T>): Promise<S
   if (current) remember(key, current);
   if (current && !fresh(current, ttlMs).stale) return current;
 
+  // The database clock determines lease expiry. Avoid a conflicting upsert
+  // and a second payload read when another instance is already refreshing.
+  if (row?.leased) {
+    if (current) return { ...current, stale: true };
+    if (row.cooling || options.skipColdWait) throw new SnapshotUnavailableError();
+  }
+
   const owner = randomUUID();
   let acquired = false;
   try {
-    acquired = await acquireLease(key, owner, leaseMs, ttlMs);
+    acquired = !row?.leased && await acquireLease(key, owner, leaseMs, ttlMs);
   } catch (error) {
     if (current) return { ...current, stale: true };
     throw new SnapshotUnavailableError();
   }
 
   if (acquired) {
-    const pending = persistentRefresh(key, owner, leaseMs, refresh, current !== null);
-    if (current) {
+    const pending = persistentRefresh(key, owner, leaseMs, refresh, current !== null || !!options.coolColdFailure);
+    if (current && Date.now() - Date.parse(current.refreshedAt) <= (options.maxAgeMs ?? Infinity)) {
       waitUntil(pending.catch((error: unknown) => {
         logger.warn("Background shared snapshot refresh failed", { key, error: error instanceof Error ? error.message : "unknown" });
       }));
@@ -271,11 +297,16 @@ async function readSharedSnapshotOnce<T>(options: SnapshotOptions<T>): Promise<S
   // Cold start with another instance already crawling: briefly wait for its
   // atomic publication instead of starting a second crawl or showing partial data.
   const deadline = Date.now() + 30_000;
+  let delay = 250;
   while (Date.now() < deadline) {
-    await new Promise((resolve) => setTimeout(resolve, 250));
+    await new Promise((resolve) => setTimeout(resolve, Math.min(delay, deadline - Date.now())));
+    delay = Math.min(delay * 2, 2_000);
     try {
-      const published = decodeRow<T>(await readRow(key));
+      const latest = await readRow(key);
+      const published = decodeRow<T>(latest);
       if (published) return remember(key, published);
+      // The owner failed or disappeared. Waiting longer cannot publish a value.
+      if (!latest?.leased || latest.cooling) break;
     } catch {
       break;
     }

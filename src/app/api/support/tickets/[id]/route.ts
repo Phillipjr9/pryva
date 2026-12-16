@@ -98,6 +98,7 @@ export async function POST(request: NextRequest, { params }: Params) {
 
   try {
     await addCustomerMessage({ ticket, userId: user.id, body: message });
+    if (ticket.channel === "order") return NextResponse.json({ ok: true, status: "escalated", reply: null });
     const result = await respondToTicket({
       ticketId: ticket.id,
       userId: user.id,

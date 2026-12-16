@@ -246,7 +246,7 @@ export const SERVICES: readonly ServiceDefinition[] = [
   {
     id: "data",
     label: "Mobile data & airtime",
-    description: "Local data bundles & phone credit",
+    description: "Browse data bundles · airtime coming soon",
     sale: { kind: "supplier", source: "fleexa" },
     lane: "data",
     orderServices: ["data", "airtime"],

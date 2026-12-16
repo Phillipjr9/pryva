@@ -114,7 +114,7 @@ function bitcallIdentity(): string {
 
 const ESIM_SNAPSHOT_FAMILY = "bitcall-esim";
 
-async function fetchEsimSnapshotRaw(): Promise<EsimSnapshot> {
+async function fetchEsimSnapshotRaw(preferWhole = false): Promise<EsimSnapshot> {
   const [plans, countries] = await Promise.allSettled([listBitcallEsimPlans(), listBitcallEsimCountries()]);
   if (plans.status === "rejected") {
     if (isFundingFailure(plans.reason)) throw plans.reason;
@@ -123,7 +123,7 @@ async function fetchEsimSnapshotRaw(): Promise<EsimSnapshot> {
   // A locally budgeted partial walk is treated as incomplete upstream,
   // not as an empty catalogue. The shared layer will not publish it and will
   // instead preserve the last complete snapshot when one exists.
-  if (plans.value.partial && plans.value.partialReason === "budget") {
+  if (preferWhole && plans.value.partial && plans.value.partialReason === "budget") {
     throw new Error("eSIM catalogue walk hit local budget");
   }
   return {
@@ -152,14 +152,18 @@ async function readLocalEsimSnapshot(refresh = false): Promise<EsimSnapshot> {
   if (snapshotInFlight) return snapshotInFlight;
   snapshotInFlight = (async () => {
     try {
-      const snapshot = await fetchEsimSnapshotRaw();
+      // Once a complete local copy ages out, show the newly read subset
+      // explicitly marked partial. Shared storage still refuses partial writes.
+      const preferWhole = !!snapshotCache && !snapshotCache.snapshot.partial &&
+        Date.now() - Date.parse(snapshotCache.snapshot.fetchedAt) < 5 * 60_000;
+      const snapshot = await fetchEsimSnapshotRaw(preferWhole);
       snapshotCache = { snapshot, expires: Date.now() + CATALOG_TTL_MS };
       return snapshot;
     } catch (error) {
       if (isFundingFailure(error)) throw error;
       if (snapshotCache && Date.now() - Date.parse(snapshotCache.snapshot.fetchedAt) < 5 * 60_000) {
         const stale = { ...snapshotCache.snapshot, partial: true, degraded: "outage" as const, fetchedAt: snapshotCache.snapshot.fetchedAt };
-        snapshotCache = { snapshot: stale, expires: Date.now() + CATALOG_TTL_MS };
+        // Keep the complete snapshot for subsequent retries; do not renew its age.
         return stale;
       }
       throw error instanceof Error && error.message === "eSIM catalogue walk hit local budget" ? new Error("eSIM catalog unavailable") : error;

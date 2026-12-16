@@ -1,3 +1,4 @@
+import { salesPaused, pausedResponse } from "@/lib/services/sales-controls";
 import { createHash, randomUUID } from "node:crypto";
 
 import { and, eq } from "drizzle-orm";
@@ -181,6 +182,7 @@ export async function POST(request: Request) {
       return Response.json({ ok: false, error: "Invalid recovery request." }, { status: 400 });
     }
 
+    if (await salesPaused("esim", "source:bitcall")) return pausedResponse();
     // A customer must never be charged a different price from the one they saw.
     // Older clients may replay an existing request above, but cannot start a new
     // purchase until they reload and send the displayed whole-naira price.

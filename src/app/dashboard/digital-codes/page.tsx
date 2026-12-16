@@ -1,5 +1,7 @@
+import { maintenanceNotice } from "@/components/purchase/MaintenanceNotice";
+import { ServiceIcon } from "@/components/ServiceIcon";
+import { ServiceHeader } from "@/components/ServiceHeader";
 import { redirect } from "next/navigation";
-import Link from "next/link";
 import { requireUser } from "@/lib/identity/auth";
 import { listedCodeOffers } from "@/lib/services/foxreload/code-orders";
 import { CodePurchase } from "./CodePurchase";
@@ -9,10 +11,11 @@ export default async function DigitalCodesPage({ searchParams }: { searchParams:
   const { product } = await searchParams;
   if (!product) redirect("/dashboard/services");
   const offers = listedCodeOffers();
-  return <div className="grid gap-5">
-    <Link href="/dashboard/services" className="w-fit text-meta font-semibold text-lav-700 underline">← All services</Link>
-    <h1 className="text-[1.6rem] font-semibold text-ink">Digital codes and game keys</h1>
-    <p className="text-ink-2">Check the product and redemption region carefully. Current prices and availability are confirmed before payment.</p>
-    <CodePurchase userId={user.id} offers={offers} initialProduct={product} />
+  return <div className="min-w-0 space-y-6">
+    <ServiceHeader icon={<ServiceIcon service="prepaid" size="sm" decorative />} title="Digital codes and game keys">
+      Check the product and redemption region carefully. Current prices and availability are confirmed before payment.
+    </ServiceHeader>
+    {await maintenanceNotice("codes")}
+    <CodePurchase userId={user.id} balance={user.availableWalletBalance} offers={offers} initialProduct={product} />
   </div>;
 }

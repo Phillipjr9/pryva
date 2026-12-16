@@ -24,7 +24,7 @@ export default function DigitalServicesPage() {
             <span className="mb-4 inline-block rounded-full bg-amber-100 px-4 py-1.5 text-meta font-semibold text-amber-800">
               Coming soon
             </span>
-            <h1 className="text-[2.5rem] font-medium tracking-tight text-ink sm:text-[3.5rem]">
+            <h1 className="service-hero-title">
               Digital subscriptions
             </h1>
             <p className="mt-6 text-[1.125rem] leading-relaxed text-ink-2">

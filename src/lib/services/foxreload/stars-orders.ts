@@ -1,8 +1,9 @@
+import { salesPaused, pausedMessage } from "@/lib/services/sales-controls";
 import "server-only";
 import { createHash, randomUUID } from "node:crypto";
 import { and, eq, gt, inArray, isNull, lte, or, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { foxreloadQuotes, orders, users, walletReservations, type Order } from "@/db/schema";
+import { foxreloadQuotes, orders, users, walletReservations, walletTransactions, type Order } from "@/db/schema";
 import { makeReference } from "@/lib/payments/wallet";
 import { scheduleWalletEmails } from "@/lib/email/schedule-wallet-emails";
 import { afterPurchase } from "@/lib/checkout/purchase";
@@ -11,7 +12,7 @@ import { createFoxreloadContractOrder, findFoxreloadOrderId, hasFoxreloadUsdFund
 import { decimalUnits } from "./contract";
 import { foxreloadRate } from "./exchange-rate";
 import { priceStars, prepareStarsProduct, TELEGRAM_STARS_PRODUCT, telegramUsername } from "./telegram-stars";
-import { holdForReview, linkReservationToOrder, releaseReservation, reserveWallet, settleReservation } from "@/lib/payments/reservations";
+import { holdForReview, releaseReservation, reserveWallet, settleReservation } from "@/lib/payments/reservations";
 
 const SERVICE = "subscriptions" as const;
 const SLUG = "telegram-stars";
@@ -30,6 +31,7 @@ export function starsSalesConfigured() {
 
 export async function quoteTelegramStars(userId: string, quantity: number): Promise<StarsResult> {
   if (!Number.isSafeInteger(quantity) || quantity < 1 || quantity > 1_000_000) return { kind: "error", code: "invalid", message: "Enter a valid number of Stars." };
+  if (await salesPaused("stars")) return { kind: "error", code: "unavailable", message: pausedMessage };
   if (!starsSalesConfigured()) return { kind: "error", code: "unavailable", message: "Telegram Stars pricing is not available right now." };
   const product = await readFoxreloadProductContract(TELEGRAM_STARS_PRODUCT).catch(() => null);
   const rate = await foxreloadRate();
@@ -78,6 +80,7 @@ export async function buyTelegramStars(input: { userId: string; quoteId: string;
   const requestIntent = intent(quoteId, username);
   const [existing] = await db.select().from(orders).where(and(eq(orders.userId, input.userId), eq(orders.requestId, requestId))).limit(1);
   if (existing) return replay(existing, requestIntent);
+  if (await salesPaused("stars")) return { kind: "error", code: "unavailable", message: pausedMessage };
   if (!starsSalesConfigured()) return { kind: "error", code: "unavailable", message: "Telegram Stars purchases are unavailable right now." };
   const [quote] = await db.select().from(foxreloadQuotes).where(and(eq(foxreloadQuotes.id, quoteId), eq(foxreloadQuotes.userId, input.userId))).limit(1);
   if (!quote || quote.orderId || quote.expiresAt <= new Date()) return { kind: "error", code: "changed", message: "This quote has expired or was used. Get a new quote." };
@@ -130,9 +133,6 @@ export async function buyTelegramStars(input: { userId: string; quoteId: string;
     return { kind: "error", code: "invalid", message: "This request belongs to a different purchase. Check your orders before retrying." };
   }
   const holdId = reservation.reservationId;
-  await linkReservationToOrder({ reservationId: holdId, orderId }).catch(()=>{});
-  await db.update(orders).set({ reconciliationNote: "Stars funds held; supplier order not yet started. Nothing has been charged." }).where(eq(orders.id, orderId)).catch(()=>{});
-
   // --- Consume quote atomically ---
   const [consumed] = await db.update(foxreloadQuotes).set({ orderId }).where(and(eq(foxreloadQuotes.id, quote.id), eq(foxreloadQuotes.userId, input.userId), isNull(foxreloadQuotes.orderId), gt(foxreloadQuotes.expiresAt, new Date()))).returning({ id: foxreloadQuotes.id });
   if (!consumed) {
@@ -155,6 +155,12 @@ export async function buyTelegramStars(input: { userId: string; quoteId: string;
         await releaseReservation({ tx, reservationId: holdId, userId: input.userId, reason: "Account unavailable before supplier order" });
         return false;
       }
+      // Never contact the supplier without a matching, linked hold.
+      const [linked] = await tx.update(walletReservations).set({ orderId, updatedAt: new Date() })
+        .where(and(eq(walletReservations.id, holdId), eq(walletReservations.userId, input.userId),
+          eq(walletReservations.status, "held"), eq(walletReservations.amount, quote.amount), isNull(walletReservations.orderId)))
+        .returning({ id: walletReservations.id });
+      if (!linked) throw new Error("Stars hold unavailable");
       const [claim] = await tx.update(orders).set({ status: "processing", reconciliationNote: "Stars supplier order creation started; verify outcome before any refund or retry. Funds remain held." }).where(and(eq(orders.id, orderId), eq(orders.status, "review"), isNull(orders.refundedAt))).returning({ id: orders.id });
       return Boolean(claim);
     });
@@ -212,23 +218,25 @@ export async function syncTelegramStars(orderId: string, userId: string): Promis
   if (!verified.completed) return;
   // Delivery confirmed — settle hold and mark delivered in one tx
   try {
-    await db.transaction(async (tx: any) => {
+    await db.transaction(async (tx) => {
       const [delivered] = await tx.update(orders).set({ status: "delivered", reconciliationNote: null }).where(and(eq(orders.id, order.id), inArray(orders.status, ["review", "processing"]), eq(orders.providerRequestId, providerId), isNull(orders.refundedAt))).returning({ id: orders.id });
       if (!delivered) throw new Error("Order already closed");
-      // Settle held funds: balance goes down, reserved goes down, ledger written
-      const [hold] = await tx.select({ id: orders.id }).from(walletReservations).where(and(eq(walletReservations.orderId, order.id), eq(walletReservations.userId, userId))).limit(1).catch(()=>[] as any);
-      // Find open hold for this order
-      const holds = await tx.select({ id: walletReservations.id, amount: walletReservations.amount, status: walletReservations.status }).from(walletReservations).where(and(eq(walletReservations.orderId, order.id), inArray(walletReservations.status, ["held","review"]))).limit(1);
-      const holdRow = holds[0];
-      if (holdRow) {
+      const [holdRow] = await tx.select({ id: walletReservations.id, status: walletReservations.status })
+        .from(walletReservations).where(and(eq(walletReservations.orderId, order.id), eq(walletReservations.userId, userId)))
+        .for("update").limit(1);
+      if (holdRow && holdRow.status !== "settled") {
         // If in review, reopen to held first so settle's condition passes
         if (holdRow.status === "review") {
           await tx.update(walletReservations).set({ status: "held", updatedAt: new Date() }).where(and(eq(walletReservations.id, holdRow.id), eq(walletReservations.status, "review")));
         }
         const settled = await settleReservation({ tx, reservationId: holdRow.id, userId, amount: order.amount, description: `Telegram Stars · ${quote.quantity} for ${quote.productId}`, orderId: order.id, reference: order.reference });
-        if (settled.reservationAlreadyClosed) { /* already settled elsewhere */ }
+        if (settled.reservationAlreadyClosed) throw new Error("Stars hold already closed");
       } else {
-        // Legacy order without hold: fallback to direct debit already done earlier — no-op
+        // Legacy up-front charges and previously settled holds need ledger proof.
+        const [debit] = await tx.select({ id: walletTransactions.id }).from(walletTransactions)
+          .where(and(eq(walletTransactions.orderId, order.id), eq(walletTransactions.userId, userId),
+            eq(walletTransactions.type, "debit"), eq(walletTransactions.amount, order.amount))).limit(1);
+        if (!debit) throw new Error("Stars payment not accounted for");
       }
     });
     scheduleWalletEmails();

@@ -1,7 +1,10 @@
+import { applySalesControls } from "@/lib/services/sales-controls";
+import { topServices } from "@/lib/services/top-services";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/identity/auth";
-import { ServiceExplorer } from "@/components/dashboard/ServiceExplorer";
+import { MarketplaceHome } from "@/components/dashboard/MarketplaceHome";
+import { MarketplaceListings } from "@/components/dashboard/MarketplaceListings";
 import { explorerCategory, explorerCountry } from "@/lib/services/service-explorer";
 import { readServiceReadiness } from "@/lib/services/service-readiness";
 import { legacyBrandGiftCardSalesEnabled } from "@/lib/services/gift-cards/brand-readiness";
@@ -19,7 +22,7 @@ export const dynamic = "force-dynamic";
 export default async function DashboardServicesPage({
   searchParams,
 }: {
-  searchParams: Promise<{ country?: string | string[]; category?: string | string[]; allDestinations?: string | string[] }>;
+  searchParams: Promise<{ browse?: string; country?: string | string[]; category?: string | string[]; allDestinations?: string | string[] }>;
 }) {
   const params = await searchParams;
   const country = typeof params.country === "string" ? params.country : null;
@@ -27,18 +30,25 @@ export default async function DashboardServicesPage({
   const next = new URLSearchParams();
   if (country && explorerCountry(country)) next.set("country", country);
   if (category && explorerCategory(category) !== "all") next.set("category", category);
+  if (!category && params.browse === "1") next.set("browse", "1");
   if (category === "esim" && params.allDestinations === "1") next.set("allDestinations", "1");
-  await requireUser(`/dashboard/services${next.size ? `?${next}` : ""}`);
+  const user = await requireUser(`/dashboard/services${next.size ? `?${next}` : ""}`);
   // Legacy category links lead to the same account browser as the sidebar.
   // Account coverage is not country-filtered, so do not pretend to carry it.
   if (category === "accounts") redirect("/dashboard/accounts");
+  const readiness = await applySalesControls(readServiceReadiness());
+  const browse = next.has("browse");
+  if (!category && !browse && (!country || explorerCountry(country))) {
+    return <MarketplaceHome userId={user.id} initialCountry={country} readiness={readiness}
+      ranked={await topServices()} />;
+  }
   const canSell = !financialActionsUnavailable();
   const reviewed = reviewedDigitalItems(canSell ? [
     ...listedCodeOffers().map(({ id, name, region }) => ({ id, name, region, kind: "codes" as const })),
     ...listedTopupOffers().map(({ id, name, region }) => ({ id, name, region, kind: "topups" as const })),
     ...listedEsimOffers().map(({ id, name, region }) => ({ id, name, region, kind: "esims" as const })),
   ] : [], canSell && starsSalesConfigured());
-  const readiness = readServiceReadiness();
+
   // An unrecognisable link value falls back to the picker rather than 404ing,
   // but the fallback must be visible: silently showing a different selection is
   // how somebody ends up ordering for the wrong country.
@@ -47,8 +57,11 @@ export default async function DashboardServicesPage({
   // Category links in the shell may navigate between queries on this same page.
   // A new key resets local filters when the server delivers a new selection.
   return (
-    <ServiceExplorer
+    <MarketplaceListings
       key={`${country ?? ""}:${category ?? ""}:${params.allDestinations === "1"}`}
+      initialBrowseAll={browse}
+      topCategories={await topServices()}
+      userId={user.id}
       initialAllEsimDestinations={category === "esim" && params.allDestinations === "1"}
       initialCountry={country}
       initialCategory={category}

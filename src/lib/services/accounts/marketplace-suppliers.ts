@@ -466,6 +466,7 @@ function validBrowseCatalog(value: BrowseCatalog | null | undefined): value is B
 async function candidateCatalog(config: BrowseConfiguration): Promise<BrowseCatalog> {
   const snapshot = await readSharedSnapshot<Candidate>({
     key: `accounts:candidate:v1:${config.primary}:${config.secondary}`,
+    requireStoreRead: true,
     ttlMs: CANDIDATE_TTL_MS,
     refresh: async () => {
       const catalog = await buildCandidateCatalog(config);
@@ -488,6 +489,7 @@ async function combinedCatalog(): Promise<BrowseCatalog> {
   try {
     const snapshot = await readSharedSnapshot<BrowseCatalog>({
       key: `accounts:v2:${config.primary}:${config.secondary}`,
+      requireStoreRead: true,
       ttlMs: BROWSE_TTL_MS,
       // A different instance may hold an empty full-catalogue lease while a
       // usable partial candidate already exists. Do not wait 30 seconds for a

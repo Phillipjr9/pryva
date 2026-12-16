@@ -114,14 +114,14 @@ export default function GiftCardsPage() {
         <div className="shell py-14 sm:py-20">
           <div className="max-w-3xl">
             <ServiceIcon service="gift-cards" size="lg" className="mb-5" />
-            <span className="inline-flex items-center gap-2 rounded-full border border-lav-200 bg-white px-3 py-1 text-meta font-semibold uppercase tracking-[0.16em] text-lav-800">
+            <span className="mb-4 inline-flex items-center gap-2 rounded-full bg-lav-100 px-4 py-1.5 text-meta font-semibold text-lav-700">
               <Card className="h-3.5 w-3.5" />
               Gift cards
             </span>
-            <h1 className="mt-5 text-[2.1rem] font-semibold leading-[1.1] tracking-tight text-ink sm:text-[2.9rem]">
+            <h1 className="service-hero-title">
               Wallet credit, wrapped as a gift.
             </h1>
-            <p className="mt-4 max-w-2xl text-[1rem] leading-relaxed text-ink-2">
+            <p className="mt-6 text-[1.125rem] leading-relaxed text-ink-2">
               A PryvaLogs gift card is a code worth a fixed amount of wallet credit. You buy it from
               your own balance, send the code to someone, and they redeem it into their wallet.
               PryvaLogs issues the card itself, so the code exists the moment you pay for it.

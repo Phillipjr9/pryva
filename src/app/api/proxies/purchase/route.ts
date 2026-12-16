@@ -1,3 +1,5 @@
+import { checkMargin, MARGIN_BLOCKED_MESSAGE } from "@/lib/services/margin-guard";
+import { salesPaused, pausedResponse } from "@/lib/services/sales-controls";
 import { createHash, randomUUID } from "node:crypto";
 import { and, eq, isNull } from "drizzle-orm";
 import { NextResponse } from "next/server";
@@ -49,6 +51,7 @@ export async function POST(request: Request) {
   const existing = await orderReceipt(user.id, normalizedRequestId, intent, true);
   if (existing) return existing;
 
+  if (await salesPaused("proxies")) return pausedResponse();
   let catalogue;
   try { catalogue = await getFleexaProxyCatalogue(); }
   catch { return NextResponse.json({ ok: false, error: "Could not verify current proxy availability." }, { status: 503 }); }
@@ -58,6 +61,7 @@ export async function POST(request: Request) {
   if (!catalogue.status.enabled || !plan || !destination || retail === null || !destination.states.includes(normalizedState) || retail !== expectedPriceNgn) {
     return NextResponse.json({ ok: false, error: "Plan, destination, or price changed. Refresh the proxy catalogue." }, { status: 409 });
   }
+  if (!checkMargin(retail, plan.priceNgn).ok) return NextResponse.json({ ok: false, error: MARGIN_BLOCKED_MESSAGE }, { status: 409 });
   const id = randomUUID();
   const reference = makeReference("PRX");
   try {

@@ -1,3 +1,4 @@
+import { maintenanceNotice } from "@/components/purchase/MaintenanceNotice";
 import Link from "next/link";
 import { requireUser } from "@/lib/identity/auth";
 import { findGiftCardDenomination } from "@/lib/services/gift-cards/brand-catalog";
@@ -14,6 +15,7 @@ export default async function BrandGiftCardCheckout({ searchParams }: { searchPa
   return <div className="mx-auto max-w-4xl space-y-6">
     <Link href="/dashboard/services?category=gift-cards" className="text-sm font-semibold text-lav-700 underline">Back to gift cards</Link>
     <h1 className="text-2xl font-bold text-ink">Review gift card</h1>
+    {await maintenanceNotice("codes")}
     {found ? <GiftCardsManager user={user} brandSalesEnabled={legacyBrandGiftCardSalesEnabled()} initialTab="brands" checkoutDenominationId={id} /> : <p>Gift card not found. Return to the catalogue to choose an offer.</p>}
   </div>;
 }

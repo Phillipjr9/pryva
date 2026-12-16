@@ -38,16 +38,20 @@ const BATCH = 250;
 
 async function loadArchive(file) {
   if (!existsSync(file)) throw new Error(`No such archive: ${file}`);
-  const rowsByTable = {};
-  const payloadText = {};
+  const rowsByTable = Object.create(null);
+  const payloadText = Object.create(null);
   let manifest = null;
   const reader = createInterface({ input: createReadStream(file).pipe(createGunzip()), crlfDelay: Infinity });
   for await (const line of reader) {
     if (!line.trim()) continue;
     const parsed = JSON.parse(line);
     if (parsed.__manifest) {
+      if (manifest) throw new Error("Duplicate manifest");
       manifest = parsed.__manifest;
       continue;
+    }
+    if (typeof parsed.table !== "string" || !Array.isArray(parsed.rows) || Object.hasOwn(rowsByTable, parsed.table)) {
+      throw new Error("Invalid or duplicate table");
     }
     payloadText[parsed.table] = JSON.stringify(parsed.rows);
     rowsByTable[parsed.table] = parsed.rows;

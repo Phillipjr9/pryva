@@ -1,3 +1,4 @@
+import { salesPaused, pausedResponse, numberLane } from "@/lib/services/sales-controls";
 import { financialActionsUnavailable, isVercelPreview } from "@/lib/platform/financial-environment";
 import { isPreviewDatabase } from "@/lib/platform/demo-policy";
 import { NextRequest, NextResponse } from "next/server";
@@ -66,6 +67,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Invalid product, service or frequency" }, { status: 400 });
     }
 
+    if (await salesPaused(numberLane(productSlug))) return pausedResponse();
     const result = await createScheduledOrder({ userId: user.id, service, productSlug, frequency: frequency as Frequency });
 
     return NextResponse.json({

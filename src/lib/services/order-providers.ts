@@ -13,6 +13,7 @@ import "server-only";
  * drifting apart across queries and route handlers.
  */
 export const ORDER_PROVIDERS = {
+  mobile: "clubkonnect",
   /** Historical Fleexa OTP orders and the separate live number-rental path. */
   fleexa: "fleexa",
   /**

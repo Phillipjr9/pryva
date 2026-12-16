@@ -51,7 +51,7 @@ export default function ESIMPage() {
           <div className="max-w-3xl">
             <ServiceIcon service="esim" size="lg" className="mb-5" />
             <span className="mb-4 inline-block rounded-full bg-lav-100 px-4 py-1.5 text-meta font-semibold text-lav-700">{service.eyebrow}</span>
-            <h1 className="text-[2.5rem] font-medium tracking-tight text-ink sm:text-[3.5rem]">{service.tagline}</h1>
+            <h1 className="service-hero-title">{service.tagline}</h1>
             <p className="mt-6 text-[1.125rem] leading-relaxed text-ink-2">
               {live
                 ? "eSIM ordering is configured. Check the dashboard for current plans, prices and availability."

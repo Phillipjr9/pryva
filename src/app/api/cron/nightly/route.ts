@@ -1,6 +1,6 @@
 import { isVercelPreview } from "@/lib/platform/financial-environment";
 import { timingSafeEqual } from "node:crypto";
-import { NextRequest, NextResponse } from "next/server";
+import { after, NextRequest, NextResponse } from "next/server";
 import { lagosDay, runDailyReconciliation } from "@/lib/payments/daily-reconciliation";
 import { processAutoRefunds } from "@/lib/services/auto-refund";
 import { expiredHolds } from "@/lib/payments/reservations";
@@ -268,10 +268,23 @@ async function handler(request: NextRequest) {
     };
   });
 
-  const allOk = close.ok && emails.ok && onboarding.ok && boosts.ok && numberCodes.ok && stars.ok && codes.ok && foxEsims.ok && topups.ok && refunds.ok && holds.ok && esim.ok && scheduled.ok && rentals.ok && referrals.ok && payouts.ok && webhookLog.ok && retention.ok;
+  let mobile: Step = { ok: true, detail: "skipped: mobile recovery disabled or historical run" };
+  if (process.env.CLUBKONNECT_RECOVERY_ENABLED === "true" && !request.nextUrl.searchParams.has("day") && !isPreviewDatabase()) {
+    try { mobile = await (await import("@/lib/services/data/mobile-recovery")).sweepMobileOrders(); }
+    catch { mobile = { ok: false, detail: "mobile recovery unavailable" }; }
+  }
+  const allOk = mobile.ok && close.ok && emails.ok && onboarding.ok && boosts.ok && numberCodes.ok && stars.ok && codes.ok && foxEsims.ok && topups.ok && refunds.ok && holds.ok && esim.ok && scheduled.ok && rentals.ok && referrals.ok && payouts.ok && webhookLog.ok && retention.ok;
+  // Do not spend reconciliation time on monitoring. Skip historical reruns.
+  if (!request.nextUrl.searchParams.has("day") && !isPreviewDatabase()) {
+    after(async () => {
+      try { await (await import("@/lib/admin/feed-warnings")).checkFunding(); }
+      catch { logger.warn("Nightly funding check unavailable"); }
+    });
+  }
   logger.info("Nightly run finished", {
     day,
     allOk,
+    mobile: mobile.detail,
     close: close.detail,
     emails: emails.detail,
     onboarding: onboarding.detail,
@@ -291,7 +304,7 @@ async function handler(request: NextRequest) {
   });
 
   return NextResponse.json(
-    { ok: allOk, day, steps: { close, emails, onboarding, boosts, numberCodes, stars, codes, foxEsims, topups, refunds, holds, esim, scheduled, rentals, referrals, retention } },
+    { ok: allOk, day, steps: { mobile, close, emails, onboarding, boosts, numberCodes, stars, codes, foxEsims, topups, refunds, holds, esim, scheduled, rentals, referrals, retention } },
     { status: allOk ? 200 : 207, headers: { "Cache-Control": "no-store" } },
   );
 }

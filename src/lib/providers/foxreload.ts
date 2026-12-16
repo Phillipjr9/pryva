@@ -1,4 +1,6 @@
 import "server-only";
+import { supplierCatalogueKey } from "@/lib/platform/supplier-key";
+import { persistentDatabaseConfigured } from "@/lib/platform/database-config";
 import { createRateLimiter, resetRateLimit } from "@/lib/platform/rate-limit";
 import { readJsonWithLimit } from "@/lib/platform/request-body";
 import { ProviderError } from "@/lib/providers/types";
@@ -304,8 +306,47 @@ export async function searchFoxreloadProducts(query: string): Promise<FoxreloadP
  * checkout mapper this function does not invent a currency or delivery type.
  * Cursor mode walks the complete feed, while search is limited upstream to 50.
  */
+// Only finite, public browse scopes belong in the shared store. Never persist
+// customer search strings, arbitrary category IDs, cursors or checkout reads.
+const browseRoots = new Set(["", "esim", "subscriptions", "games", "game-currency", "gaming-services",
+  "topups", "gift-cards", "app-stores", "rewarble", "prepaid-finance"]);
+
+export function foxreloadCatalogueKey(scope: string) {
+  return supplierCatalogueKey("foxreload", JSON.stringify([baseUrl(), foxreloadApiKey(), scope]));
+}
+
+async function sharedBrowse<T>(scope: string, ttlMs: number, load: () => Promise<T>): Promise<T> {
+  const credential = foxreloadApiKey();
+  if (!credential || !persistentDatabaseConfigured()) return load();
+  const { readSharedSnapshot } = await import("@/lib/platform/shared-snapshot");
+  const key = foxreloadCatalogueKey(scope);
+  let failure: unknown;
+  try {
+    const snapshot = await readSharedSnapshot({ key, ttlMs, maxAgeMs: ttlMs * 3, coolColdFailure: true, refresh: async () => {
+      try {
+        const value = await load();
+        return { value, checkedAt: new Date().toISOString() };
+      } catch (error) {
+        failure = error;
+        throw new Error("Digital catalogue refresh failed");
+      }
+    } });
+    if (Date.now() - Date.parse(snapshot.refreshedAt) > ttlMs * 3) {
+      throw new FoxreloadError("Catalogue expired", 503, "EXPIRED");
+    }
+    return snapshot.value;
+  } catch (error) {
+    // Preserve provider rate limits and configuration errors on cold reads.
+    throw failure ?? error;
+  }
+}
+
 /** Root categories only: descendants are browsed through the product cursor. */
 export async function readFoxreloadBrowseCategories(): Promise<unknown[]> {
+  return sharedBrowse("categories", 5 * 60_000, loadBrowseCategories);
+}
+
+async function loadBrowseCategories() {
   const value = await foxreloadFetch("/api/categories/tree", { query: { depth: 1 } });
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new FoxreloadError("Invalid category response", 502, "INVALID_RESPONSE");
   const rows = (value as Record<string, unknown>).items;
@@ -323,6 +364,12 @@ export async function readFoxreloadCategoryChildren(options: { parent: string; n
 }
 
 export async function readFoxreloadBrowsePage(options: { query?: string; cursor?: string; category?: string; inStockOnly?: boolean } = {}): Promise<{ rows: unknown[]; nextCursor: string | null; searchLimited: boolean }> {
+  const load = () => loadBrowsePage(options);
+  if (options.query || options.cursor || !browseRoots.has(options.category ?? "")) return load();
+  return sharedBrowse(`products:${options.category ?? ""}:${!!options.inStockOnly}`, 60_000, load);
+}
+
+async function loadBrowsePage(options: NonNullable<Parameters<typeof readFoxreloadBrowsePage>[0]>) {
   if (options.query) {
     const value = await foxreloadFetch("/api/products/search", { query: { query: options.query, categoryId: options.category, withStockOnly: options.inStockOnly || undefined, limit: 50 } });
     if (!Array.isArray(value) || value.length > 50) throw new FoxreloadError("Invalid catalog response", 502, "INVALID_RESPONSE");

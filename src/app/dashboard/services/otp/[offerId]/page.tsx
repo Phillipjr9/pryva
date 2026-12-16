@@ -1,3 +1,6 @@
+import { maintenanceNotice } from "@/components/purchase/MaintenanceNotice";
+import { ServiceIcon } from "@/components/ServiceIcon";
+import { ServiceHeader } from "@/components/ServiceHeader";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { requireUser } from "@/lib/identity/auth";
@@ -35,16 +38,12 @@ export default async function AppOtpCheckoutPage({
   };
 
   return (
-    <div className="grid gap-5">
-      <Link href={back} className="w-fit text-meta font-semibold text-lav-700 hover:underline">← Back to services</Link>
-      <div>
-        <p className="flex items-center gap-2 text-meta font-semibold uppercase tracking-[0.14em] text-lav-700">
-          {listing.countryName} · app verification
-        </p>
-        <h1 className="mt-2 text-[1.6rem] font-semibold text-ink">{listing.app}</h1>
-        <p className="mt-1 text-[0.8125rem] text-ink-2">Single-use SMS number · {listing.plan.duration}</p>
-      </div>
+    <div className="grid min-w-0 gap-6">
+      <ServiceHeader icon={<ServiceIcon service="app-verification" size="sm" decorative />} title={listing.app} href={back} back="Back to services">
+        {listing.countryName} · app verification · Single-use SMS number · {listing.plan.duration}
+      </ServiceHeader>
 
+      {await maintenanceNotice("otp")}
       {listing.purchasable ? (
         <>
           <div role="note" className="rounded-2xl border border-line bg-white p-4 text-meta leading-relaxed text-ink-2">
@@ -56,7 +55,7 @@ export default async function AppOtpCheckoutPage({
             groups={[{ label: purchasePlan.planLabel, plans: [purchasePlan] }]}
             signedIn
             userId={user.id}
-            walletBalance={user.walletBalance}
+            walletBalance={user.availableWalletBalance ?? user.walletBalance}
             nextPath={back}
             otpOfferId={listing.id}
           />

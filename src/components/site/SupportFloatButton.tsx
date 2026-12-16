@@ -74,6 +74,7 @@ export function SupportFloatButton() {
   return (
     <>
       <div
+        data-help-launcher
         className={`pointer-events-none fixed right-3 z-50 sm:right-5 ${
           raisedAboveTabBar
             ? "bottom-[calc(env(safe-area-inset-bottom)+4.75rem)] lg:bottom-5"

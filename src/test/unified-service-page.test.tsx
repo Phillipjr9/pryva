@@ -34,9 +34,17 @@ describe("shared service page", () => {
     const offer = page.props.reviewedItems.find((item: { id: string }) => item.id === "legacy-gift-steam-usd-10");
     expect(offer).toMatchObject({ category: "gift-cards", price: 16500, action: { href: "/dashboard/gift-cards/brand?denomination=steam-usd-10" } });
   });
+  it("skips offer construction on the directory even when selling is enabled", async () => {
+    mocks.blocked.mockReturnValue(false);
+    const page = await DashboardServicesPage({ searchParams: Promise.resolve({}) });
+    expect(page.props.reviewedItems).toBeUndefined();
+    expect(mocks.codes).not.toHaveBeenCalled();
+    expect(mocks.topups).not.toHaveBeenCalled();
+    expect(mocks.esims).not.toHaveBeenCalled();
+  });
   it("does not expose reviewed purchases in financially blocked environments", async () => {
     mocks.blocked.mockReturnValue(true);
-    const page = await DashboardServicesPage({ searchParams: Promise.resolve({}) });
+    const page = await DashboardServicesPage({ searchParams: Promise.resolve({ browse: "1" }) });
     expect(page.props.reviewedItems).toEqual([]);
     expect(mocks.codes).not.toHaveBeenCalled();
     expect(mocks.stars).not.toHaveBeenCalled();

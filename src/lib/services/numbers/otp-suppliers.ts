@@ -275,36 +275,24 @@ async function readLocalBitcallCountries(refresh: boolean): Promise<BitcallOtpCo
 }
 
 /** A shared cold read avoids re-fetching the country list for every destination. */
-function bitcallCountries(refresh: boolean): Promise<BitcallOtpCountryEntry[]> {
+export async function bitcallCountries(refresh: boolean): Promise<BitcallOtpCountryEntry[]> {
   if (!persistentDatabaseConfigured()) return readLocalBitcallCountries(refresh);
   const key = supplierCatalogueKey("bitcall-otp-countries", bitcallOtpIdentity());
   // Countries are a stable directory; they change slower than offers and are
   // needed for every country lookup. Share them so a cold instance does not
   // re-walk the whole directory per destination.
-  return (async () => {
-    try {
-      const snapshot = await readSupplierCatalogue(
-        key,
-        async () => {
-          const entries = await fetchBitcallCountriesRaw();
-          return { entries, fetchedAt: new Date().toISOString(), partial: false, degraded: null };
-        },
-        10 * 60_000,
-      );
-      // Populate local cache from shared so following local reads are consistent.
-      countryCache = { at: Date.parse(snapshot.fetchedAt), entries: snapshot.entries };
-      return snapshot.entries;
-    } catch (error) {
-      // Shared layer may be stale (returns previous stale snapshot) or throw
-      // SnapshotUnavailable. Fall back to local coalescing rather than failing
-      // the country, but never hide a funding refusal behind stale data.
-      if (error && typeof error === "object" && "code" in error && (error as { code?: string }).code === "23505") throw error;
-      // If shared returned stale snapshot, it is thrown as value with partial:true inside readSupplierCatalogue? Actually readSupplierCatalogue maps stale to partial:outage.
-      // That still reaches caller as successful snapshot (with partial). So this catch is only for true unavailability.
-      // Use local path which has its own stale-while-error behaviour (3x TTL window).
-      return readLocalBitcallCountries(refresh);
-    }
-  })();
+  // Never restart a failed shared crawl locally: that would bypass the
+  // cross-instance cooldown and issue a second call for each destination.
+  const snapshot = await readSupplierCatalogue(
+    key,
+    async () => {
+      const entries = await fetchBitcallCountriesRaw();
+      return { entries, fetchedAt: new Date().toISOString(), partial: false, degraded: null };
+    },
+    10 * 60_000,
+    5 * 60_000,
+  );
+  return snapshot.entries;
 }
 
 /** Recognize the provider's published ISO-like code, not an opaque offer ID. */
@@ -547,9 +535,10 @@ export async function readOtpOffersForSupplier(
   country: string,
   regionName: string,
   budgetMs: number = CATALOGUE_BUDGET_MS,
-  refresh = false,
+  refresh: boolean | "checkout" = false,
 ): Promise<OtpOfferRead> {
   if (!otpSupplierConfigured(supplier)) return { offers: [], errorCode: "NOT_CONFIGURED" };
+  if (refresh === "checkout") return readLocalOtpOffersForSupplier(supplier, country, regionName, budgetMs, true);
   if (!persistentDatabaseConfigured()) return readLocalOtpOffersForSupplier(supplier, country, regionName, budgetMs, refresh);
 
   // Cross-instance shared catalogue: one supplier walk per country per
@@ -561,8 +550,8 @@ export async function readOtpOffersForSupplier(
     const snapshot = await readSupplierCatalogue(
       sharedKey,
       async () => {
-        const offers = rankWithinSupplier(await withBudget((signal) => fetchOffers(supplier, country, regionName, signal, true), budgetMs));
-        return { offers, fetchedAt: new Date().toISOString(), partial: false, degraded: null };
+        const result = await withBudget((signal) => fetchOffers(supplier, country, regionName, signal, true), budgetMs);
+        return { offers: rankWithinSupplier(result.offers), fetchedAt: new Date().toISOString(), partial: result.partial, degraded: null };
       },
       5 * 60_000,
     );

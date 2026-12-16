@@ -1,7 +1,18 @@
 @import "tailwindcss";
 
+/* FontTools subset of Fontsource Plus Jakarta Sans latin-ext (OFL).
+   Keep the full extended face available for names, not every naira price. */
+@font-face {
+  font-family: "Pryva Naira";
+  font-style: normal;
+  font-weight: 200 800;
+  font-display: swap;
+  src: url("/fonts/naira.woff2") format("woff2");
+  unicode-range: U+20A6;
+}
+
 @theme {
-  --font-sans: "Plus Jakarta Sans Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-sans: "Pryva Naira", "Plus Jakarta Sans Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-display: "Instrument Serif", "Iowan Old Style", "Times New Roman", serif;
 
   --color-cream: #faf7f1;
@@ -229,6 +240,16 @@
   .btn-ghost:hover {
     background: #fff;
     border-color: var(--color-lav-300);
+  }
+
+  .service-hero-title {
+    font-size: clamp(2rem, 1.5rem + 3vw, 3.5rem);
+    font-weight: 500;
+    letter-spacing: -0.025em;
+    line-height: 1.12;
+    color: var(--color-ink);
+    text-wrap: balance;
+    overflow-wrap: anywhere;
   }
 
   .card {
@@ -547,6 +568,29 @@
   }
 }
 
+/* Keep native keyboard and mobile pickers. Custom and multi-select controls
+   already supply their own affordances. */
+select:not([multiple], [size], .appearance-none) {
+  appearance: none;
+  min-height: 2.75rem;
+  padding-inline-end: 2.5rem;
+  text-overflow: ellipsis;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16' fill='none' stroke='%23644b85' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E");
+  background-position: right 0.875rem center;
+  background-repeat: no-repeat;
+}
+select:not(:disabled) { cursor: pointer; }
+select:focus-visible {
+  outline: 2px solid var(--color-lav-500);
+  outline-offset: 2px;
+}
+@media (forced-colors: active) {
+  select:not([multiple], [size], .appearance-none) {
+    appearance: auto;
+    background-image: none;
+  }
+}
+
 /* Keep this outside Tailwind's layers: text utilities and CSS-module fields
    otherwise override the 16px iOS focus-zoom threshold. Include landscape
    phones and tablets, not just portrait widths below 640px. */
@@ -665,4 +709,9 @@
     size: A4;
     margin: 14mm 14mm 16mm;
   }
+}
+
+/* Leave both consent buttons accessible, including on short landscape screens. */
+body:has([data-cookie-banner]) [data-help-launcher] {
+  display: none;
 }

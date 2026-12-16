@@ -1,5 +1,8 @@
 "use client";
 
+import { AccountFields } from "@/components/purchase/AccountFields";
+import { useInstructions } from "@/components/purchase/ConfirmationGuide";
+import { UsageGuide } from "@/components/purchase/UsageGuide";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { fetchCatalogue, SHARED_CATALOGUE_TIMEOUT_MS } from "@/lib/platform/catalog-fetch";
@@ -48,10 +51,12 @@ export function AccountsBrowser({ purchaseEnabled }: { purchaseEnabled: boolean 
   const [categoryError, setCategoryError] = useState<string | null>(null);
 
   const [selected, setSelected] = useState<AccountListing | null>(null);
+  const [revised, setRevised] = useState<number | null>(null);
   const [quantity, setQuantity] = useState(1);
   const [buying, setBuying] = useState(false);
   const [buyError, setBuyError] = useState<string | null>(null);
-  const [result, setResult] = useState<{ accounts: string[]; reference: string; totalNgn: number; warning?: string } | null>(null);
+  const [result, setResult] = useState<{ orderId?: string; accounts: string[]; reference: string; totalNgn: number; warning?: string } | null>(null);
+  const customGuide = useInstructions("accounts", result?.reference);
   const [preparing, setPreparing] = useState<{ reference?: string; message: string } | null>(null);
   const [pending, setPending] = useState<{ reference?: string; message: string } | null>(null);
   const purchaseRequestId = useRef<string | null>(null);
@@ -249,6 +254,7 @@ export function AccountsBrowser({ purchaseEnabled }: { purchaseEnabled: boolean 
     purchaseRequestId.current = null;
     setPending(null);
     setPreparing(null);
+    setRevised(null);
     setSelected(listing);
     setQuantity(Math.max(1, listing.minQuantity));
     setBuyError(null);
@@ -261,10 +267,10 @@ export function AccountsBrowser({ purchaseEnabled }: { purchaseEnabled: boolean 
 
   const estimatedTotal = useMemo(() => {
     if (!selected) return 0;
+    if (revised !== null) return revised;
     if (promo) return promo.totalNgn;
-    const discountPercent = quantity >= 25 ? 10 : quantity >= 10 ? 8 : quantity >= 5 ? 5 : 0;
-    return Math.ceil((selected.priceNgn * quantity * (1 - discountPercent / 100)) / 50) * 50;
-  }, [selected, quantity, promo]);
+    return selected.priceNgn * quantity;
+  }, [selected, quantity, promo, revised]);
 
   async function applyPromo() {
     if (!selected) return;
@@ -273,6 +279,7 @@ export function AccountsBrowser({ purchaseEnabled }: { purchaseEnabled: boolean 
       setPromoMessage("Enter a promo code.");
       return;
     }
+    setRevised(null);
     setPromoBusy(true);
     setPromoMessage(null);
     try {
@@ -319,7 +326,7 @@ export function AccountsBrowser({ purchaseEnabled }: { purchaseEnabled: boolean 
       const response = await fetch("/api/accounts/purchase", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ slug: selected.slug, quantity, promoCode: promo?.code, requestId: purchaseRequestId.current }),
+        body: JSON.stringify({ slug: selected.slug, quantity, promoCode: promo?.code, expectedTotalNgn: estimatedTotal, requestId: purchaseRequestId.current }),
       });
       const data = (await response.json()) as {
         ok?: boolean;
@@ -327,13 +334,19 @@ export function AccountsBrowser({ purchaseEnabled }: { purchaseEnabled: boolean 
         totalNgn?: number;
         error?: string;
         pending?: boolean;
+        code?: string;
         preparing?: boolean;
         message?: string;
         warning?: string;
-        order?: { reference: string };
+        order?: { id?: string; reference: string };
       };
 
-      if (data.pending || response.status >= 500) {
+      if (response.status === 409 && data.code === "price_changed" && typeof data.totalNgn === "number" && Number.isSafeInteger(data.totalNgn) && data.totalNgn > 0) {
+        setRevised(data.totalNgn);
+        setBuyError("The current total has changed. Nothing was charged. Review the updated total and press Pay to confirm.");
+        return;
+      }
+      if (data.pending || (response.status >= 500 && data.code !== "sales_paused")) {
         setPending({
           reference: data.order?.reference,
           message: data.message ?? "We could not confirm the purchase. Your wallet may have been charged. Check your orders or contact support before trying again.",
@@ -362,6 +375,7 @@ export function AccountsBrowser({ purchaseEnabled }: { purchaseEnabled: boolean 
       }
 
       setResult({
+        orderId: data.order?.id,
         accounts: data.accounts ?? [],
         reference: data.order?.reference ?? "—",
         totalNgn: data.totalNgn ?? estimatedTotal,
@@ -425,7 +439,16 @@ export function AccountsBrowser({ purchaseEnabled }: { purchaseEnabled: boolean 
       {/* Filters */}
       <div className="flex flex-col gap-4">
         {categoryError && <p role="alert" className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-[0.8125rem] text-amber-900">{categoryError}</p>}
-        <div className="flex flex-wrap items-center gap-2">
+        {categories.length > 0 && (
+          <label className="block text-meta font-semibold text-ink sm:hidden">Account category
+            <select className="field mt-1 block font-normal" value={activeCategory ?? ""}
+              onChange={(event) => selectCategory(event.target.value ? Number(event.target.value) : null)}>
+              <option value="">All accounts</option>
+              {categories.map(category => <option key={category.id} value={category.id}>{category.title}</option>)}
+            </select>
+          </label>
+        )}
+        <div className={cn("flex-wrap items-center gap-2", categories.length ? "hidden sm:flex" : "flex")}>
           <button
             type="button"
             onClick={() => selectCategory(null)}
@@ -700,7 +723,7 @@ export function AccountsBrowser({ purchaseEnabled }: { purchaseEnabled: boolean 
             }
           }}
         >
-          <div className="w-full max-w-lg rounded-2xl border border-line bg-white p-5 shadow-xl">
+          <div className="max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-2xl border border-line bg-white p-5 shadow-xl">
             {result ? (
               <div>
                 <div className="flex items-center gap-2">
@@ -718,7 +741,7 @@ export function AccountsBrowser({ purchaseEnabled }: { purchaseEnabled: boolean 
                   {result.accounts.map((account, index) => (
                     <div key={index} className="flex items-center gap-2">
                       <code className="flex-1 break-all rounded-lg bg-white px-2.5 py-1.5 font-mono text-meta text-ink">
-                        {account}
+                        <AccountFields line={account} format={customGuide?.format} />
                       </code>
                       <button
                         type="button"
@@ -740,6 +763,7 @@ export function AccountsBrowser({ purchaseEnabled }: { purchaseEnabled: boolean 
                   </p>
                 )}
 
+                <UsageGuide custom={customGuide} kind="accounts" accountTitle={selected.title} reference={result.reference} />
                 <div className="mt-5 flex flex-wrap gap-2">
                   <Button
                     variant="secondary"
@@ -749,8 +773,8 @@ export function AccountsBrowser({ purchaseEnabled }: { purchaseEnabled: boolean 
                   >
                     Copy all
                   </Button>
-                  <Link href="/dashboard/orders" className="btn btn-primary inline-flex items-center">
-                    View orders
+                  <Link prefetch={false} href={result.orderId ? `/dashboard/orders/${encodeURIComponent(result.orderId)}` : "/dashboard/orders"} className="btn btn-primary inline-flex items-center">
+                    {result.orderId ? "View order & instructions" : "View orders"}
                   </Link>
                 </div>
               </div>
@@ -814,11 +838,12 @@ export function AccountsBrowser({ purchaseEnabled }: { purchaseEnabled: boolean 
                       variant="secondary"
                       size="sm"
                       onClick={() => {
+                        setRevised(null);
                         setPromo(null);
                         setPromoMessage(null);
                         setQuantity((q) => Math.max(selected.minQuantity, q - 1));
                       }}
-                      disabled={quantity <= selected.minQuantity}
+                      disabled={buying || promoBusy || quantity <= selected.minQuantity}
                       aria-label="Decrease quantity"
                     >
                       −
@@ -829,10 +854,12 @@ export function AccountsBrowser({ purchaseEnabled }: { purchaseEnabled: boolean 
                       min={selected.minQuantity}
                       max={selected.maxQuantity}
                       value={quantity}
+                      disabled={buying || promoBusy}
                       onChange={(event) => {
                         const next = Number(event.target.value);
                         if (Number.isFinite(next)) {
-                          setPromo(null);
+                          setRevised(null);
+                        setPromo(null);
                           setPromoMessage(null);
                           setQuantity(Math.min(selected.maxQuantity, Math.max(selected.minQuantity, Math.floor(next))));
                         }
@@ -843,11 +870,12 @@ export function AccountsBrowser({ purchaseEnabled }: { purchaseEnabled: boolean 
                       variant="secondary"
                       size="sm"
                       onClick={() => {
+                        setRevised(null);
                         setPromo(null);
                         setPromoMessage(null);
                         setQuantity((q) => Math.min(selected.maxQuantity, q + 1));
                       }}
-                      disabled={quantity >= selected.maxQuantity}
+                      disabled={buying || promoBusy || quantity >= selected.maxQuantity}
                       aria-label="Increase quantity"
                     >
                       +
@@ -873,7 +901,7 @@ export function AccountsBrowser({ purchaseEnabled }: { purchaseEnabled: boolean 
                       size="sm"
                       onClick={() => void applyPromo()}
                       loading={promoBusy}
-                      disabled={promoBusy || !promoInput.trim()}
+                      disabled={buying || promoBusy || !promoInput.trim()}
                     >
                       Apply
                     </Button>
@@ -888,10 +916,9 @@ export function AccountsBrowser({ purchaseEnabled }: { purchaseEnabled: boolean 
                     <span className="font-semibold text-ink">{formatNaira(estimatedTotal)}</span>
                   </div>
                   <p className="mt-1 text-meta text-ink-3">
-                    Paid from your PryvaLogs wallet. Volume discounts apply automatically at 5, 10 and 25
-                    accounts. Final total is confirmed by the server.
+                    Paid from your PryvaLogs wallet. If the total changes, you’ll be asked to confirm it before payment.
                   </p>
-                  {promo && (
+                  {promo && revised === null && (
                     <p className="mt-1 text-meta font-medium text-emerald-700">
                       {promo.code} applied — you save {formatNaira(promo.savedNgn)}.
                     </p>
@@ -915,7 +942,7 @@ export function AccountsBrowser({ purchaseEnabled }: { purchaseEnabled: boolean 
                 {!canBuy(selected) && <p role="status" className="mt-3 text-meta text-amber-800">This listing needs a fresh availability check. Close this window and choose the current listing again.</p>}
                 <div className="mt-5 flex flex-wrap gap-2">
                   <Button onClick={() => void buy()} loading={buying} disabled={
-                        !canBuy(selected) ||
+                        promoBusy || !canBuy(selected) ||
                         quantity < selected.minQuantity ||
                         quantity > selected.maxQuantity ||
                         (selected.stock !== null && selected.stock < quantity)

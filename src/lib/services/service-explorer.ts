@@ -405,6 +405,6 @@ export function filterExplorerItems(items: ExplorerItem[], category: ExplorerFil
     if (!query) return true;
     const categoryLabel = item.crossCategorySearch ? "" : categoryById.get(item.category)?.label ?? "";
     return [item.name, item.description, item.tag, item.platform ?? "", item.detail ?? "", item.searchTerms ?? "", categoryLabel]
-      .some((value) => value.toLocaleLowerCase().includes(query));
+      .some((value) => typeof value === "string" && value.toLocaleLowerCase().includes(query));
   });
 }

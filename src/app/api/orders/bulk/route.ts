@@ -1,3 +1,4 @@
+import { salesPaused, pausedResponse, numberLane } from "@/lib/services/sales-controls";
 import { createHash, randomUUID } from "node:crypto";
 import { and, eq, isNull, or, sql } from "drizzle-orm";
 import { db } from "@/db";
@@ -63,6 +64,7 @@ export async function POST(request: Request) {
       return Response.json({ ok: false, error: "A plan could not be confirmed. Check your orders and wallet before retrying." }, { status: 503 });
     }
   }
+  if (await salesPaused(items.map(item => numberLane(item.productSlug)))) return pausedResponse();
   const basket = calculateBulkOrder(items);
   const units = expandBulkOrder(basket);
   const id = randomUUID();

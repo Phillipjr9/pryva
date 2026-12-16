@@ -82,7 +82,10 @@ export function OrderActions({
     if (!isLiveProvider || settledStatus !== "active" || !liveWindowOpen) return;
     let cancelled = false;
 
+    let syncing = false;
     async function sync() {
+      if (syncing || cancelled) return;
+      syncing = true;
       try {
         const response = await fetch(`/api/orders/${orderId}/sync`, { cache: "no-store" });
         const data = (await response.json()) as {
@@ -96,14 +99,19 @@ export function OrderActions({
         if (data.status && data.status !== settledStatus) setSettledStatus(data.status);
       } catch {
         /* keep polling on next tick */
+      } finally {
+        syncing = false;
       }
     }
 
     sync();
     // The supplier recommends polling every 20–30 seconds, not continuously.
-    const interval = setInterval(sync, 25_000);
+    const poll = () => { if (!document.hidden) void sync(); };
+    document.addEventListener("visibilitychange", poll);
+    const interval = setInterval(poll, 25_000);
     return () => {
       cancelled = true;
+      document.removeEventListener("visibilitychange", poll);
       clearInterval(interval);
     };
   }, [orderId, isLiveProvider, settledStatus, liveWindowOpen]);

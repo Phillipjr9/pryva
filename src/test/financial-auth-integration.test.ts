@@ -141,7 +141,7 @@ function purchaseRequest(id = REQUEST_ID, origin = "https://pryva.test", type = 
     method: "POST", headers: { host: "pryva.test", "x-forwarded-proto": "https", origin, "content-type": type },
     // Listing ids are opaque routing tokens: the prefix says which source owns
     // the reference, so a purchase can never be sent to the wrong supplier.
-    body: JSON.stringify({ slug: "p2:listing", quantity: 1, requestId: id }),
+    body: JSON.stringify({ slug: "p2:listing", quantity: 1, expectedTotalNgn: 2000, requestId: id }),
   });
 }
 function adminRefund(orderId: string, extra: Record<string, unknown> = {}) {
@@ -210,6 +210,9 @@ beforeAll(async () => {
   await pg.exec(await readFile("migrations/0045_shared_catalog_snapshots.sql", "utf8"));
   await pg.exec(await readFile("migrations/0046_proxy_slots.sql", "utf8"));
   await pg.exec(await readFile("migrations/0047_wallet_reservations.sql", "utf8"));
+  await pg.exec(await readFile("migrations/0048_purchase_instructions.sql", "utf8"));
+  await pg.exec(await readFile("migrations/0049_sales_controls.sql", "utf8"));
+  await pg.exec(await readFile("migrations/0050_order_support.sql", "utf8"));
   database = drizzle(pg, { schema });
   mocks.db = database;
   [purchaseRoute, refundRoute, bankRoute, verifyBankRoute, googleRoute, signupRoute, contactRoute, deleteRoute, passwordRoute, sessionsRoute, autoRefund, giftPurchaseRoute, giftCheckRoute, giftRedeemRoute, topUpRoute, verifyTopUpRoute, webhookRoute, profileRoute, notificationsRoute, markReadRoute, logoutRoute, syncRoute, scheduledRoute, promoRoute, withdrawalRoute, adminWithdrawalRoute, integrity] = await Promise.all([
@@ -255,7 +258,7 @@ beforeEach(async () => {
   await database.insert(schema.users).values({ id: USER, name: "Buyer", email: "buyer@example.com", passwordHash: "hash", walletBalance: 10000 });
   mocks.user.mockResolvedValue({ id: USER, email: "buyer@example.com", name: "Buyer", walletBalance: 10000 });
   mocks.getListing.mockResolvedValue({ id: 7, slug: "listing", title: "Test listing", price: "1.00", available_stock: 10, category: null, subcategory: null });
-  mocks.price.mockResolvedValue({ totalNgn: 2000, unitNgn: 2000, discountNgn: 0, profitNgn: 500 });
+  mocks.price.mockResolvedValue({ totalNgn: 2000, unitNgn: 2000, discountNgn: 0, profitNgn: 500, exactCostNgn: 1500, fxSource: "live" });
   mocks.purchase.mockResolvedValue({ order_id: 42, accounts: ["user:secret"] });
   mocks.getBanks.mockResolvedValue([{ code: "044", name: "Access Bank" }]);
   mocks.resolveBank.mockResolvedValue({ status: true, data: { account_name: "Verified Person", account_number: "1234567890", bank_id: 1 } });
@@ -531,6 +534,21 @@ describe("marketplace money safety", () => {
     expect(mocks.getListing).not.toHaveBeenCalled();
     expect(mocks.purchase).not.toHaveBeenCalled();
     expect(await database.select().from(schema.orders)).toHaveLength(0);
+  });
+
+  it("pauses a single account source before a new lookup but preserves a paid replay", async () => {
+    const first = await purchaseRoute.POST(purchaseRequest());
+    expect(first.status).toBe(200);
+    await database.update(schema.salesControls).set({ paused: ["source:p2"] });
+    try {
+      const paused = await purchaseRoute.POST(purchaseRequest(crypto.randomUUID()));
+      expect(paused.status).toBe(503);
+      expect(await paused.json()).toMatchObject({ code: "sales_paused" });
+      expect((await purchaseRoute.POST(purchaseRequest())).status).toBe(200);
+      expect(mocks.getListing).toHaveBeenCalledTimes(1);
+      expect(mocks.purchase).toHaveBeenCalledTimes(1);
+      expect(await database.select().from(schema.walletTransactions)).toHaveLength(1);
+    } finally { await database.update(schema.salesControls).set({ paused: [] }); }
   });
 
   it("atomically records the debit, order and ledger; replaying the request returns the same receipt", async () => {
@@ -1315,6 +1333,21 @@ describe("gift-card SQL and bearer-code safety", () => {
     expect(await database.select().from(schema.walletTransactions)).toHaveLength(2);
   });
 
+  it("rolls back a paused gift card claim and still replays an issued card", async () => {
+    const body = { amount: 1000, requestId: crypto.randomUUID() };
+    const first = await giftPurchaseRoute.POST(giftRequest("purchase", body));
+    expect(first.status).toBe(200);
+    await database.update(schema.salesControls).set({ paused: ["wallet"] });
+    try {
+      const refused = await giftPurchaseRoute.POST(giftRequest("purchase", { ...body, requestId: crypto.randomUUID() }));
+      expect(refused.status).toBe(503);
+      const replayed = await giftPurchaseRoute.POST(giftRequest("purchase", body));
+      expect((await replayed.json()).code).toBe((await first.json()).code);
+      expect(await database.select().from(schema.giftCards)).toHaveLength(1);
+      expect(await database.select().from(schema.walletTransactions)).toHaveLength(1);
+    } finally { await database.update(schema.salesControls).set({ paused: [] }); }
+  });
+
   it("replays a gift-card purchase without issuing or charging twice and rejects changed details", async () => {
     const requestId = crypto.randomUUID();
     const body = { amount: 1000, requestId, recipientEmail: "recipient@example.com" };
@@ -1965,6 +1998,9 @@ describe("profile and notification mutation guards", () => {
       { userId: USER, title: "Three", message: "Three", read: 1 },
       { userId: other, title: "Private", message: "Private", read: 0 },
     ]).returning();
+    const badge = await notificationsRoute.GET(new NextRequest("https://pryva.test/api/notifications?view=badge"));
+    expect(await badge.json()).toEqual({ unreadCount: 2 });
+    expect(badge.headers.get("cache-control")).toBe("private, no-store");
     const page = await notificationsRoute.GET(new NextRequest("https://pryva.test/api/notifications?limit=1&offset=1"));
     expect(page.headers.get("cache-control")).toContain("no-store");
     expect(await page.json()).toMatchObject({ notifications: expect.arrayContaining([expect.any(Object)]), total: 3, unreadCount: 2 });

@@ -309,3 +309,26 @@ describe("the assistant against a real account", () => {
     }
   });
 });
+
+it("routes order disputes to humans once, without copying credentials or changing money", async () => {
+  const { reportOrder } = await import("@/lib/support/order-disputes");
+  const [order] = await database.insert(schema.orders).values({ userId: USER, reference: "MKT-TEST", service: "accounts",
+    productSlug: "example", productName: "Example", planLabel: "1", region: "Global", duration: "Instant", amount: 1000,
+    status: "delivered", provider: "accounts", accounts: "secret-value", warrantyUntil: new Date("2030-01-01") }).returning();
+  const input = { orderId: order.id, issue: "access", remedy: "replacement" };
+  expect(await reportOrder(OTHER, input)).toBeNull();
+  expect(await reportOrder(USER, { ...input, issue: "constructor" })).toBeNull();
+  const first = await reportOrder(USER, input);
+  expect(first?.created).toBe(true);
+  expect(await reportOrder(USER, input)).toMatchObject({ id: first!.id, created: false });
+  const ticket = await tickets.getTicketForUser(USER, first!.id);
+  expect(ticket).toMatchObject({ status: "escalated", orderId: order.id });
+  const thread = await tickets.getThread(first!.id);
+  expect(thread).toHaveLength(1);
+  expect(thread[0].body).toContain("2030-01-01");
+  expect(thread[0].body).not.toContain("secret-value");
+  await database.update(supportTickets).set({ status: "resolved" }).where(eq(supportTickets.id, first!.id));
+  expect(await reportOrder(USER, { ...input, remedy: "refund" })).toMatchObject({ id: first!.id });
+  expect(await tickets.getThread(first!.id)).toHaveLength(2);
+  expect(await database.select().from(schema.walletTransactions)).toHaveLength(0);
+});

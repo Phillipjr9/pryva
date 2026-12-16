@@ -17,6 +17,7 @@ describe("Telegram Stars purchase UI", () => {
     fireEvent.change(screen.getByLabelText("Recipient Telegram username"), { target: { value: "@monk_123" } });
     fireEvent.click(screen.getByRole("button", { name: "Confirm and pay ₦3,255" }));
     expect(await screen.findByText(/Delivery not yet confirmed/)).toBeTruthy();
+    expect(screen.queryByText(/How to use your purchase/)).toBeNull();
     expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toMatchObject({ quoteId: "quote-1", username: "monk_123", requestId: expect.any(String) });
     expect(localStorage.getItem("pryva:stars-attempt:buyer")).toContain("quote-1");
     expect(screen.getByRole("link", { name: "View order" }).getAttribute("href")).toBe("/dashboard/orders/order-1");
@@ -28,6 +29,7 @@ describe("Telegram Stars purchase UI", () => {
     render(<StarsPurchase userId="buyer" />);
     fireEvent.click(await screen.findByRole("button", { name: "Recover purchase" }));
     expect(await screen.findByText("Delivery confirmed")).toBeTruthy();
+    expect(screen.getByText(/Find your Telegram Stars/)).toBeTruthy();
     expect(JSON.parse(fetchMock.mock.calls[0][1].body).requestId).toBe("original-key");
     expect(localStorage.getItem("pryva:stars-attempt:buyer")).toBeNull();
   });

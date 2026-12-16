@@ -116,7 +116,7 @@ describe("catalogue reads", () => {
     const pending = fetchCatalogue("/api/catalog");
     await vi.runAllTimersAsync();
     expect((await pending).status).toBe(503);
-    expect(fetcher).toHaveBeenCalledTimes(3);
+    expect(fetcher).toHaveBeenCalledTimes(2);
   });
   it("processes all shelves with at most three concurrent reads", async () => {
     const seen: number[] = []; let active = 0; let peak = 0;
@@ -132,4 +132,20 @@ describe("catalogue reads", () => {
     await cataloguePool([1, 2, 3, 4, 5], async item => { seen.push(item); controller.abort(); }, controller.signal, 1);
     expect(seen).toEqual([1]);
   });
+});
+
+it("shares concurrent browser reads but not completed responses", async () => {
+  vi.stubGlobal("window", {});
+  const fetcher = vi.fn(async () => Response.json([1]));
+  vi.stubGlobal("fetch", fetcher);
+  const controller = new AbortController();
+  const read = () => fetchCatalogue("/api/services/catalog");
+  const cancelled = fetchCatalogue("/api/services/catalog", controller.signal);
+  const responses = Promise.all([read(), read()]);
+  controller.abort();
+  await expect(cancelled).rejects.toMatchObject({ name: "AbortError" });
+  expect(await Promise.all((await responses).map(r => r.json()))).toEqual([[1], [1]]);
+  expect(fetcher).toHaveBeenCalledTimes(1);
+  await read();
+  expect(fetcher).toHaveBeenCalledTimes(2);
 });

@@ -171,6 +171,7 @@ async function read(
   parameters: Record<string, string>,
   authenticated: boolean,
   attempts = 1,
+  timeoutMs = 20_000,
 ): Promise<unknown> {
   const userId = process.env.CLUBKONNECT_USER_ID?.trim();
   const apiKey = process.env.CLUBKONNECT_API_KEY?.trim();
@@ -181,7 +182,7 @@ async function read(
   for (const [key, value] of Object.entries(parameters)) url.searchParams.set(key, value);
   for (let attempt = 1; ; attempt++) {
     try {
-      const response = await fetch(url, { cache: "no-store", redirect: "error", signal: AbortSignal.timeout(20_000) });
+      const response = await fetch(url, { cache: "no-store", redirect: "error", signal: AbortSignal.timeout(timeoutMs) });
       if (!response.ok) throw new ClubkonnectError();
       return await readJsonWithLimit(response, 2 * 1024 * 1024);
     } catch (error) {
@@ -249,7 +250,23 @@ export function clubkonnectOutcome(payload: unknown): ClubkonnectOutcome {
   return "pending";
 }
 
-export async function queryClubkonnectRequest(requestId: string): Promise<unknown> {
+export async function queryClubkonnectRequest(requestId: string, timeoutMs = 20_000): Promise<unknown> {
   if (!/^[A-Za-z0-9_-]{1,100}$/.test(requestId)) throw new ClubkonnectError();
-  return read("/APIQueryV1.asp", { RequestID: requestId }, true);
+  return read("/APIQueryV1.asp", { RequestID: requestId }, true, 1, Math.min(timeoutMs, 20_000));
+}
+
+/** Money-moving endpoints: fixed fields, no retries, never trust the immediate
+ * response as delivery proof. Only used after a durable reservation. */
+export async function submitMobileRequest(input: {
+  RequestID: string; MobileNetwork: string; MobileNumber: string; DataPlan?: string; Amount?: string;
+}) {
+  const { RequestID, MobileNetwork, MobileNumber, DataPlan, Amount } = input;
+  if (process.env.CLUBKONNECT_MOBILE_ENABLED !== "true" || !/^MOB-[a-f0-9]{28}$/.test(RequestID) ||
+      !/^\d{1,12}$/.test(MobileNetwork) || !/^0[789][01]\d{8}$/.test(MobileNumber)) throw new ClubkonnectError();
+  const common = { RequestID, MobileNetwork, MobileNumber };
+  if (typeof DataPlan === "string" && /^\d{1,32}$/.test(DataPlan) && Amount === undefined) {
+    await read("/APIDatabundleV1.asp", { ...common, DataPlan }, true, 1);
+  } else if (typeof Amount === "string" && /^[1-9]\d{0,9}$/.test(Amount) && DataPlan === undefined) {
+    await read("/APIAirtimeV1.asp", { ...common, Amount }, true, 1);
+  } else throw new ClubkonnectError();
 }

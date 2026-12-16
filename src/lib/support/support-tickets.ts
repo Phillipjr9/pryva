@@ -159,7 +159,7 @@ export async function addCustomerMessage(input: {
   await db
     .update(supportTickets)
     .set({
-      status: "open",
+      status: input.ticket.channel === "order" ? "escalated" : "open",
       lastActivityAt: new Date(),
       closedAt: null,
       resolvedAt: null,

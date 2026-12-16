@@ -3,17 +3,18 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { CommandPalette, CommandPaletteTrigger } from "@/components/command/CommandPalette";
+import dynamic from "next/dynamic";
+import { CommandPaletteTrigger } from "@/components/command/CommandPaletteTrigger";
 import { NotificationBell } from "@/components/notifications/NotificationBell";
-import { DigitalProductIcon } from "@/components/DigitalProductIcon";
-import { BrandIcon } from "@/components/BrandIcon";
-import { ServiceIcon } from "@/components/ServiceIcon";
+import { ServiceGlyph } from "@/components/ServiceGlyph";
 import { NavIcon, type NavArt } from "@/components/dashboard/NavIcon";
 import { BrandLockup } from "@/components/brand/BrandLockup";
 import { Menu } from "@/components/icons";
 import { formatNaira } from "@/lib/services/catalog";
 import { EXPLORER_COUNTRIES } from "@/lib/content/explorer-countries";
 import type { ExplorerCategory } from "@/lib/services/service-explorer";
+
+const CommandPalette = dynamic(() => import("@/components/command/CommandPalette").then(module => module.CommandPalette));
 
 /**
  * Sidebar entries are grouped by what the customer is trying to do — manage what
@@ -27,8 +28,6 @@ type NavItem = {
   icon?: (props: { className?: string }) => ReactNode;
   /** A flat glyph for a dashboard destination (see `NavIcon`). */
   nav?: NavArt;
-  brand?: "telegram";
-  digitalArtwork?: string;
   art?:
     | "numbers"
     | "esim"
@@ -240,7 +239,7 @@ export function DashboardShell({
         ? unreadNotifications
         : null;
     return (
-      <Link
+      <Link prefetch={false}
         key={`${item.href}:${item.category ?? "all"}`}
         href={href}
         aria-current={active ? "page" : undefined}
@@ -249,12 +248,8 @@ export function DashboardShell({
           active ? "bg-lav-100/80 text-lav-800" : "text-ink-2 hover:bg-white hover:text-ink"
         }`}
       >
-        {item.digitalArtwork ? (
-          <DigitalProductIcon name={item.digitalArtwork} size={20} />
-        ) : item.brand ? (
-          <BrandIcon brand={item.brand} size={20} decorative />
-        ) : item.art ? (
-          <span aria-hidden="true"><ServiceIcon service={item.art} size="xs" className="overflow-hidden rounded-[5px]" /></span>
+        {item.art ? (
+          <span aria-hidden="true"><ServiceGlyph service={item.art} size="xs" className="overflow-hidden rounded-[5px]" /></span>
         ) : item.nav ? (
           <NavIcon name={item.nav} />
         ) : (
@@ -276,7 +271,7 @@ export function DashboardShell({
     <div className="flex h-full flex-col">
       {mobile ? (
         <div className="flex items-center justify-between">
-          <BrandLockup size="sm" />
+          <BrandLockup size="sm" prefetch={false} />
           <button
             type="button"
             onClick={() => setOpen(false)}
@@ -288,7 +283,7 @@ export function DashboardShell({
         </div>
       ) : (
         <div className="mt-5">
-          <BrandLockup size="sm" />
+          <BrandLockup size="sm" prefetch={false} />
         </div>
       )}
 
@@ -346,7 +341,7 @@ export function DashboardShell({
               on the right. Wallet and services remain in the bottom navigation. */}
           <div data-dashboard-header className="relative z-[55] mb-4 flex min-h-[66px] items-center justify-between gap-2 lg:mb-5 lg:min-h-0 lg:rounded-[1.25rem] lg:border lg:border-line lg:bg-[#fffdfa]/80 lg:px-5 lg:py-3 lg:backdrop-blur">
             <div className="lg:hidden">
-              <BrandLockup size="sm" />
+              <BrandLockup size="sm" prefetch={false} />
             </div>
             <div className="hidden min-w-0 lg:block">
               <p className="text-micro uppercase tracking-[0.16em] text-ink-3">Dashboard</p>
@@ -356,15 +351,15 @@ export function DashboardShell({
             </div>
             <div className="flex shrink-0 items-center gap-1.5 lg:gap-2">
               <CommandPaletteTrigger onClick={() => setCommandPaletteOpen(true)} />
-              <Link
+              <Link prefetch={false}
                 href="/dashboard/wallet"
                 aria-label={`Wallet balance ${formatNaira(user.walletBalance)} — open wallet`}
                 className="hidden items-center gap-1.5 rounded-full border border-lav-200 bg-lav-50 px-3 py-1.5 text-meta font-semibold text-lav-800 transition-colors hover:border-lav-300 hover:bg-lav-100 lg:inline-flex"
               >
                 {formatNaira(user.walletBalance)}
               </Link>
-              <NotificationBell textOnly compactOnMobile alignToHeader viewAllHref="/dashboard/notifications" />
-              <Link
+              <NotificationBell initialUnread={unreadNotifications} textOnly compactOnMobile alignToHeader viewAllHref="/dashboard/notifications" />
+              <Link prefetch={false}
                 href="/dashboard/services"
                 aria-label="Open marketplace"
                 className="btn btn-primary hidden h-9 shrink-0 !px-3.5 !py-0 !text-[0.8125rem] lg:inline-flex"
@@ -429,7 +424,7 @@ export function DashboardShell({
           {mobileTabs.map((tab) => {
             const active = isRouteActive(pathname, tab.href);
             return (
-              <Link
+              <Link prefetch={false}
                 key={tab.href}
                 href={tab.href}
                 aria-current={active ? "page" : undefined}

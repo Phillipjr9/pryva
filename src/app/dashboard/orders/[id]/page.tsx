@@ -1,3 +1,8 @@
+import { OrderReport } from "@/components/support/OrderReport";
+import { readInstructions } from "@/lib/services/instruction-store";
+import { UsageGuide, orderGuide } from "@/components/purchase/UsageGuide";
+import { findGiftCardDenomination } from "@/lib/services/gift-cards/brand-catalog";
+import { reorderLink } from "@/lib/services/reorder";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { requireUser } from "@/lib/identity/auth";
@@ -78,9 +83,15 @@ export default async function OrderDetailsPage({ params }: { params: Promise<{ i
 
   // Show the exact buyer-visible conditions accepted at checkout, not whatever
   // an operator happens to configure after the order was placed.
-  const topupTerms = order.provider === FOXRELOAD_PROVIDER && ((order.service === "subscriptions" && ["direct-topup", "login-topup"].includes(order.productSlug)) || (order.service === "esim" && order.productSlug === "foxreload-esim"))
-    ? (await db.select({ terms: foxreloadQuotes.customerTerms }).from(foxreloadQuotes).where(and(eq(foxreloadQuotes.orderId, order.id), eq(foxreloadQuotes.userId, user.id))).limit(1))[0]?.terms ?? null
+  const hasTerms = (order.service === "subscriptions" && ["direct-topup", "login-topup"].includes(order.productSlug)) ||
+    (order.service === "esim" && order.productSlug === "foxreload-esim");
+  const completedCode = order.productSlug === "digital-code" && order.status === "delivered" && !order.refundedAt;
+  const quote = order.provider === FOXRELOAD_PROVIDER && (hasTerms || completedCode)
+    ? (await db.select({ terms: foxreloadQuotes.customerTerms, productId: foxreloadQuotes.productId })
+      .from(foxreloadQuotes).where(and(eq(foxreloadQuotes.orderId, order.id), eq(foxreloadQuotes.userId, user.id))).limit(1))[0]
     : null;
+  const topupTerms = hasTerms ? quote?.terms : null;
+  const buyAgain = reorderLink(order, quote?.productId);
 
   // Ask the delivery side how far this order has got, for boosts only. Best
   // effort: an unreachable panel leaves the stored status in place rather than
@@ -92,6 +103,8 @@ export default async function OrderDetailsPage({ params }: { params: Promise<{ i
   // Share the request-time clock with the client for hydration-safe countdowns.
   // eslint-disable-next-line react-hooks/purity
   const now = Date.now();
+  const guide = orderGuide({ service: order.service, productSlug: order.productSlug, status, refundedAt: order.refundedAt });
+  const custom = guide ? await readInstructions(guide, order.provider, order.productSlug, quote?.productId) : undefined;
   const progress = progressLine(boostSync, order.quantity ?? null);
 
   const statusColors = {
@@ -217,12 +230,22 @@ export default async function OrderDetailsPage({ params }: { params: Promise<{ i
                   )}
                 </div>
                 {topupTerms && <div className="rounded-xl border border-line bg-cream/60 p-3"><p className="text-meta font-semibold text-ink">Purchase restrictions</p><p className="mt-1 whitespace-pre-wrap text-meta text-ink-2">{topupTerms}</p></div>}
-                <p className="mt-3 text-meta">
+                <div className="mt-3 flex flex-wrap items-center gap-3 border-t border-line pt-4 text-meta">
                   {/* The order page is a live screen; a receipt is a document. */}
-                  <Link href={`/dashboard/orders/${order.id}/receipt`} className="font-semibold text-lav-700 hover:underline">
+                  <Link prefetch={false} href={`/dashboard/orders/${order.id}/receipt`} className="font-semibold text-lav-700 hover:underline">
                     View or print receipt
                   </Link>
-                </p>
+                  <Link prefetch={false} href={`/dashboard/support#ask=${encodeURIComponent(`I need help with order ${order.reference}. `)}`}
+                    className="font-semibold text-lav-700 hover:underline">Get order help</Link>
+                  {buyAgain && <Link prefetch={false} href={buyAgain} className="btn btn-primary">Buy again</Link>}
+                </div>
+                {order.service === "accounts" && status === "delivered" && !order.refundedAt && (
+                  <p className="mt-3 text-meta text-ink-2">{order.warrantyUntil
+                    ? `Replacement warranty ${order.warrantyUntil > new Date() ? "active until" : "expired on"} ${order.warrantyUntil.toLocaleString("en-NG", { timeZone: "Africa/Lagos" })} (Lagos time).`
+                    : "Warranty date not recorded. Support can check your coverage."}</p>
+                )}
+                <OrderReport orderId={order.id} refunded={!!order.refundedAt || status === "refunded"} />
+                {buyAgain && <p className="mt-2 text-meta text-ink-3">Review current prices and availability before confirming a new purchase.</p>}
               </CardContent>
             </Card>
 
@@ -232,7 +255,7 @@ export default async function OrderDetailsPage({ params }: { params: Promise<{ i
                   <CardTitle>Account credentials ({credentials.length})</CardTitle>
                 </CardHeader>
                 <CardContent>
-                  <CredentialList accounts={credentials} />
+                  <CredentialList accounts={credentials} format={custom?.format} />
                 </CardContent>
               </Card>
             )}
@@ -291,6 +314,8 @@ export default async function OrderDetailsPage({ params }: { params: Promise<{ i
               canResendCode={canResendNumberCode(order)}
               initialNow={now}
             />
+            {guide && <UsageGuide kind={guide} custom={custom} accountTitle={order.productName} reference={order.reference}
+              instructions={guide === "gift-cards" ? findGiftCardDenomination(order.productSlug)?.card.redemptionGuide : undefined} />}
             <Card>
               <CardHeader>
                 <CardTitle>Timeline</CardTitle>

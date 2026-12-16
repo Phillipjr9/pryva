@@ -1,3 +1,5 @@
+import { applySalesControls } from "@/lib/services/sales-controls";
+import { SavedServices } from "@/components/dashboard/SavedServices";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { and, count, desc, eq, gt, inArray, isNull, sql } from "drizzle-orm";
@@ -60,7 +62,7 @@ export default async function DashboardOverviewPage() {
   // The tiles lead with what can actually be done on this deployment. States
   // come from the same configuration the checkout reads, so a tile cannot
   // promise more than the page behind it will honour.
-  const readiness = new Map(readServiceReadiness().map((entry) => [entry.id, entry]));
+  const readiness = new Map((await applySalesControls(readServiceReadiness())).map((entry) => [entry.id, entry]));
   const accountReadiness = readiness.get("accounts");
   const accountState = accountReadiness?.state ?? "unavailable";
   const accountShortcut = quickBuys.find((item) => item.category === "accounts")!;
@@ -73,7 +75,7 @@ export default async function DashboardOverviewPage() {
 
   function renderServiceTile(item: (typeof serviceTiles)[number]) {
     return (
-      <Link
+      <Link prefetch={false}
         key={item.label}
         href={item.href}
         className="group flex min-w-0 items-start rounded-xl border border-line bg-white p-3 text-left transition-all hover:border-lav-300 hover:shadow-xs"
@@ -190,7 +192,7 @@ export default async function DashboardOverviewPage() {
         <section className="rounded-[1.5rem] border border-line bg-[#fffdfa] p-5 lg:order-1">
           <div className="flex items-center justify-between">
             <h2 className="text-[1rem] font-semibold">Recent orders</h2>
-            <Link
+            <Link prefetch={false}
               href="/dashboard/orders"
               className="inline-flex items-center gap-1 text-meta font-semibold text-lav-700 hover:underline"
             >
@@ -205,7 +207,7 @@ export default async function DashboardOverviewPage() {
           ) : (
             <div className="mt-2 divide-y divide-line/80">
               {recentOrders.map((order) => (
-                <Link
+                <Link prefetch={false}
                   key={order.id}
                   href={`/dashboard/orders/${order.id}`}
                   className="flex items-center justify-between gap-3 py-3 transition-colors hover:bg-lav-50/40"
@@ -243,14 +245,15 @@ export default async function DashboardOverviewPage() {
               <h3 className="text-[1rem] font-semibold">Quick actions</h3>
               <p className="mt-0.5 text-meta text-ink-3">Labels show setup; check each listing for availability.</p>
             </div>
-            <Link
+            <Link prefetch={false}
               href="/dashboard/services"
               className="inline-flex shrink-0 items-center gap-1 text-meta font-semibold text-lav-700 hover:underline"
             >
                Marketplace
             </Link>
           </div>
-          <Link
+          <SavedServices key={user.id} userId={user.id} />
+          <Link prefetch={false}
             href={accountShortcut.href}
             className="group mt-3 flex min-h-[76px] min-w-0 items-center gap-3 rounded-2xl border border-lav-200 bg-lav-50/70 p-3 transition-colors hover:border-lav-400 hover:bg-lav-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-lav-500 sm:p-3.5"
           >
@@ -280,7 +283,7 @@ export default async function DashboardOverviewPage() {
         <section className="rounded-[1.5rem] border border-line bg-[#fffdfa] p-5">
           <div className="flex items-center justify-between">
             <h2 className="text-[1rem] font-semibold">Wallet activity</h2>
-            <Link
+            <Link prefetch={false}
               href="/dashboard/wallet"
               className="text-meta font-semibold text-lav-700 hover:underline"
             >
@@ -322,13 +325,13 @@ export default async function DashboardOverviewPage() {
             and the delivery outcome need to be reviewed.
           </p>
           <div className="mt-1 grid gap-1.5">
-            <Link
+            <Link prefetch={false}
               href="/dashboard/orders"
               className="flex items-center justify-between rounded-lg bg-white/80 px-3 py-2 text-meta font-medium text-ink-2 hover:text-lav-700"
             >
               Find an order code
             </Link>
-            <Link
+            <Link prefetch={false}
               href="/dashboard/support"
               className="flex items-center justify-between rounded-lg bg-white/80 px-3 py-2 text-meta font-medium text-ink-2 hover:text-lav-700"
             >

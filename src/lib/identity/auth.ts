@@ -122,7 +122,7 @@ export function verifyPassword(password: string, stored: string): boolean {
 export type PublicUser = Pick<
   User,
   "id" | "name" | "email" | "walletBalance" | "emailVerifiedAt" | "createdAt"
->;
+> & { availableWalletBalance?: number };
 
 function toPublicUser(user: User): PublicUser {
   return {
@@ -130,6 +130,7 @@ function toPublicUser(user: User): PublicUser {
     name: user.name,
     email: user.email,
     walletBalance: user.walletBalance,
+    availableWalletBalance: Math.max(0, user.walletBalance - (user.walletReserved ?? 0)),
     emailVerifiedAt: user.emailVerifiedAt,
     createdAt: user.createdAt,
   };

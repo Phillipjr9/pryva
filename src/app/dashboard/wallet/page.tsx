@@ -1,3 +1,4 @@
+import { RecentTransactions } from "./RecentTransactions";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { and, count, desc, eq, sum, sql } from "drizzle-orm";
@@ -123,7 +124,7 @@ export default async function WalletPage({
         <TopUpForm balance={user.walletBalance} userId={user.id} testMode={paystackTestMode} />
 
         <div className="grid min-w-0 grid-cols-1 gap-4">
-          <div className="rounded-[1.5rem] border border-line bg-[#fffdfa] p-5">
+          <div className="card p-4 sm:p-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-[1rem] font-semibold">Transaction history</h2>
               <div className="flex items-center gap-2.5">
@@ -138,8 +139,9 @@ export default async function WalletPage({
                 Your first top-up will show up here.
               </p>
             ) : (
-              <div className="mt-3 max-h-[26rem] divide-y divide-line/80 overflow-y-auto pr-1">
-                {transactions.map((tx: { id: string; description: string; amount: number; type: string; balanceAfter: number; reference: string; createdAt: Date | string }) => (
+              <RecentTransactions rows={transactions.map(tx => ({
+                direction: walletEntryDirection(tx.type),
+                content: (
                   <div key={tx.id} className="flex items-start justify-between gap-3 py-2.5">
                     <div className="min-w-0">
                       <p className="[overflow-wrap:anywhere] text-[0.8125rem] font-medium text-ink">{tx.description}</p>
@@ -166,8 +168,8 @@ export default async function WalletPage({
                       <p className="text-micro text-ink-3">Bal. {formatNaira(tx.balanceAfter)}</p>
                     </div>
                   </div>
-                ))}
-              </div>
+                ),
+              }))} />
             )}
           </div>
 

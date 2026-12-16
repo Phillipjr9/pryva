@@ -399,6 +399,7 @@ export const orders = pgTable(
      * customers -- it is wholesale cost. For eSIM this is a pre-purchase
      * estimate, not a verified supplier charge or actual funding cost.
      */
+    warrantyUntil: timestamp("warranty_until", { withTimezone: true }),
     providerCostNgn: integer("provider_cost_ngn"),
     // Optional for legacy rows; every new purchase supplies a per-user key that
     // makes a retried request replay the original order instead of buying a
@@ -1132,6 +1133,7 @@ export const supportTickets = pgTable(
     userId: uuid("user_id")
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
+    orderId: uuid("order_id").references(() => orders.id, { onDelete: "set null" }),
     subject: varchar("subject", { length: 160 }).notNull(),
     category: varchar("category", { length: 40 }).notNull().default("other"),
     status: varchar("status", { length: 24 }).notNull().default("open"),
@@ -1154,6 +1156,7 @@ export const supportTickets = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
+    uniqueIndex("support_order_idx").on(table.orderId),
     index("support_tickets_user_idx").on(table.userId),
     index("support_tickets_status_idx").on(table.status),
     index("support_tickets_activity_idx").on(table.lastActivityAt),
@@ -1349,3 +1352,24 @@ export const fraudEvents = pgTable(
     index("fraud_events_created_idx").on(table.createdAt),
   ],
 );
+
+export const purchaseInstructions = pgTable("purchase_instructions", {
+  scope: text("scope").primaryKey(),
+  content: jsonb("content").notNull(),
+  revision: uuid("revision").notNull().defaultRandom(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const salesControls = pgTable("sales_controls", {
+  id: integer("id").primaryKey(),
+  paused: jsonb("paused").$type<string[]>().notNull().default([]),
+  revision: uuid("revision").notNull().defaultRandom(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const feedChecks = pgTable("feed_checks", {
+  feed: text("feed").primaryKey(),
+  message: text("message").notNull(),
+  warning: boolean("warning").notNull(),
+  checkedAt: timestamp("checked_at", { withTimezone: true }).notNull().defaultNow(),
+});

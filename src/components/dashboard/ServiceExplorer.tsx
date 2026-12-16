@@ -1,6 +1,9 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { CategorySelect } from "./CategorySelect";
+import { ServiceDirectory } from "./ServiceDirectory";
+import { SavedServices } from "./SavedServices";
 import Link from "next/link";
 import { DataPlansForm } from "@/app/dashboard/data/DataPlansForm";
 import { DigitalCategoryPicker } from "@/components/dashboard/DigitalCategoryPicker";
@@ -14,7 +17,7 @@ import { formatNaira } from "@/lib/services/catalog";
 import { formatUnitCount } from "@/lib/services/service-units";
 import { explorerShortcuts, shortcutForExplorerItem } from "@/lib/services/quick-shortcuts";
 import {
-  orderByReadiness,
+
   readinessSummary,
   SERVICE_STATE_LABEL,
   type ServiceReadinessEntry,
@@ -56,28 +59,6 @@ const NUMBER_TAGS = ["Single use", "Rental", "Bundle"];
 const DATA_TAGS = ["MTN", "Airtel", "Glo", "9mobile"];
 
 /** Group related services in the compact category picker. */
-const SERVICE_CATEGORY_GROUPS: ReadonlyArray<{
-  id: string;
-  label: string;
-  categories: readonly ExplorerCategory[];
-}> = [
-  {
-    id: "connectivity",
-    label: "Phone & connectivity",
-    categories: ["numbers", "verification", "esim", "data", "proxies"],
-  },
-  {
-    id: "digital-products",
-    label: "Digital products & accounts",
-    categories: ["accounts", "subscriptions", "games", "topups", "gift-cards", "prepaid"],
-  },
-  {
-    id: "growth-tools",
-    label: "Growth & everyday tools",
-    categories: ["social", "email", "tools"],
-  },
-];
-
 const POPULAR_COUNTRIES = [
   { code: "ng", name: "Nigeria", desc: "Local numbers & data" },
   { code: "us", name: "United States", desc: "US numbers & proxies" },
@@ -142,6 +123,7 @@ export function ServiceCard({ item, countryName }: { item: ExplorerItem; country
         <div className="hidden sm:mt-2 sm:block"><UnitsStatus stock={item.stock} owned={item.myUnits} /></div>
         {action ? (
           <Link
+            prefetch={false}
             href={action.href}
             aria-label={action.label}
             className="flex min-h-11 w-full items-center justify-center rounded-xl border border-lav-200 bg-lav-50 px-2.5 py-2 text-center text-micro font-semibold leading-snug text-lav-800 [overflow-wrap:anywhere] transition-colors hover:border-lav-400 hover:bg-lav-100 sm:mt-3 sm:min-h-10 sm:w-full sm:px-3 sm:text-meta"
@@ -341,6 +323,9 @@ function resolveExplorerCountry(initialCountry: string | null) {
 }
 
 export function ServiceExplorer({
+  initialBrowseAll = false,
+  topCategories,
+  userId,
   initialCountry,
   initialCategory,
   rejectedCountry = null,
@@ -350,6 +335,9 @@ export function ServiceExplorer({
   reviewedItems = [],
   enableDigitalCatalogue = false,
 }: {
+  initialBrowseAll?: boolean;
+  topCategories?: ExplorerCategory[];
+  userId?: string;
   initialCountry: string | null;
   initialCategory: string | null;
   /** Link values the server could not honour, echoed so the reset is visible. */
@@ -379,13 +367,18 @@ export function ServiceExplorer({
   const [visible, setVisible] = useState(PAGE_SIZE);
   const [platformOpen, setPlatformOpen] = useState<Record<string, boolean>>({});
   const [groupVisible, setGroupVisible] = useState<Record<string, number>>({});
+  const [submittedSearch, setSubmittedSearch] = useState("");
+  const liveQuery = submittedSearch && search.trim() === submittedSearch ? submittedSearch : "";
+  const [browseAll, setBrowseAll] = useState(initialBrowseAll);
+  const directory = category === "all" && topCategories !== undefined && !browseAll;
+  const loadFeeds = countryReady && category !== "data" && !directory;
   const [liveRevision, setLiveRevision] = useState(0);
-  const liveState = useLiveServiceExplorer(country, liveRevision, category === "esim" && allEsimDestinations, category, countryReady && category !== "data");
+  const liveState = useLiveServiceExplorer(country, liveRevision, category === "esim" && allEsimDestinations, category, loadFeeds, liveQuery);
   const [stockOnly, setStockOnly] = useState(true);
   const selectedCountry = explorerCountry(country);
   const selectedCategory = EXPLORER_CATEGORIES.find((entry) => entry.id === category);
   const [subcategory, setSubcategory] = useState<{ id: string; name: string; root?: string } | null>(null);
-  const digital = useDigitalExplorer(enableDigitalCatalogue && countryReady && category !== "data", category, quickSelection?.catalogueSearch ?? search, stockOnly, subcategory);
+  const digital = useDigitalExplorer(enableDigitalCatalogue && loadFeeds, category, quickSelection?.catalogueSearch ?? search, stockOnly, subcategory);
   const items = useMemo(() => {
     const base = subcategory ? [] : buildServiceExplorer(country);
     // Retain the feed's category metadata, but prefer the reviewed checkout for
@@ -455,6 +448,12 @@ export function ServiceExplorer({
   // A search or a type filter must reveal its own matches, so filtering opens
   // every section regardless of what was collapsed while browsing.
   const filtering = search.trim().length > 0 || tag !== "all";
+  function chooseType(type: string) {
+    if (category === "numbers" && quickSelection && type !== "all" && type !== "Single use") clearQuickSelection();
+    setTag(type);
+    setVisible(PAGE_SIZE);
+  }
+
   const tags = category === "verification"
     ? VERIFICATION_TAGS
     : category === "social"
@@ -467,21 +466,6 @@ export function ServiceExplorer({
 
   const readinessById = useMemo(() => new Map(readiness.map((entry) => [entry.id, entry])), [readiness]);
   const selectedReadiness = category === "all" ? null : readinessById.get(category) ?? null;
-  // Categories a customer can act on come first; ties keep the catalogue order.
-  // The constant itself is untouched, so links and tests stay stable.
-  const orderedCategories = useMemo(() => {
-    // Ordering is derived here as well as on the server: the prop arrives
-    // sorted, but a component that reorders silently when handed a different
-    // array is one refactor away from putting an unconnected category first.
-    const entries = EXPLORER_CATEGORIES.map((entry) => ({
-      entry,
-      state: readinessById.get(entry.id)?.state ?? ("unavailable" as const),
-      known: readinessById.has(entry.id),
-    }));
-    const known = orderByReadiness(entries.filter((item) => item.known)).map((item) => item.entry);
-    const unknown = entries.filter((item) => !item.known).map((item) => item.entry);
-    return [...known, ...unknown];
-  }, [readinessById]);
   const summary = readinessSummary(readiness);
 
 
@@ -505,6 +489,7 @@ export function ServiceExplorer({
   // Handle browser back/forward when a history entry from another page is restored.
   useEffect(() => {
     function restoreSelection() {
+      setBrowseAll(false);
       const params = new URLSearchParams(window.location.search);
       setCountry(explorerCountry(params.get("country"))?.code ?? resolveExplorerCountry(null));
       setSubcategory(null);
@@ -532,7 +517,9 @@ export function ServiceExplorer({
   }
 
   function chooseCategory(next: ExplorerFilter) {
+    setBrowseAll(false);
     setSubcategory(null);
+    setSubmittedSearch("");
     setCategory(next);
     setTag("all");
     setSearch("");
@@ -544,6 +531,7 @@ export function ServiceExplorer({
   function clearQuickSelection() {
     setQuickSelection(null);
     setSearch("");
+    setSubmittedSearch("");
     setVisible(PAGE_SIZE);
   }
 
@@ -571,6 +559,7 @@ export function ServiceExplorer({
   ) : null;
   if (!countryReady) return <div className="grid gap-4">{rejectedNotice}<p role="status" className="text-meta text-ink-2">Restoring your country selection…</p></div>;
 
+  const savedServices = userId && <SavedServices key={userId} userId={userId} current={category} onChoose={chooseCategory} />;
   if (category === "data") return <div className="grid gap-5">
     {rejectedNotice}
     <div>
@@ -584,6 +573,7 @@ export function ServiceExplorer({
         <Link href={`/dashboard/support#ask=${encodeURIComponent(`When will ${selectedReadiness.label} be available to order?`)}`} className="shrink-0 font-semibold text-lav-700 underline underline-offset-2">Ask about it</Link>
       </div>
     ) : null}
+    {savedServices}
     <DataPlansForm />
   </div>;
 
@@ -595,7 +585,7 @@ export function ServiceExplorer({
           <h1 className="mt-1 text-[1.6rem] font-semibold leading-tight text-ink sm:text-[1.9rem]">{selectedCategory?.label ?? "Marketplace"}</h1>
           <p className="mt-1.5 max-w-2xl text-[0.8125rem] leading-relaxed text-ink-2">{selectedCategory ? `${selectedCategory.description}. Check each listing for availability and any location requirements.` : "Choose a service, then browse its offers. Location and checkout requirements vary by service."}</p>
         </div>
-        <Link href="/dashboard/orders" className="inline-flex items-center gap-1 text-meta font-semibold text-lav-700 hover:underline">My orders </Link>
+        <Link prefetch={false} href="/dashboard/orders" className="inline-flex items-center gap-1 text-meta font-semibold text-lav-700 hover:underline">My orders </Link>
       </div>
 
       {rejectedNotice}
@@ -611,33 +601,10 @@ export function ServiceExplorer({
           </span>}
         </div>
         {summary ? <p className="mt-1.5 text-meta text-ink-3">{summary} Labels describe setup, not current stock. Check each listing for availability.</p> : null}
-        <div className="mt-3 sm:mt-4">
-          <label htmlFor="service-category" className="sr-only">Service category</label>
-          <select
-            id="service-category"
-            value={category}
-            onChange={(event) => chooseCategory(explorerCategory(event.target.value))}
-            aria-describedby={selectedCategory ? "service-category-description" : undefined}
-            className="min-h-11 w-full rounded-xl border border-line bg-white px-3.5 py-2.5 text-meta font-semibold text-ink focus:border-lav-400 focus:outline-none focus:ring-4 focus:ring-lav-100 sm:max-w-lg"
-          >
-            <option value="all">All categories</option>
-            {SERVICE_CATEGORY_GROUPS.map((group) => (
-              <optgroup key={group.id} label={group.label}>
-                {orderedCategories.filter((entry) => group.categories.includes(entry.id)).map((entry) => {
-                  const state = readinessById.get(entry.id);
-                  return (
-                    <option key={entry.id} value={entry.id}>
-                      {entry.label}{state ? ` · ${SERVICE_STATE_LABEL[state.state]}` : ""}
-                    </option>
-                  );
-                })}
-              </optgroup>
-            ))}
-          </select>
-          {selectedCategory && (
-            <p id="service-category-description" className="mt-2 text-meta text-ink-3">{selectedCategory.description}</p>
-          )}
-        </div>
+        <CategorySelect category={category} readiness={readiness} chooseCategory={chooseCategory} />
+        {savedServices}
+        {directory && <ServiceDirectory ranked={topCategories} readiness={readiness} choose={chooseCategory} browse={() => setBrowseAll(true)} />}
+        {browseAll && <button type="button" className="mt-3 text-meta font-semibold text-lav-700 underline" onClick={() => chooseCategory("all")}>Back to service categories</button>}
         {(category === "all" || category === "accounts") && <p className="mt-3 text-meta leading-relaxed text-ink-2">
           Looking for paid email or social accounts? <Link href="/dashboard/accounts" className="font-semibold text-lav-700 underline underline-offset-2">Browse account listings</Link> without choosing a country. {category === "all" && <>For a free disposable address, <Link href="/dashboard/inbox" className="font-semibold text-lav-700 underline underline-offset-2">open the temporary inbox</Link>.</>}
         </p>}
@@ -670,7 +637,7 @@ export function ServiceExplorer({
         </div>
       </section>
 
-      {!selectedCountry ? (
+      {directory ? null : !selectedCountry ? (
         <div className="rounded-[1.5rem] border border-dashed border-lav-200 bg-white/70 px-4 py-8 text-center sm:px-6 sm:py-10">
 
           <h2 className="mt-3 text-[1rem] font-semibold text-ink">Choose a country to explore</h2>
@@ -696,8 +663,8 @@ export function ServiceExplorer({
           <div role="note" className={`flex items-start gap-2.5 rounded-2xl border px-4 py-3 text-meta leading-relaxed border-amber-200 bg-amber-50/70 text-amber-900`}>
 
             {verificationPending || numberAppsPending || liveState?.loading ? <p><strong>Checking live availability.</strong> Results will appear as soon as the catalogue responds.</p>
-              : numberAppsUnconfirmed && !liveState?.reason ? <p><strong>App availability is not confirmed.</strong> General plans and rentals can still be browsed below. <Link href="/dashboard/orders" className="font-semibold underline underline-offset-2">View existing orders</Link>.</p>
-              : liveState?.country === country && liveState.live && liveState.reason !== "funding" && !liveState.partial && !liveState.failed && !numberAppsUnconfirmed ? <p><strong>Live listings loaded.</strong> Available listings, catalog plans and tools are labelled separately. Prices and coverage can change. <Link href="/dashboard/esim" className="font-semibold underline underline-offset-2">Check current eSIM plans</Link> or <Link href="/dashboard/orders" className="font-semibold underline underline-offset-2">view existing orders</Link>.</p> : <p><strong>{liveUnavailableCopy(liveState?.country === country ? liveState.reason : null).lead}</strong>{" "}{liveUnavailableCopy(liveState?.country === country ? liveState.reason : null).rest} <Link href="/dashboard/orders" className="font-semibold underline underline-offset-2">View existing orders</Link>.</p>}
+              : numberAppsUnconfirmed && !liveState?.reason ? <p><strong>App availability is not confirmed.</strong> General plans and rentals can still be browsed below. <Link prefetch={false} href="/dashboard/orders" className="font-semibold underline underline-offset-2">View existing orders</Link>.</p>
+              : liveState?.country === country && liveState.live && liveState.reason !== "funding" && !liveState.partial && !liveState.failed && !numberAppsUnconfirmed ? <p><strong>Live listings loaded.</strong> Available listings, catalog plans and tools are labelled separately. Prices and coverage can change. <Link href="/dashboard/esim" className="font-semibold underline underline-offset-2">Check current eSIM plans</Link> or <Link prefetch={false} href="/dashboard/orders" className="font-semibold underline underline-offset-2">view existing orders</Link>.</p> : <p><strong>{liveUnavailableCopy(liveState?.country === country ? liveState.reason : null).lead}</strong>{" "}{liveUnavailableCopy(liveState?.country === country ? liveState.reason : null).rest} <Link prefetch={false} href="/dashboard/orders" className="font-semibold underline underline-offset-2">View existing orders</Link>.</p>}
           </div>
 
           <section aria-labelledby="services-title" aria-busy={verificationPending || numberAppsPending || undefined} className="rounded-[1.5rem] border border-line bg-[#fffdfa] p-3.5 sm:p-6">
@@ -716,10 +683,22 @@ export function ServiceExplorer({
               </div>
               <div className="relative w-full sm:max-w-[260px]">
 
-                <input type="search" value={search} onChange={(event) => { setQuickSelection(null); setSearch(event.target.value); setVisible(PAGE_SIZE); }} aria-label="Search services" placeholder="Search services or platforms" className="min-h-11 w-full rounded-xl border border-line bg-white py-2 px-3 text-meta text-ink outline-none placeholder:text-ink-3 focus:border-lav-400 focus:ring-4 focus:ring-lav-100" />
+                <input type="search" maxLength={128} value={search} onChange={(event) => { setQuickSelection(null); setSearch(event.target.value); setVisible(PAGE_SIZE); }} aria-label="Search services" placeholder="Search services or platforms" className="min-h-11 w-full rounded-xl border border-line bg-white py-2 px-3 text-meta text-ink outline-none placeholder:text-ink-3 focus:border-lav-400 focus:ring-4 focus:ring-lav-100" />
               </div>
             </div>
 
+            {liveState && (liveState.pages.length > 0 || liveQuery) && (
+              <div className="mt-3 flex flex-wrap items-center gap-2 text-meta text-ink-2">
+                {liveState.pages.length > 0 && <p>More live listings are available.</p>}
+                {liveState.pages.map(page => <button key={page.label} type="button" disabled={page.pending}
+                  onClick={page.load} className="rounded-xl border border-line bg-white px-3 py-2 font-semibold text-lav-700 disabled:opacity-50">
+                  {page.pending ? "Loading…" : `Load more: ${page.label}`}
+                </button>)}
+                {!quickSelection && search.trim() && !liveQuery && <button type="button" className="font-semibold text-lav-700 underline"
+                  onClick={() => { setSubmittedSearch(search.trim()); setVisible(PAGE_SIZE); }}>Search all live listings</button>}
+                {liveQuery && <button type="button" className="font-semibold text-lav-700 underline" onClick={clearQuickSelection}>Clear live search</button>}
+              </div>
+            )}
             {category === "email" && <div role="note" className="mt-4 rounded-xl border border-lav-200 bg-lav-50/60 p-3 text-meta leading-relaxed text-ink-2">
               <p><strong className="text-ink">Looking to buy an email account?</strong> Temporary inbox and email verification services are separate from paid accounts. Browse paid email accounts, including Gmail and others when listed, in Social &amp; Digital Accounts. Availability and checkout depend on the listing.</p>
               <Link href="/dashboard/accounts" className="mt-2 inline-block font-semibold text-lav-700 underline underline-offset-2">Browse email accounts</Link>
@@ -765,10 +744,18 @@ export function ServiceExplorer({
             </div>}
 
             {tags.length > 0 && (
-              <div className="mt-4 flex flex-wrap gap-1.5 border-t border-line pt-4" role="group" aria-label="Service types">
-                <button type="button" onClick={() => { setTag("all"); setVisible(PAGE_SIZE); }} aria-pressed={tag === "all"} className={`rounded-lg px-2.5 py-1.5 text-micro font-semibold ${tag === "all" ? "bg-lav-100 text-lav-800" : "text-ink-3 hover:bg-cream"}`}>All types</button>
-                {tags.map((type) => <button key={type} type="button" onClick={() => { if (category === "numbers" && quickSelection && type !== "Single use") clearQuickSelection(); setTag(type); setVisible(PAGE_SIZE); }} aria-pressed={tag === type} className={`rounded-lg px-2.5 py-1.5 text-micro font-semibold ${tag === type ? "bg-lav-100 text-lav-800" : "text-ink-3 hover:bg-cream"}`}>{type}</button>)}
-              </div>
+              <>
+                <label className="mt-4 block border-t border-line pt-4 text-meta font-semibold text-ink sm:hidden">Service type
+                  <select className="field mt-1 block font-normal" value={tag} onChange={event => chooseType(event.target.value)}>
+                    <option value="all">All types</option>
+                    {tags.map(type => <option key={type}>{type}</option>)}
+                  </select>
+                </label>
+                <div className="mt-4 hidden flex-wrap sm:flex gap-1.5 border-t border-line pt-4" role="group" aria-label="Service types">
+                  <button type="button" onClick={() => chooseType("all")} aria-pressed={tag === "all"} className={`rounded-lg px-2.5 py-1.5 text-micro font-semibold ${tag === "all" ? "bg-lav-100 text-lav-800" : "text-ink-3 hover:bg-cream"}`}>All types</button>
+                  {tags.map((type) => <button key={type} type="button" onClick={() => chooseType(type)} aria-pressed={tag === type} className={`rounded-lg px-2.5 py-1.5 text-micro font-semibold ${tag === type ? "bg-lav-100 text-lav-800" : "text-ink-3 hover:bg-cream"}`}>{type}</button>)}
+                </div>
+              </>
             )}
 
             {category === "numbers" && (tag === "all" || tag === "Single use") && <NumberAppOffers

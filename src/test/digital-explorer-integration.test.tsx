@@ -123,6 +123,19 @@ describe("digital listings in service categories", () => {
     expect(screen.getByRole("heading", { name: "Game one" })).toBeTruthy();
     expect(within(card).getByRole("link", { name: "Check price and availability" }).getAttribute("href")).toBe(`/dashboard/digital-codes?product=${id("b")}`);
   });
+  it("opens All services with one paginated digital read instead of sampling every shelf", async () => {
+    const fetchMock = vi.fn(async (url: string) => {
+      if (url.includes("/categories")) return response({ ok: true, categories: [] });
+      return response({ ok: true, country: "ng", live: true, items: [], nextCursor: url.includes("digital-catalog?") ? "next" : null });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    render(<ServiceExplorer initialCountry="ng" initialCategory={null} enableDigitalCatalogue />);
+    await screen.findByRole("button", { name: "Load more digital listings" });
+    const reads = fetchMock.mock.calls.filter(([url]) => url.includes("digital-catalog?"));
+    expect(reads).toHaveLength(1);
+    expect(reads[0][0]).not.toContain("category=");
+  });
+
   it("allows the whole catalogue to be paged, including out-of-stock products", async () => {
     const fetchMock = vi.fn(async (url: string) => {
       const params = new URL(url, "https://example.test").searchParams;

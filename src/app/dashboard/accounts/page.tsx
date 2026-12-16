@@ -1,10 +1,13 @@
+import { maintenanceNotice } from "@/components/purchase/MaintenanceNotice";
+import { SavedServices } from "@/components/dashboard/SavedServices";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { requireUser } from "@/lib/identity/auth";
 import { AccountsBrowser } from "@/app/(site)/accounts/AccountsBrowser";
 
 import { isMarketplaceCheckoutConfigured } from "@/lib/services/accounts/marketplace-policy";
-import { ServiceTitle } from "@/components/ServiceTitle";
+import { ServiceIcon } from "@/components/ServiceIcon";
+import { ServiceHeader } from "@/components/ServiceHeader";
 
 export const metadata: Metadata = { title: "Social & Digital Accounts" };
 
@@ -20,21 +23,17 @@ export default async function DashboardAccountsPage() {
   const user = await requireUser("/dashboard/accounts");
 
   return (
-    <div className="grid gap-4">
+    <div className="grid min-w-0 gap-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <ServiceTitle service="accounts">
-            Social &amp; Digital Accounts
-          </ServiceTitle>
-          <p className="mt-1 text-[0.875rem] text-ink-2">
-            Browse social and digital accounts, including email accounts such as Gmail and Outlook when listed. Search by provider below; shortcuts only show platforms on the loaded page. Check each listing for its age, features and delivery details. Prices are in Naira; country coverage is not filtered here and stock can change.
-          </p>
-        </div>
+        <ServiceHeader icon={<ServiceIcon service="accounts" size="sm" decorative />} title="Social &amp; Digital Accounts">
+          Browse social and digital accounts, including email accounts such as Gmail and Outlook when listed. Search by provider below; shortcuts only show platforms on the loaded page. Check each listing for its age, features and delivery details. Prices are in Naira; country coverage is not filtered here and stock can change.
+        </ServiceHeader>
         <span className="inline-flex items-center gap-1.5 rounded-full border border-line bg-white/70 px-2.5 py-1 text-micro text-ink-3">
            Support reviews delivery issues
         </span>
       </div>
 
+      <SavedServices key={user.id} userId={user.id} current="accounts" />
       <p className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50/70 px-3.5 py-2.5 text-meta leading-relaxed text-amber-900">
 
         Accounts are delivered exactly as described. Some platforms restrict account transfers — you
@@ -44,6 +43,7 @@ export default async function DashboardAccountsPage() {
         </Link>
       </p>
 
+      {await maintenanceNotice("accounts")}
       <AccountsBrowser purchaseEnabled={isMarketplaceCheckoutConfigured()} />
 
       <p className="text-meta text-ink-3">
