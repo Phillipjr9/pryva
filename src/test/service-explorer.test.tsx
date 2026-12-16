@@ -24,8 +24,7 @@ describe("country-first service explorer", () => {
     expect(markup).toContain("Nigeria selected");
     expect(markup).not.toContain("Choose a country to explore");
     expect(markup).toContain("Choose a service");
-    expect(markup.indexOf("Step 01")).toBeLessThan(markup.indexOf("Step 02"));
-    expect(markup.indexOf("Step 02")).toBeLessThan(markup.indexOf("Step 03"));
+    expect(markup).not.toMatch(/Step 0[123]/);
     expect(markup).not.toContain("Start with a country.");
   });
 
@@ -62,7 +61,7 @@ describe("country-first service explorer", () => {
     expect(explorerCategory("unexpected")).toBe("all");
   });
 
-  it("explains how Number plans and app verification share app-specific offers", () => {
+  it("explains how Virtual numbers &amp; rentals and app verification share app-specific offers", () => {
     expect(SERVICES.find((service) => service.id === "verification")?.description).toMatch(/app-specific.*SMS verification/i);
     expect(SERVICES.find((service) => service.id === "numbers")?.description).toMatch(/app-specific.*general.*rentals/i);
     for (const category of ["numbers", "verification"] as const) {
@@ -70,8 +69,8 @@ describe("country-first service explorer", () => {
       expect(markup).toContain("Not sure which category?");
       expect(markup).toContain("Browse number plans");
       expect(markup).toContain("Browse app-specific SMS");
-      expect(markup).toContain("Number plans includes app-specific single-use offers alongside general plans and rentals");
-      expect(markup).toContain("App verification focuses on those same app-specific offers");
+      expect(markup).toContain("Virtual numbers &amp; rentals include app-specific single-use offers alongside general plans and rentals");
+      expect(markup).toContain("SMS OTP verification focuses on those same app-specific offers");
       expect(markup).not.toContain("not listed for a particular app");
     }
   });
@@ -179,7 +178,7 @@ describe("country-first service explorer", () => {
   it("renders the selected country's categories and labels unknown quantities", () => {
     const markup = renderToStaticMarkup(<ServiceExplorer initialCountry="ng" initialCategory="numbers" />);
     expect(markup).toContain("Nigeria selected");
-    expect(markup).toContain("Number plans");
+    expect(markup).toContain("Virtual numbers &amp; rentals");
     expect(markup).not.toContain("Instagram followers");
     expect(markup).toContain("Stock");
     expect(markup).toContain("Unknown");

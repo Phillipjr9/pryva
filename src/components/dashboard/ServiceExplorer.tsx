@@ -164,7 +164,7 @@ function numberPlansOffer(item: ExplorerItem, countryCode: string): ExplorerItem
   }
 }
 
-/** The verification feed is also the app-specific part of Number plans. Keep
+/** The verification feed is also the app-specific part of Virtual numbers & rentals. Keep
  * its status separate from rentals and retain every offer's own checkout link. */
 function NumberAppOffers({
   demo, countryName, countryCode, feed, pending, search, shortcutKey, retryBlocked, onRetry,
@@ -593,17 +593,21 @@ export function ServiceExplorer({
       {rejectedNotice}
 
       <section aria-labelledby="categories-title" className="rounded-[1.5rem] border border-line bg-[#fffdfa] p-4 sm:p-6">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <p className="text-micro font-bold uppercase tracking-[0.16em] text-lav-700">Step 01</p>
-            <h2 id="categories-title" className="mt-1 text-[1rem] font-semibold text-ink">Choose a service</h2>
+        <div className="grid items-start gap-3 md:grid-cols-2">
+          <div className="min-w-0">
+            <h2 id="categories-title" className={selectedCategory ? "sr-only" : "font-semibold text-ink"}>Choose a service</h2>
+            <CategorySelect category={category} readiness={readiness} chooseCategory={chooseCategory} />
           </div>
-          {selectedCountry && <span className="inline-flex items-center gap-2 rounded-full border border-line bg-white px-3 py-1.5 text-meta font-semibold text-ink-2">
-            {selectedCountry.name}
-          </span>}
+          {(!selectedCountry || ["all", "numbers", "verification", "esim"].includes(category)) && (
+            <div className="min-w-0">
+              <h2 id="choose-country-title" className={selectedCategory ? "sr-only" : "font-semibold text-ink"}>Country for relevant offers</h2>
+              <div className="mt-3 sm:mt-4">
+                <CountrySelector id="service-country" value={country} onChange={chooseCountry} />
+              </div>
+            </div>
+          )}
         </div>
-        {summary ? <p className="mt-1.5 text-meta text-ink-3">{summary} Labels describe setup, not current stock. Check each listing for availability.</p> : null}
-        <CategorySelect category={category} readiness={readiness} chooseCategory={chooseCategory} />
+        {!selectedCategory && summary ? <p className="mt-1.5 text-meta text-ink-3">{summary} Labels describe setup, not current stock. Check each listing for availability.</p> : null}
         {savedServices}
         {directory && <ServiceDirectory ranked={topCategories} readiness={readiness} choose={chooseCategory} browse={() => setBrowseAll(true)} />}
         {browseAll && <button type="button" className="mt-3 text-meta font-semibold text-lav-700 underline" onClick={() => chooseCategory("all")}>Back to service categories</button>}
@@ -624,19 +628,6 @@ export function ServiceExplorer({
             </Link>
           </div>
         ) : null}
-      </section>
-
-      <section aria-labelledby="choose-country-title" className="rounded-[1.5rem] border border-lav-200/80 bg-[#f6f1fc] p-4 sm:p-5">
-        <div className="grid gap-3 md:grid-cols-[1fr_1.1fr] md:items-center md:gap-4">
-          <div>
-            <p className="inline-flex items-center gap-1.5 text-micro font-bold uppercase tracking-[0.16em] text-lav-700">Step 02</p>
-            <h2 id="choose-country-title" className="mt-1 text-[1rem] font-semibold text-ink">Country for relevant offers</h2>
-            <p className="mt-1.5 max-w-sm text-meta leading-relaxed text-ink-2">Some services aren’t country-specific. Change your selection any time; it is remembered on this device when browser storage is available.</p>
-          </div>
-          <div className="rounded-xl border border-white/80 bg-white/60 p-3">
-            <CountrySelector id="service-country" value={country} onChange={chooseCountry} />
-          </div>
-        </div>
       </section>
 
       {directory ? null : !selectedCountry ? (
@@ -672,11 +663,10 @@ export function ServiceExplorer({
           <section aria-labelledby="services-title" aria-busy={verificationPending || numberAppsPending || undefined} className="rounded-[1.5rem] border border-line bg-[#fffdfa] p-3.5 sm:p-6">
             <div className="flex flex-wrap items-end justify-between gap-3">
               <div>
-                <p className="inline-flex items-center gap-1.5 text-micro font-bold uppercase tracking-[0.16em] text-lav-700">Step 03</p>
                 <h2 id="services-title" className="mt-1 text-[1rem] font-semibold text-ink">{selectedCategory ? `Explore ${selectedCategory.label}` : "Explore services"}</h2>
                 <p aria-live="polite" className="mt-1 text-meta text-ink-3">
-                  {verificationPending && filtered.length === 0 ? "Loading app verification listings…"
-                    : verificationUnavailable && filtered.length === 0 ? "App verification listings are unavailable right now"
+                  {verificationPending && filtered.length === 0 ? "Loading SMS OTP verification listings…"
+                    : verificationUnavailable && filtered.length === 0 ? "SMS OTP verification listings are unavailable right now"
                     : category === "numbers" ? <>{filtered.length} general plan or rental {`listing${filtered.length === 1 ? "" : "s"}`}</>
                     : <>{filtered.length} {`listing${filtered.length === 1 ? "" : "s"}`}{verificationPending ? " so far" : ""}</>}
                   {" · "}{selectedCountry.name} selected
@@ -718,7 +708,7 @@ export function ServiceExplorer({
             />
 
             {(category === "numbers" || category === "verification") && <div role="note" className="mt-3 rounded-xl border border-lav-200 bg-lav-50/60 p-3 text-meta leading-relaxed text-ink-2">
-              <p><strong className="text-ink">Not sure which category?</strong> Number plans includes app-specific single-use offers alongside general plans and rentals for {selectedCountry.name}. App verification focuses on those same app-specific offers. Availability and checkout depend on each offer and country.</p>
+              <p><strong className="text-ink">Not sure which category?</strong> Virtual numbers & rentals include app-specific single-use offers alongside general plans and rentals for {selectedCountry.name}. SMS OTP verification focuses on those same app-specific offers. Availability and checkout depend on each offer and country.</p>
               <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1">
                 <button type="button" onClick={() => chooseCategory("numbers")} className="font-semibold text-lav-700 underline">Browse number plans</button>
                 <button type="button" onClick={() => chooseCategory("verification")} className="font-semibold text-lav-700 underline">Browse app-specific SMS</button>
@@ -843,7 +833,7 @@ export function ServiceExplorer({
               <div className="rounded-2xl border border-dashed border-line bg-cream/50 p-8 text-center">
                 <p className="text-[0.875rem] font-semibold text-ink">
                   {verificationUnavailable ? "Matches cannot be confirmed while listings are unavailable"
-                    : category === "verification" && !filtering ? `No app verification listings were reported for ${selectedCountry.name}`
+                    : category === "verification" && !filtering ? `No SMS OTP verification listings were reported for ${selectedCountry.name}`
                     : category === "numbers" ? "No general plans or rentals match these filters"
                     : "No listings match these filters"}
                 </p>

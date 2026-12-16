@@ -72,7 +72,7 @@ describe("dashboard dead ends", () => {
       <ServiceExplorer initialCountry="ng" initialCategory="numbers" />,
     );
     expect(clean).not.toContain("the selection was reset");
-    expect(clean).toContain("Number plans");
+    expect(clean).toContain("Virtual numbers &amp; rentals");
   });
 
   it("escapes and truncates untrusted link values echoed back to the page", () => {

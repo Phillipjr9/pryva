@@ -28,7 +28,7 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); clearOtpCatalogueCache(); vi.unstubAllGlobals(); vi.unstubAllEnvs(); window.localStorage.clear(); });
 
-it("takes the documented provider catalogue through the customer feed into Number plans without a purchase", async () => {
+it("takes the documented provider catalogue through the customer feed into Virtual numbers & rentals without a purchase", async () => {
   const upstream: Array<{ path: string; method: string; country: string | null }> = [];
   vi.stubGlobal("fetch", vi.fn(async (input: string | URL, init?: RequestInit) => {
     const url = new URL(String(input), "https://pryva.test");

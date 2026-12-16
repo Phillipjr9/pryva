@@ -143,3 +143,12 @@ describe("admin moderation page", () => {
     expect(html).not.toContain(PENDING_BODY);
   });
 });
+
+it("returns only published anonymous cards for the homepage", async () => {
+  await seed();
+  const { GET } = await import("@/app/api/reviews/latest/route");
+  const cards = await (await GET()).json();
+  expect(cards).toHaveLength(1);
+  expect(cards[0].body).toBe(PUBLISHED_BODY);
+  expect(Object.keys(cards[0]).sort()).toEqual(["body", "headline", "productName", "rating"]);
+});

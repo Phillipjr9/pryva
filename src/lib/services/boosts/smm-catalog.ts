@@ -526,7 +526,7 @@ export function boostItems(snapshot: BoostSnapshot): ExplorerItem[] {
       id: listing.id,
       category: "social",
       name: listing.name,
-      description: "Social promotion",
+      description: "Social media boosts",
       tag: listing.tag,
       platform: listing.platform ?? undefined,
       detail: listing.detail,

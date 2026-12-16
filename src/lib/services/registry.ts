@@ -149,7 +149,7 @@ export type ServiceDefinition = {
 export const SERVICES: readonly ServiceDefinition[] = [
   {
     id: "verification",
-    label: "App verification",
+    label: "SMS OTP verification",
     description: "App-specific numbers for receiving SMS verification codes",
     sale: { kind: "supplier", source: "bitcall" },
     lane: null,
@@ -160,7 +160,7 @@ export const SERVICES: readonly ServiceDefinition[] = [
   },
   {
     id: "social",
-    label: "Social promotion",
+    label: "Social media boosts",
     description: "Followers, likes & views",
     sale: { kind: "supplier", source: "smm" },
     lane: "boosts",
@@ -170,7 +170,7 @@ export const SERVICES: readonly ServiceDefinition[] = [
   },
   {
     id: "numbers",
-    label: "Number plans",
+    label: "Virtual numbers & rentals",
     description: "App-specific numbers, general plans and rentals",
     sale: { kind: "supplier", source: "bitcall" },
     lane: "numbers",
@@ -180,7 +180,7 @@ export const SERVICES: readonly ServiceDefinition[] = [
   },
   {
     id: "esim",
-    label: "eSIM",
+    label: "eSIM data plans",
     description: "Travel data plans",
     sale: { kind: "supplier", source: "bitcall" },
     lane: "esim",
@@ -190,7 +190,7 @@ export const SERVICES: readonly ServiceDefinition[] = [
   },
   {
     id: "proxies",
-    label: "Proxies",
+    label: "Residential proxies",
     description: "Residential traffic",
     sale: { kind: "supplier", source: "fleexa" },
     lane: "proxies",
@@ -200,7 +200,7 @@ export const SERVICES: readonly ServiceDefinition[] = [
   },
   {
     id: "email",
-    label: "Email OTP",
+    label: "Temporary email inbox",
     description: "Temporary inboxes",
     sale: { kind: "free" },
     lane: null,
@@ -220,7 +220,7 @@ export const SERVICES: readonly ServiceDefinition[] = [
   },
   {
     id: "subscriptions",
-    label: "Subscriptions",
+    label: "Digital subscriptions",
     description: "Entertainment & tools",
     sale: { kind: "supplier", source: "fleexa" },
     lane: "subscriptions",
@@ -229,19 +229,19 @@ export const SERVICES: readonly ServiceDefinition[] = [
     retry: { attempts: 1, delayMs: 60_000 },
   },
   {
-    id: "games", label: "Games & gaming", description: "Games, keys, credits & game top-ups",
+    id: "games", label: "Game keys & credits", description: "Games, keys, credits & game top-ups",
     sale: { kind: "catalogue" }, lane: null, orderServices: ["gift-cards", "subscriptions"], deliveryMinutes: null, retry: null,
   },
   {
-    id: "topups", label: "Account top-ups", description: "Non-game account credits & balances",
+    id: "topups", label: "Top-ups & Telegram Stars", description: "Non-game account credits & balances",
     sale: { kind: "catalogue" }, lane: null, orderServices: ["subscriptions"], deliveryMinutes: null, retry: null,
   },
   {
-    id: "gift-cards", label: "Gift cards", description: "Digital vouchers & app stores",
+    id: "gift-cards", label: "Gift cards & vouchers", description: "Digital vouchers & app stores",
     sale: { kind: "catalogue" }, lane: null, orderServices: ["gift-cards"], deliveryMinutes: null, retry: null,
   },
   {
-    id: "prepaid", label: "Prepaid & finance", description: "Prepaid products & cards",
+    id: "prepaid", label: "Prepaid cards", description: "Prepaid products & cards",
     sale: { kind: "catalogue" }, lane: null, orderServices: [], deliveryMinutes: null, retry: null,
   },
   {
@@ -256,7 +256,7 @@ export const SERVICES: readonly ServiceDefinition[] = [
   },
   {
     id: "tools",
-    label: "Order tools",
+    label: "Bulk & scheduled orders",
     description: "Bulk & scheduled orders",
     sale: { kind: "supplier", source: "fleexa" },
     lane: null,
@@ -306,7 +306,7 @@ export const LANES: readonly LaneDefinition[] = [
   },
   {
     id: "esim",
-    label: "eSIM data",
+    label: "eSIM data plans",
     configuredBy: "esim",
     staleHours: 1,
     delivery:
@@ -343,7 +343,7 @@ export const LANES: readonly LaneDefinition[] = [
   },
   {
     id: "subscriptions",
-    label: "Subscriptions",
+    label: "Digital subscriptions",
     configuredBy: "subscriptions",
     staleHours: 72,
     delivery: "Subscription details are delivered to the order page when the supplier confirms.",

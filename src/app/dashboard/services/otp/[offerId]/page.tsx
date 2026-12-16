@@ -8,7 +8,7 @@ import { explorerCountry } from "@/lib/services/service-explorer";
 import { findOtpCheckoutOffer } from "@/lib/services/numbers/otp-catalog";
 import { PlanPurchase } from "@/components/purchase/PlanPurchase";
 
-export const metadata: Metadata = { title: "App verification checkout" };
+export const metadata: Metadata = { title: "SMS OTP verification checkout" };
 export const dynamic = "force-dynamic";
 
 export default async function AppOtpCheckoutPage({
@@ -40,7 +40,7 @@ export default async function AppOtpCheckoutPage({
   return (
     <div className="grid min-w-0 gap-6">
       <ServiceHeader icon={<ServiceIcon service="app-verification" size="sm" decorative />} title={listing.app} href={back} back="Back to services">
-        {listing.countryName} · app verification · Single-use SMS number · {listing.plan.duration}
+        {listing.countryName} · SMS OTP verification · Single-use SMS number · {listing.plan.duration}
       </ServiceHeader>
 
       {await maintenanceNotice("otp")}

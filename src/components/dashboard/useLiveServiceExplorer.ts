@@ -20,7 +20,7 @@ const FEED_CATEGORIES: Record<Feed, string[]> = {
   numbers: ["numbers", "email"], social: ["social"], esim: ["esim"], verification: ["verification"],
 };
 const FEED_LABELS: Record<Feed, string> = {
-  numbers: "Number plans and inboxes", social: "Social promotion", esim: "eSIM", verification: "App verification",
+  numbers: "Virtual numbers & rentals and inboxes", social: "Social media boosts", esim: "eSIM data plans", verification: "SMS OTP verification",
 };
 
 type State = { sessionKey: object; value: LiveState; feeds: Array<[Feed, LiveState]>; pending: Feed[] };

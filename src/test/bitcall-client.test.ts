@@ -101,6 +101,7 @@ describe("gateway configuration", () => {
     // A wrong secret is indistinguishable from a revoked key or a disallowed IP
     // once the gateway answers, so the shape is checked locally first.
     vi.stubEnv("BITCALL_API_SECRET", "too-short");
+    expect(isBitcallConfigured()).toBe(false);
     const error = await listBitcallEsimPlans().catch((caught: unknown) => caught) as BitcallError;
     expect(error.code).toBe("MALFORMED_SECRET");
     expect(fetchMock).not.toHaveBeenCalled();

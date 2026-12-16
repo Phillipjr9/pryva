@@ -122,7 +122,7 @@ describe("receiptWalletSummary", () => {
 describe("receiptServiceName", () => {
   it("spells out the internal slug a customer should never read", () => {
     expect(receiptServiceName("numbers")).toBe("Virtual number");
-    expect(receiptServiceName("social")).toBe("Social promotion");
+    expect(receiptServiceName("social")).toBe("Social media boosts");
     expect(receiptServiceName("esim")).toBe("eSIM data plan");
   });
 

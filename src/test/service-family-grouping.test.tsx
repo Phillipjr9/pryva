@@ -64,7 +64,7 @@ it("keeps all gift-card offers visible rather than hiding a more expensive suppl
   expect(screen.getAllByRole("heading", { name: "Same gift card" })).toHaveLength(2);
 });
 
-it("keeps the same live app offer available in Number plans and App verification without changing country", async () => {
+it("keeps the same live app offer available in Virtual numbers & rentals and SMS OTP verification without changing country", async () => {
   const otp: ExplorerItem = {
     id: `otp-${"a".repeat(24)}`, category: "verification", name: "WhatsApp", description: "Live offer",
     tag: "Messaging", artwork: { kind: "brand", name: "whatsapp" }, source: "live", coverage: "catalog-country",
@@ -78,9 +78,9 @@ it("keeps the same live app offer available in Number plans and App verification
   expect(await screen.findByRole("button", { name: /WhatsApp.*1 option/ })).toBeTruthy();
   const numberSection = screen.getByRole("region", { name: "Apps for single-use numbers" });
   expect(within(numberSection).getByRole("link", { name: "Choose service" }).getAttribute("href")).toBe(`${otp.action?.href}&from=numbers`);
-  expect(screen.getByText(/App verification focuses on those same app-specific offers/)).toBeTruthy();
+  expect(screen.getByText(/SMS OTP verification focuses on those same app-specific offers/)).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Browse app-specific SMS" }));
-  expect(screen.getByRole("heading", { level: 1, name: "App verification" })).toBeTruthy();
+  expect(screen.getByRole("heading", { level: 1, name: "SMS OTP verification" })).toBeTruthy();
   const card = (await screen.findByRole("heading", { name: "WhatsApp" })).closest("article")!;
   expect(within(card).getByRole("link", { name: "Choose service" }).getAttribute("href")).toBe(otp.action?.href);
   expect(new URLSearchParams(window.location.search).get("country")).toBe("ng");

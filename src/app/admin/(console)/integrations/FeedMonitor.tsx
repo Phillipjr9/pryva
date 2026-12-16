@@ -11,7 +11,7 @@ export function FeedMonitor({ feeds, disabled }: { feeds: Feeds; disabled: boole
   const [pending, setPending] = useState("");
   const [results, setResults] = useState<Record<string, string>>({});
   const reload = () => startTransition(() => router.refresh());
-  async function check(id: string, action: "balance" | "refresh") {
+  async function check(id: string, action: "balance" | "refresh" | "offers") {
     const key = `${id}:${action}`;
     setPending(key);
     let message = "Check unavailable. Try again later.";
@@ -45,6 +45,9 @@ export function FeedMonitor({ feeds, disabled }: { feeds: Feeds; disabled: boole
           </div>
           <p className="text-meta text-ink-2">Last published: {feed.published ? <time dateTime={feed.published}>{new Date(feed.published).toUTCString()}</time> : "—"}</p>
           {feed.configured && !disabled && <div className="flex flex-wrap gap-2">
+            {feed.id === "otp" && <button disabled={!!pending || updating} onClick={() => check(feed.id, "offers")} className="btn btn-ghost">
+              {pending === "otp:offers" ? "Checking…" : "Check Nigeria SMS offers"}
+            </button>}
             {(["balance", "refresh"] as const).map(action => feed[action] && (
               <button key={action} disabled={!!pending || updating} onClick={() => check(feed.id, action)} className="btn btn-ghost disabled:opacity-50">
                 {pending === `${feed.id}:${action}` ? "Checking…" : action === "balance" ? "Check balance" : "Refresh if due"}
@@ -52,6 +55,7 @@ export function FeedMonitor({ feeds, disabled }: { feeds: Feeds; disabled: boole
             ))}
           </div>}
           <div role="status" className="text-meta text-ink-2">
+            <p>{results[`${feed.id}:offers`]}</p>
             <p className="font-semibold">{results[`${feed.id}:balance`]}</p>
             <p>{results[`${feed.id}:refresh`]}</p>
           </div>

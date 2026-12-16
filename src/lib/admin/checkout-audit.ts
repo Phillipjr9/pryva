@@ -2,7 +2,7 @@ import "server-only";
 import { financialActionsUnavailable } from "@/lib/platform/financial-environment";
 import { persistentDatabaseConfigured } from "@/lib/platform/database-config";
 import { blocked, type Lane, type Source } from "@/lib/services/sales-controls";
-import { isBitcallConfigured } from "@/lib/providers/bitcall";
+import { bitcallConfigurationIssues } from "@/lib/providers/bitcall";
 import { isFleexaConfigured } from "@/lib/providers/fleexa";
 import { isSmmPanelConfigured } from "@/lib/providers/smm-panel";
 import { isBulkaccConfigured } from "@/lib/providers/bulkacc";
@@ -30,8 +30,9 @@ export function checkoutAudit(paused: readonly string[] | null) {
     if (paused && blocked(paused, lane, source)) issues.push(paused.includes(lane) ? "Service paused" : "Supplier paused");
     rows.push({ name, issues });
   }
-  add("Bitcall · verification", "otp", isBitcallConfigured());
-  add("Bitcall · eSIM", "esim", isBitcallConfigured(), "source:bitcall");
+  const bitcall = bitcallConfigurationIssues();
+  add("Bitcall · SMS OTP verification", "otp", true, "source:bitcall", bitcall);
+  add("Bitcall · eSIM", "esim", true, "source:bitcall", bitcall);
   add("Fleexa · rentals", "rentals", isFleexaConfigured());
   add("Fleexa · proxies", "proxies", isFleexaConfigured());
   add("SMM · social", "social", isSmmPanelConfigured());

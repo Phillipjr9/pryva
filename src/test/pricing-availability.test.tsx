@@ -36,7 +36,7 @@ const priced = plans.filter((plan) => PRICED_SERVICES.includes(plan.service));
 vi.stubEnv("DATABASE_URL", "postgres://mock.invalid/db");
 vi.stubEnv("VERCEL_ENV", "production");
 vi.stubEnv("BITCALL_KEY_ID", "ak_live_test_only");
-vi.stubEnv("BITCALL_API_SECRET", "test-only");
+vi.stubEnv("BITCALL_API_SECRET", "ab".repeat(64));
 vi.stubEnv("FLEEXA_API_KEY", "test-only");
 const markup = renderToStaticMarkup(<PricingPage />);
 vi.unstubAllEnvs();

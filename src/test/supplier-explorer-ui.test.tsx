@@ -15,10 +15,10 @@ describe("service explorer live listings", () => {
       return Promise.resolve({ ok: true, json: async () => ({ ok: true, country: "us", live: true, items: [] }) });
     }));
     render(<ServiceExplorer initialCountry="us" initialCategory="verification" />);
-    expect(await screen.findByText(/Loading app verification listings/)).toBeTruthy();
+    expect(await screen.findByText(/Loading SMS OTP verification listings/)).toBeTruthy();
     expect(screen.queryByText(/0 listings · United States selected/)).toBeNull();
     expect(screen.queryByText("No listings match these filters")).toBeNull();
-    expect(screen.queryByText(/No app verification listings were reported/)).toBeNull();
+    expect(screen.queryByText(/No SMS OTP verification listings were reported/)).toBeNull();
     await act(async () => { finishOtp({ ok: true, json: async () => ({ ok: true, country: "us", live: true, items: [{
       id: "otp-sample", category: "verification", name: "WhatsApp", description: "Live offer", tag: "Messaging",
       artwork: { kind: "service", name: "numbers" }, source: "live", coverage: "catalog-country", stock: 7, myUnits: null, price: null, action: null,
@@ -30,7 +30,7 @@ describe("service explorer live listings", () => {
   it("shows a genuine empty result only after a successful verification read", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: async () => ({ ok: true, country: "us", live: true, items: [] }) }));
     render(<ServiceExplorer initialCountry="us" initialCategory="verification" />);
-    expect(await screen.findByText(/No app verification listings were reported for United States/)).toBeTruthy();
+    expect(await screen.findByText(/No SMS OTP verification listings were reported for United States/)).toBeTruthy();
     expect(screen.getByText(/0 listings · United States selected/)).toBeTruthy();
   });
 
@@ -39,9 +39,9 @@ describe("service explorer live listings", () => {
       status: 503, headers: { "content-type": "application/json", "retry-after": "10" },
     })));
     render(<ServiceExplorer initialCountry="us" initialCategory="verification" />);
-    expect(await screen.findByText(/App verification listings are unavailable right now/)).toBeTruthy();
+    expect(await screen.findByText(/SMS OTP verification listings are unavailable right now/)).toBeTruthy();
     expect(screen.queryByText(/0 listings · United States selected/)).toBeNull();
-    expect(screen.queryByText(/No app verification listings were reported/)).toBeNull();
+    expect(screen.queryByText(/No SMS OTP verification listings were reported/)).toBeNull();
     expect(screen.getByRole("button", { name: "Retry" })).toBeTruthy();
   });
 
@@ -220,7 +220,7 @@ describe("service explorer live listings", () => {
     const broken = vi.fn().mockResolvedValue({ ok: false, status: 503, json: async () => ({ error: "nope", reason: "unavailable" }) });
     vi.stubGlobal("fetch", broken);
     render(<ServiceExplorer initialCountry="us" initialCategory="verification" />);
-    expect(await screen.findByRole("heading", { name: /Explore App verification/i })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: /Explore SMS OTP verification/i })).toBeTruthy();
     expect(screen.queryByText(/couldn&apos;t be loaded/)).toBeNull();
     expect(screen.queryByText(/couldn't be loaded/)).toBeNull();
     expect(await screen.findByRole("button", { name: "Retry" }, { timeout: 5000 })).toBeTruthy();

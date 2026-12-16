@@ -7,8 +7,8 @@ export function isNamedGiftCard(name: string): boolean {
 
 export type DigitalFamily = Extract<ServiceId, "esim" | "subscriptions" | "games" | "topups" | "gift-cards" | "prepaid" | "accounts" | "data" | "numbers" | "verification" | "social" | "proxies">;
 export const DIGITAL_FAMILY_LABELS: Record<DigitalFamily, string> = {
-  accounts: "Social & Digital Accounts", data: "Mobile data & airtime", numbers: "Number plans",
-  verification: "App verification", social: "Social promotion", proxies: "Proxies",
+  accounts: "Social & Digital Accounts", data: "Mobile data & airtime", numbers: "Virtual numbers & rentals",
+  verification: "SMS OTP verification", social: "Social media boosts", proxies: "Proxies",
   esim: "Travel eSIM", subscriptions: "Subscription", games: "Games & gaming",
   topups: "Account top-up", "gift-cards": "Gift card & store credit", prepaid: "Prepaid & finance",
 };

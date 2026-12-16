@@ -93,7 +93,7 @@ describe("service explorer resilience", () => {
     expect(within(unsafeCard).getByRole("button", { name: "Purchasing locked" })).toHaveProperty("disabled", true);
     expect(screen.queryByText("Malformed app")).toBeNull();
     expect(screen.getByText(/Some live listings could not be loaded/)).toBeTruthy();
-    expect(screen.getByText(/Affected: App verification/)).toBeTruthy();
+    expect(screen.getByText(/Affected: SMS OTP verification/)).toBeTruthy();
     expect(screen.queryByText(/Supplier listings loaded/)).toBeNull();
   });
 

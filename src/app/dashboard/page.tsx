@@ -25,19 +25,20 @@ export const metadata: Metadata = { title: "Dashboard" };
 export const dynamic = "force-dynamic";
 
 const quickBuys = [
-  { label: "Number plans", note: "App-specific & general plans", href: "/dashboard/services?country=ng&category=numbers", category: "numbers" },
-  { label: "Social boosts", note: "Followers, likes & views", href: "/dashboard/services?country=ng&category=social", category: "social" },
-  { label: "eSIM data", note: "Travel data plans", href: "/dashboard/services?country=ng&category=esim", category: "esim" },
+  { label: "SMS OTP verification", note: "One-time SMS for a selected app", href: "/dashboard/services?country=ng&category=verification", category: "verification" },
+  { label: "Virtual numbers & rentals", note: "App-specific & general plans", href: "/dashboard/services?country=ng&category=numbers", category: "numbers" },
+  { label: "Social media boosts", note: "Followers, likes & views", href: "/dashboard/services?country=ng&category=social", category: "social" },
+  { label: "eSIM data plans", note: "Travel data plans", href: "/dashboard/services?country=ng&category=esim", category: "esim" },
   { label: "Residential proxies", note: "Clean rotating IP pools", href: "/dashboard/services?country=ng&category=proxies", category: "proxies" },
   { label: "Social & Digital Accounts", note: "Social media, email & aged listings", href: "/dashboard/accounts", category: "accounts" },
-  { label: "Games & gaming", note: "Games, keys & credits", href: "/dashboard/services?category=games", category: "games" },
-  { label: "Account top-ups", note: "Game & account credits", href: "/dashboard/services?category=topups", category: "topups" },
-  { label: "Gift cards", note: "Vouchers & app stores", href: "/dashboard/services?category=gift-cards", category: "gift-cards" },
-  { label: "Subscriptions", note: "Entertainment & tools", href: "/dashboard/services?category=subscriptions", category: "subscriptions" },
-  { label: "Prepaid & finance", note: "Prepaid products & cards", href: "/dashboard/services?category=prepaid", category: "prepaid" },
+  { label: "Game keys & credits", note: "Games, keys & credits", href: "/dashboard/services?category=games", category: "games" },
+  { label: "Top-ups & Telegram Stars", note: "Game & account credits", href: "/dashboard/services?category=topups", category: "topups" },
+  { label: "Gift cards & vouchers", note: "Vouchers & app stores", href: "/dashboard/services?category=gift-cards", category: "gift-cards" },
+  { label: "Digital subscriptions", note: "Entertainment & tools", href: "/dashboard/services?category=subscriptions", category: "subscriptions" },
+  { label: "Prepaid cards", note: "Prepaid products & cards", href: "/dashboard/services?category=prepaid", category: "prepaid" },
   { label: "Mobile data & airtime", note: "MTN, Airtel, Glo & 9mobile", href: "/dashboard/services?category=data", category: "data" },
-  { label: "Temporary inbox", note: "Free disposable email", href: "/dashboard/inbox", category: "email" },
-  { label: "Bulk orders", note: "Volume basket discounts", href: "/dashboard/bulk-orders", category: "tools" },
+  { label: "Temporary email inbox", note: "Free disposable email", href: "/dashboard/inbox", category: "email" },
+  { label: "Bulk orders", note: "Order multiple numbers", href: "/dashboard/bulk-orders", category: "tools" },
 ] as const;
 
 function statusStyle(status: string) {

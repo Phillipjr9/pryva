@@ -6,7 +6,6 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import dynamic from "next/dynamic";
 import { CommandPaletteTrigger } from "@/components/command/CommandPaletteTrigger";
 import { NotificationBell } from "@/components/notifications/NotificationBell";
-import { ServiceGlyph } from "@/components/ServiceGlyph";
 import { NavIcon, type NavArt } from "@/components/dashboard/NavIcon";
 import { BrandLockup } from "@/components/brand/BrandLockup";
 import { Menu } from "@/components/icons";
@@ -25,25 +24,7 @@ const CommandPalette = dynamic(() => import("@/components/command/CommandPalette
 type NavItem = {
   href: string;
   label: string;
-  icon?: (props: { className?: string }) => ReactNode;
-  /** A flat glyph for a dashboard destination (see `NavIcon`). */
-  nav?: NavArt;
-  art?:
-    | "numbers"
-    | "esim"
-    | "email-otp"
-    | "accounts"
-    | "data"
-    | "games"
-    | "topups"
-    | "prepaid"
-    | "gift-cards"
-    | "bulk"
-    | "scheduled"
-    | "proxies"
-    | "subscriptions"
-    | "app-verification"
-    | "social-promotion";
+  nav: NavArt;
   /** Category links enter the country-first hub, rather than bypassing it. */
   category?: ExplorerCategory;
 };
@@ -57,7 +38,7 @@ const navGroups: Array<{ label: string; items: NavItem[] }> = [
       { href: "/dashboard/wallet", label: "Wallet", nav: "wallet" },
       // Free, and the only thing on this list that is: one inbox a day, nothing
       // retained. It sits under Manage rather than Buy because no money moves.
-      { href: "/dashboard/services", label: "Temporary inbox", nav: "inbox", category: "email" },
+      { href: "/dashboard/services", label: "Temporary email inbox", nav: "inbox", category: "email" },
       // Inviting a friend is not a purchase and not a setting: it sits under
       // Manage because it is about the account, and it costs nothing to open.
       { href: "/dashboard/referrals", label: "Refer & earn", nav: "referrals" },
@@ -67,20 +48,20 @@ const navGroups: Array<{ label: string; items: NavItem[] }> = [
     label: "Buy",
     items: [
       { href: "/dashboard/services", label: "Marketplace", nav: "services" },
-      { href: "/dashboard/services", label: "Number plans", art: "numbers", category: "numbers" },
-      { href: "/dashboard/services", label: "eSIM", art: "esim", category: "esim" },
-      { href: "/dashboard/services", label: "Mobile data & airtime", art: "data", category: "data" },
-      { href: "/dashboard/accounts", label: "Social & Digital Accounts", art: "accounts" },
-      { href: "/dashboard/services", label: "Subscriptions", art: "subscriptions", category: "subscriptions" },
-      { href: "/dashboard/services", label: "Games & gaming", art: "games", category: "games" },
-      { href: "/dashboard/services", label: "Account top-ups", art: "topups", category: "topups" },
-      { href: "/dashboard/services", label: "Gift cards", art: "gift-cards", category: "gift-cards" },
-      { href: "/dashboard/services", label: "Prepaid & finance", art: "prepaid", category: "prepaid" },
-      { href: "/dashboard/services", label: "App-specific SMS", art: "app-verification", category: "verification" },
-      { href: "/dashboard/services", label: "Social promotion", art: "social-promotion", category: "social" },
-      { href: "/dashboard/proxies", label: "Proxies", art: "proxies" },
-      { href: "/dashboard/bulk-orders", label: "Bulk Orders", art: "bulk" },
-      { href: "/dashboard/scheduled", label: "Scheduled", art: "scheduled" },
+      { href: "/dashboard/services", label: "Virtual numbers & rentals", nav: "numbers", category: "numbers" },
+      { href: "/dashboard/services", label: "eSIM data plans", nav: "esim", category: "esim" },
+      { href: "/dashboard/services", label: "Mobile data & airtime", nav: "data", category: "data" },
+      { href: "/dashboard/accounts", label: "Social & Digital Accounts", nav: "accounts" },
+      { href: "/dashboard/services", label: "Digital subscriptions", nav: "subscriptions", category: "subscriptions" },
+      { href: "/dashboard/services", label: "Game keys & credits", nav: "games", category: "games" },
+      { href: "/dashboard/services", label: "Top-ups & Telegram Stars", nav: "topups", category: "topups" },
+      { href: "/dashboard/services", label: "Gift cards & vouchers", nav: "gift-cards", category: "gift-cards" },
+      { href: "/dashboard/services", label: "Prepaid cards", nav: "prepaid", category: "prepaid" },
+      { href: "/dashboard/services", label: "SMS OTP verification", nav: "app-verification", category: "verification" },
+      { href: "/dashboard/services", label: "Social media boosts", nav: "social-promotion", category: "social" },
+      { href: "/dashboard/proxies", label: "Residential proxies", nav: "proxies" },
+      { href: "/dashboard/bulk-orders", label: "Bulk Orders", nav: "bulk" },
+      { href: "/dashboard/scheduled", label: "Scheduled", nav: "scheduled" },
     ],
   },
   {
@@ -228,7 +209,6 @@ export function DashboardShell({
     (item.href !== "/dashboard/services" || (item.category ? item.category === selectedCategory : !selectedCategory));
 
   function renderNavItem(item: NavItem) {
-    const Icon = item.icon;
     const active = isItemActive(item);
     const categoryParams = new URLSearchParams();
     if (selectedCountry) categoryParams.set("country", selectedCountry);
@@ -248,13 +228,7 @@ export function DashboardShell({
           active ? "bg-lav-100/80 text-lav-800" : "text-ink-2 hover:bg-white hover:text-ink"
         }`}
       >
-        {item.art ? (
-          <span aria-hidden="true"><ServiceGlyph service={item.art} size="xs" className="overflow-hidden rounded-[5px]" /></span>
-        ) : item.nav ? (
-          <NavIcon name={item.nav} />
-        ) : (
-          Icon && <Icon className={`h-4 w-4 ${active ? "text-lav-700" : "text-ink-3"}`} />
-        )}
+        <NavIcon name={item.nav} />
         {item.label}
         {badge ? (
           <span className="ml-auto rounded-full bg-lav-700 px-1.5 py-0.5 text-micro font-bold text-white">

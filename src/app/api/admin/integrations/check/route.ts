@@ -17,7 +17,9 @@ export async function POST(request: Request) {
   const params = new URL(request.url).searchParams;
   const feed = monitoredFeeds().find(item => item.id === params.get("feed"));
   const action = params.get("action");
-  const run = action === "balance" ? feed?.balance : action === "refresh" ? feed?.refresh : null;
+  const run = action === "offers" && feed?.id === "otp"
+    ? async () => (await import("@/lib/admin/otp-check")).checkNigeriaOtp()
+    : action === "balance" ? feed?.balance : action === "refresh" ? feed?.refresh : null;
   if (!feed?.configured || !run) return reply("Check unavailable.", 400);
   const budget = await limit(`admin-feed:${feed.id}:${action}`);
   if (budget.unavailable || !budget.allowed) return reply("Please wait 30 seconds before checking again.", budget.unavailable ? 503 : 429);
@@ -29,8 +31,11 @@ export async function POST(request: Request) {
     }
     if ("partial" in result && result.partial) return reply("Partial or stale listings. Recheck status shortly.");
     return reply("Catalogue read complete. Background refreshes may still be running.");
-  } catch {
+  } catch (error) {
     if (action === "balance") await recordBalance(feed.id, balanceFailure).catch(() => undefined);
+    if ((feed.id === "otp" || feed.id === "esim") && error instanceof Error && "code" in error && error.code === "INVALID_API_KEY") {
+      return reply("Access rejected. Verify the live key pair, revocation status and IP restrictions.", 502);
+    }
     return reply("Check failed. Verify supplier access and retry later.", 502);
   }
 }

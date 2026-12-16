@@ -15,9 +15,9 @@ it("lists the most ordered services before other categories without fetching inv
   const fetcher = vi.fn(async (url: string) => Response.json({ ok: true, country: "ng", live: true, items: [], nextCursor: null, url }));
   vi.stubGlobal("fetch", fetcher);
   render(<ServiceExplorer initialCountry="ng" initialCategory={null} enableDigitalCatalogue topCategories={["social", "esim"]} />);
-  const first = screen.getByRole("button", { name: "Social promotion" });
+  const first = screen.getByRole("button", { name: "Social media boosts" });
   expect(screen.getByRole("heading", { name: "Most ordered" })).toBeTruthy();
-  expect(first.compareDocumentPosition(screen.getByRole("button", { name: "eSIM" })) & 4).toBeTruthy();
+  expect(first.compareDocumentPosition(screen.getByRole("button", { name: "eSIM data plans" })) & 4).toBeTruthy();
   expect(fetcher).not.toHaveBeenCalled();
   fireEvent.click(first);
   await waitFor(() => expect(fetcher).toHaveBeenCalled());
@@ -33,7 +33,7 @@ it("keeps earlier live offers when fetching the next page", async () => {
   });
   vi.stubGlobal("fetch", fetcher);
   render(<ServiceExplorer initialCountry="ng" initialCategory="verification" topCategories={[]} />);
-  fireEvent.click(await screen.findByRole("button", { name: "Load more: App verification" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Load more: SMS OTP verification" }));
   expect(await screen.findByRole("heading", { name: "Second app" })).toBeTruthy();
   expect(screen.getByRole("heading", { name: "First app" })).toBeTruthy();
   expect(fetcher).toHaveBeenCalledTimes(2);

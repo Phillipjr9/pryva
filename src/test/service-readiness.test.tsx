@@ -121,8 +121,8 @@ describe("service readiness", () => {
 
 describe("the hub's arrangement", () => {
   const readiness = [
-    { id: "proxies" as const, label: "Proxies", state: "unavailable" as const, detail: "No proxy supplier is connected, so nothing can be ordered." },
-    { id: "numbers" as const, label: "Number plans", state: "buy" as const, detail: "Single-use numbers and rentals are delivered automatically." },
+    { id: "proxies" as const, label: "Residential proxies", state: "unavailable" as const, detail: "No proxy supplier is connected, so nothing can be ordered." },
+    { id: "numbers" as const, label: "Virtual numbers & rentals", state: "buy" as const, detail: "Single-use numbers and rentals are delivered automatically." },
     { id: "data" as const, label: "Mobile data", state: "paused" as const, detail: "Browse published Nigerian data plans and prices when available. Checkout and delivery are not connected yet." },
   ];
 
@@ -134,10 +134,10 @@ describe("the hub's arrangement", () => {
       (option) => option.textContent ?? "",
     );
     const index = (label: string) => chips.findIndex((text) => text.includes(label));
-    expect(index("Number plans")).toBeLessThan(index("Mobile data"));
-    expect(index("Mobile data")).toBeLessThan(index("Proxies"));
+    expect(index("Virtual numbers & rentals")).toBeLessThan(index("Mobile data"));
+    expect(index("Mobile data")).toBeLessThan(index("Residential proxies"));
     // Categories with no verdict from the server still appear, after the known ones.
-    expect(index("App verification")).toBeGreaterThan(index("Proxies"));
+    expect(index("SMS OTP verification")).toBeGreaterThan(index("Residential proxies"));
   });
 
   it("explains a category that cannot be ordered and offers a way to ask", () => {
@@ -145,7 +145,7 @@ describe("the hub's arrangement", () => {
     expect(screen.getByText(/No proxy supplier is connected/i)).toBeTruthy();
     const link = screen.getByRole("link", { name: "Ask about it" });
     expect(link.getAttribute("href")).toContain("/dashboard/support#ask=");
-    expect(decodeURIComponent(link.getAttribute("href")!)).toContain("Proxies");
+    expect(decodeURIComponent(link.getAttribute("href")!)).toContain("Residential proxies");
   });
 
   it("explains an empty data catalogue and offers help without inventing listings or enabling checkout", async () => {

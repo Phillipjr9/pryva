@@ -36,7 +36,7 @@ function catalogFetch(offers: Record<string, ExplorerItem[]>) {
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); window.localStorage.clear(); });
 
-describe("app-specific offers in Number plans", () => {
+describe("app-specific offers in Virtual numbers & rentals", () => {
   it("shows provider apps alongside the existing plans, preserving every pool and checkout link", async () => {
     const offers = [app("WhatsApp", "1"), app("WhatsApp", "2"), app("Signal", "3")];
     const fetchMock = catalogFetch({ ng: offers });

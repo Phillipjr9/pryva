@@ -10,10 +10,10 @@ it("keeps favourites account-specific and opens a category without making a purc
   fireEvent.click(screen.getByText(/Add to favourites/));
   view.unmount();
   const other = render(<SavedServices userId="two" />);
-  expect(screen.queryByText("eSIM")).toBeNull();
+  expect(screen.queryByText("eSIM data plans")).toBeNull();
   other.unmount();
   render(<SavedServices userId="one" onChoose={choose} />);
-  fireEvent.click(await screen.findByRole("button", { name: "eSIM" }));
+  fireEvent.click(await screen.findByRole("button", { name: "eSIM data plans" }));
   expect(choose).toHaveBeenCalledWith("esim");
 });
 it("ignores unrecognized stored values and clears recent visits", async () => {

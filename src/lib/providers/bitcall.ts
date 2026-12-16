@@ -170,11 +170,22 @@ export function bitcallApiSecret(): string | null {
   return value ? value : null;
 }
 
+/** Admin-only diagnostics: no credential fragments, exceptions or URLs. */
+export function bitcallConfigurationIssues(): string[] {
+  const issues: string[] = [];
+  const id = bitcallKeyId();
+  const secret = bitcallApiSecret();
+  if (!id) issues.push("BITCALL_KEY_ID is missing");
+  else if (productionGateway() && !/^ak_live_.+/.test(id)) issues.push("BITCALL_KEY_ID must be a live key in production");
+  if (!secret) issues.push("BITCALL_API_SECRET is missing");
+  else if (!/^[0-9a-f]{128}$/i.test(secret)) issues.push("BITCALL_API_SECRET must contain 128 hexadecimal characters");
+  try { gatewayBase(); } catch { issues.push("Invalid BITCALL_API_URL — use the default endpoint"); }
+  return issues;
+}
+
 /** Both halves are required, and production must never fulfill using a test key. */
 export function isBitcallConfigured(): boolean {
-  const id = bitcallKeyId();
-  if (!id || !bitcallApiSecret()) return false;
-  return !productionGateway() || (id.startsWith("ak_live_") && id.length > "ak_live_".length);
+  return bitcallConfigurationIssues().length === 0;
 }
 
 function productionGateway(): boolean {

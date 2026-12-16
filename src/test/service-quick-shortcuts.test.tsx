@@ -32,7 +32,7 @@ beforeEach(() => window.history.replaceState(null, "", "/dashboard/services"));
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); window.localStorage.clear(); });
 
 describe("quick app and product discovery", () => {
-  it("filters Number plans to the chosen app, retaining every pool, country and guarded checkout", async () => {
+  it("filters Virtual numbers & rentals to the chosen app, retaining every pool, country and guarded checkout", async () => {
     const whatsapp = [otp("WhatsApp", 1), otp("WhatsApp", 2)];
     const fetchMock = feeds({ ng: { verification: [...whatsapp, otp("Telegram", 3), otp("Verification number", 4)] } });
     vi.stubGlobal("fetch", fetchMock);
@@ -140,7 +140,7 @@ describe("quick app and product discovery", () => {
     window.history.pushState(null, "", "/dashboard/services?country=us&category=verification");
     fireEvent.popState(window);
     expect(screen.getByRole("searchbox", { name: "Search services" })).toHaveProperty("value", "");
-    expect(screen.getByRole("heading", { level: 1, name: "App verification" })).toBeTruthy();
+    expect(screen.getByRole("heading", { level: 1, name: "SMS OTP verification" })).toBeTruthy();
     expect(await within(await screen.findByRole("group", { name: "Quick app and product shortcuts" })).findByRole("button", { name: "Signal" })).toBeTruthy();
     expect(within(quick()).queryByRole("button", { name: "WhatsApp" })).toBeNull();
   });

@@ -1,3 +1,4 @@
+import { HomeReviews } from "@/components/site/HomeReviews";
 import Image from "next/image";
 import { SiteLink as Link } from "@/components/site/SiteLink";
 import type { Metadata } from "next";
@@ -730,6 +731,8 @@ export default function HomePage() {
           </div>
         </div>
       </section>
+
+      <HomeReviews />
 
       {/* ---------- FAQ ---------- */}
       <section id="faq" className="pb-16 sm:pb-24">

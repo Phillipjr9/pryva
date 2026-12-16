@@ -22,3 +22,19 @@ it("separates disabled routes from missing offers without disclosing keys or pro
 it("flags inaccessible controls independently of provider settings", () => {
   expect(checkoutAudit(null).global.join(" ")).toContain("0049");
 });
+
+it("distinguishes missing, test and malformed OTP settings without exposing credentials", () => {
+  vi.stubEnv("VERCEL_ENV", "production");
+  vi.stubEnv("BITCALL_KEY_ID", "ak_test_private");
+  vi.stubEnv("BITCALL_API_SECRET", "private-fixture");
+  vi.stubEnv("BITCALL_API_URL", "https://invalid.example");
+  const problems = () => checkoutAudit([]).rows.find(row => row.name.includes("SMS OTP"))!.issues;
+  expect(problems()).toHaveLength(3);
+  expect(problems().join(" ")).not.toContain("private");
+  vi.stubEnv("BITCALL_KEY_ID", "ak_live_fixture");
+  vi.stubEnv("BITCALL_API_SECRET", "a".repeat(128));
+  vi.stubEnv("BITCALL_API_URL", "");
+  expect(problems()).toEqual([]);
+  vi.stubEnv("BITCALL_KEY_ID", "");
+  expect(problems()).toEqual(["BITCALL_KEY_ID is missing"]);
+});
