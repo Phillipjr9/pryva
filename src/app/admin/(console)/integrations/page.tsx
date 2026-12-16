@@ -1,3 +1,4 @@
+import { checkoutAudit } from "@/lib/admin/checkout-audit";
 import { savedChecks } from "@/lib/admin/feed-warnings";
 import { controlList, readControls } from "@/lib/services/sales-controls";
 import { SalesPanel } from "./SalesPanel";
@@ -13,6 +14,7 @@ export const metadata = { title: "Integrations" };
 export default async function IntegrationsPage() {
   await requireAdmin("/admin/integrations");
   const [feeds, state, checks] = await Promise.all([readMonitor(), readControls(), savedChecks()]);
+  const audit = checkoutAudit(state?.paused ?? null);
   const failed = feeds.filter(feed => feed.status === "Retry cooldown" || feed.status === "Store unavailable");
   const balances = feeds.filter(feed => feed.configured && feed.balance);
   return (
@@ -26,6 +28,18 @@ export default async function IntegrationsPage() {
           <Link key={path} href={`/admin/${path}`} prefetch={false} className="rounded-full border border-line bg-white px-4 py-2 hover:border-lav-300">{title}</Link>
         ))}
       </nav>
+      <section className="card space-y-3 p-4 sm:p-5">
+        <h2 className="text-lg font-semibold">Checkout configuration</h2>
+        <p className="text-meta text-ink-2">This deployment only. Global restrictions override every row. These checks do not verify credentials, balances, stock or delivery.</p>
+        {audit.global.map(reason => <p key={reason} className="font-medium text-red-700">{reason}</p>)}
+        <p className="text-sm">Paystack key mode: {audit.payment} · Resend settings: {audit.email ? "present" : "incomplete"}</p>
+        <dl className="divide-y divide-line text-sm">{audit.rows.map(row => (
+          <div key={row.name} className="grid gap-1 py-2 sm:grid-cols-2">
+            <dt className="font-medium">{row.name}</dt>
+            <dd className={row.issues.length ? "text-amber-800" : "text-ink-2"}>{row.issues.join(" · ") || "No local configuration issue detected"}</dd>
+          </div>
+        ))}</dl>
+      </section>
       <section className="card space-y-3 p-4 sm:p-5">
         <h2 className="text-lg font-semibold">Funding & feed alerts</h2>
         <p className="text-meta text-ink-2">Last saved checks, not live balances. Nightly checks are best effort. Warnings do not pause orders automatically.</p>

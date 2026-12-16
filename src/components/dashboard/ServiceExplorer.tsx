@@ -67,11 +67,11 @@ const POPULAR_COUNTRIES = [
   { code: "gh", name: "Ghana", desc: "Regional African plans" },
 ];
 
-export function ServiceCard({ item, countryName }: { item: ExplorerItem; countryName: string }) {
+export function ServiceCard({ item, countryName, demo = false }: { item: ExplorerItem; countryName: string; demo?: boolean }) {
   const coverage = item.source === "live"
       ? (item.coverage === "catalog-country" ? `Reported region: ${countryName}` : item.coverage === "unconfirmed" ? "Country coverage unconfirmed" : "Not country-specific")
       : item.coverage === "catalog-country" ? `Catalog region: ${countryName}` : item.coverage === "unconfirmed" ? "Country coverage unconfirmed" : "Not filtered by country";
-  const noAction = item.orderingPaused ? "Ordering paused" : item.category === "verification" && item.source === "live"
+  const noAction = demo ? "Preview only" : item.orderingPaused ? "Ordering paused" : item.category === "verification" && item.source === "live"
     ? "Purchasing locked"
     : item.source === "live" ? "Ordering paused" : "Not available";
   const action = item.action;
@@ -167,8 +167,9 @@ function numberPlansOffer(item: ExplorerItem, countryCode: string): ExplorerItem
 /** The verification feed is also the app-specific part of Number plans. Keep
  * its status separate from rentals and retain every offer's own checkout link. */
 function NumberAppOffers({
-  countryName, countryCode, feed, pending, search, shortcutKey, retryBlocked, onRetry,
+  demo, countryName, countryCode, feed, pending, search, shortcutKey, retryBlocked, onRetry,
 }: {
+  demo: boolean;
   countryName: string;
   countryCode: string;
   feed: LiveState | null;
@@ -240,7 +241,7 @@ function NumberAppOffers({
               </h4>
               {open && <div id={panelId} className="border-t border-line p-2.5">
                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
-                  {group.items.slice(0, limit).map((item) => <ServiceCard key={item.id} item={numberPlansOffer(item, countryCode)} countryName={countryName} />)}
+                  {group.items.slice(0, limit).map((item) => <ServiceCard demo={demo} key={item.id} item={numberPlansOffer(item, countryCode)} countryName={countryName} />)}
                 </div>
                 {limit < group.items.length && <button type="button" onClick={() => setVisibleOffers((current) => new Map(current).set(group.key, limit + PAGE_SIZE))}
                   className="mt-3 rounded-full border border-line px-3 py-2 text-micro font-semibold text-ink-2">More options for {group.name} ({group.items.length - limit} remaining)</button>}
@@ -466,6 +467,7 @@ export function ServiceExplorer({
 
   const readinessById = useMemo(() => new Map(readiness.map((entry) => [entry.id, entry])), [readiness]);
   const selectedReadiness = category === "all" ? null : readinessById.get(category) ?? null;
+  const demo = readiness.some(entry => entry.state === "demo");
   const summary = readinessSummary(readiness);
 
 
@@ -567,7 +569,7 @@ export function ServiceExplorer({
       <p className="mt-2 text-meta text-ink-2">Browse current Nigerian data bundles by network, lowest published price first. Airtime listings are not connected yet. Purchases are not available from this catalogue yet.</p>
     </div>
     <button type="button" onClick={() => chooseCategory("all")} className="w-fit text-meta font-semibold text-lav-700 underline">Back to all services</button>
-    {selectedReadiness && selectedReadiness.state !== "buy" && selectedReadiness.state !== "free" ? (
+    {selectedReadiness && !demo && selectedReadiness.state !== "buy" && selectedReadiness.state !== "free" ? (
       <div role="note" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-white px-3.5 py-2.5 text-meta text-ink-2">
         <span>{selectedReadiness.detail}</span>
         <Link href={`/dashboard/support#ask=${encodeURIComponent(`When will ${selectedReadiness.label} be available to order?`)}`} className="shrink-0 font-semibold text-lav-700 underline underline-offset-2">Ask about it</Link>
@@ -608,7 +610,7 @@ export function ServiceExplorer({
         {(category === "all" || category === "accounts") && <p className="mt-3 text-meta leading-relaxed text-ink-2">
           Looking for paid email or social accounts? <Link href="/dashboard/accounts" className="font-semibold text-lav-700 underline underline-offset-2">Browse account listings</Link> without choosing a country. {category === "all" && <>For a free disposable address, <Link href="/dashboard/inbox" className="font-semibold text-lav-700 underline underline-offset-2">open the temporary inbox</Link>.</>}
         </p>}
-        {selectedReadiness && selectedReadiness.state !== "buy" && selectedReadiness.state !== "free" ? (
+        {selectedReadiness && !demo && selectedReadiness.state !== "buy" && selectedReadiness.state !== "free" ? (
           <div className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1.5 rounded-xl border border-line bg-white px-3.5 py-2.5 text-meta text-ink-2">
             <span className="min-w-0 flex-1">
               <strong className="font-semibold text-ink">{SERVICE_STATE_LABEL[selectedReadiness.state]}.</strong>{" "}
@@ -758,7 +760,7 @@ export function ServiceExplorer({
               </>
             )}
 
-            {category === "numbers" && (tag === "all" || tag === "Single use") && <NumberAppOffers
+            {category === "numbers" && (tag === "all" || tag === "Single use") && <NumberAppOffers demo={demo}
               key={`${country}:${quickSelection?.key ?? ""}`}
               countryName={selectedCountry.name}
               countryCode={selectedCountry.code}
@@ -813,7 +815,7 @@ export function ServiceExplorer({
                       {open && (
                         <div id={panelId} className="border-t border-line p-2.5 sm:p-3">
                           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 sm:gap-3 xl:grid-cols-3">
-                            {group.items.slice(0, limit).map((item) => <ServiceCard key={item.id} item={item} countryName={selectedCountry.name} />)}
+                            {group.items.slice(0, limit).map((item) => <ServiceCard demo={demo} key={item.id} item={item} countryName={selectedCountry.name} />)}
                           </div>
                           {limit < group.items.length && (
                             <div className="mt-3 text-center">
@@ -834,7 +836,7 @@ export function ServiceExplorer({
               </div>
             ) : (
               <div className="mt-3 grid grid-cols-1 gap-2 sm:mt-4 sm:grid-cols-2 sm:gap-3 xl:grid-cols-3">
-                {filtered.slice(0, visible).map((item) => <ServiceCard key={item.id} item={item} countryName={selectedCountry.name} />)}
+                {filtered.slice(0, visible).map((item) => <ServiceCard demo={demo} key={item.id} item={item} countryName={selectedCountry.name} />)}
               </div>
             )}
             {filtered.length === 0 && !verificationPending && (!verificationUnavailable || filtering) && (

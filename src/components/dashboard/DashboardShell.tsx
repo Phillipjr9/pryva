@@ -57,7 +57,7 @@ const navGroups: Array<{ label: string; items: NavItem[] }> = [
       { href: "/dashboard/wallet", label: "Wallet", nav: "wallet" },
       // Free, and the only thing on this list that is: one inbox a day, nothing
       // retained. It sits under Manage rather than Buy because no money moves.
-      { href: "/dashboard/services", label: "Temporary inbox", art: "email-otp", category: "email" },
+      { href: "/dashboard/services", label: "Temporary inbox", nav: "inbox", category: "email" },
       // Inviting a friend is not a purchase and not a setting: it sits under
       // Manage because it is about the account, and it costs nothing to open.
       { href: "/dashboard/referrals", label: "Refer & earn", nav: "referrals" },

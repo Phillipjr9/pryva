@@ -53,23 +53,26 @@ describe("service readiness", () => {
     expect(readiness.at(-1)?.state).toBe("preview");
   });
 
-  it("says ordering is paused when a supplier key is missing, not that the category is gone", () => {
+  it("distinguishes missing connections from working rental and verification routes", () => {
     config.preview = false;
     const readiness = readServiceReadiness();
     const numbers = readiness.find((entry) => entry.id === "numbers")!;
-    expect(numbers.state).toBe("paused");
+    expect(numbers.state).toBe("unavailable");
     expect(numbers.detail).toMatch(/not connected/i);
 
     config.fleexa = true;
-    const stillPaused = readServiceReadiness().find((entry) => entry.id === "numbers")!;
-    expect(stillPaused.state).toBe("paused");
+    const rentals = readServiceReadiness().find((entry) => entry.id === "numbers")!;
+    expect(rentals.state).toBe("buy");
+    expect(rentals.detail).toMatch(/rental/i);
+    expect(serviceConfigured("numbers")).toBe(true);
 
     config.bitcall = true;
     const live = readServiceReadiness().find((entry) => entry.id === "numbers")!;
     expect(live.state).toBe("buy");
+    expect(readServiceReadiness().find(entry => entry.id === "verification")?.state).toBe("buy");
   });
 
-  it("marks proxies ready from the configured supplier while keeping unfinished data and subscriptions paused", () => {
+  it("marks proxies ready from the configured supplier while keeping unfinished data and subscriptions browse-only", () => {
     config.preview = false;
     config.fleexa = true;
     const states = new Map(readServiceReadiness().map((entry) => [entry.id, entry]));
@@ -78,7 +81,7 @@ describe("service readiness", () => {
     expect(serviceConfigured("proxies")).toBe(true);
     expect(laneConfigured("proxies")).toBe(true);
     for (const id of ["data", "subscriptions"] as const) {
-      expect(states.get(id)?.state).toBe("paused");
+      expect(states.get(id)?.state).toBe("preview");
       expect(serviceConfigured(id)).toBe(false);
       expect(laneConfigured(id)).toBe(false);
     }
@@ -94,11 +97,11 @@ describe("service readiness", () => {
     config.accounts = true;
     vi.stubEnv("VERCEL_ENV", "preview");
     const states = new Map(readServiceReadiness().map((entry) => [entry.id, entry.state]));
-    for (const id of ["social", "numbers", "esim", "accounts", "tools", "email"] as const) expect(states.get(id)).toBe("paused");
+    for (const id of ["social", "numbers", "esim", "accounts", "tools", "email"] as const) expect(states.get(id)).toBe("demo");
   });
 
   it("keeps the free inbox free on a persistent database and unavailable in the preview", () => {
-    expect(readServiceReadiness().find((entry) => entry.id === "email")!.state).toBe("paused");
+    expect(readServiceReadiness().find((entry) => entry.id === "email")!.state).toBe("demo");
     config.preview = false;
     expect(readServiceReadiness().find((entry) => entry.id === "email")!.state).toBe("free");
   });

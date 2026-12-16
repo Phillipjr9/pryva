@@ -51,6 +51,7 @@ export function serviceConfigured(id: ServiceId): boolean {
   // These families still lack complete purchase/fulfilment routes. Proxies
   // have a dedicated API adapter and are gated again by live status/plans at checkout.
   if (id === "data" || id === "subscriptions") return false;
+  if (id === "numbers") return supplierConfigured("bitcall") || supplierConfigured("fleexa");
   const { sale } = serviceById(id);
   switch (sale.kind) {
     case "supplier":

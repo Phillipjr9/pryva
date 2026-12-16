@@ -77,14 +77,6 @@ const DETAIL: Record<ServiceId, Copy> = {
         : "Bulk and scheduled tools need deliverable plans before they can place anything.",
 };
 
-/**
- * The verdict, from the sale rule alone.
- *
- * `preview` is the one state that is not about a supplier: the listings exist and
- * can be read, but there is no purchase path to open. A supplier-gated family is
- * `paused` — not `unavailable` — when the key is missing, because the catalogue
- * and the pricing are still real.
- */
 function stateFor(sale: SaleRule, context: Context): ServiceState {
   switch (sale.kind) {
     case "catalogue":
@@ -92,7 +84,7 @@ function stateFor(sale: SaleRule, context: Context): ServiceState {
     case "free":
       return context.preview ? "paused" : "free";
     case "supplier":
-      return context.supplier(sale.source) ? "buy" : "paused";
+      return context.supplier(sale.source) ? "buy" : "unavailable";
     case "none":
       return "unavailable";
   }
@@ -107,15 +99,15 @@ export function readServiceReadiness(): ServiceReadinessEntry[] {
     supplier: (source) => !preview && supplierConfigured(source),
   };
 
-  const entries: ServiceReadinessEntry[] = SERVICES.map((service) => ({
-    id: service.id,
-    label: service.label,
-    // Data and general subscriptions still have no full customer purchase path.
-    // Proxies are separately connected to the live Fleexa proxy API and rechecked at checkout.
-    state: service.id === "data" || service.id === "subscriptions"
-      ? "paused" : stateFor(service.sale, context),
-    detail: DETAIL[service.id](context),
-  }));
+  const entries = SERVICES.map<ServiceReadinessEntry>(({ id, label, sale }) => {
+    if (preview) return { id, label, state: "demo", detail: "This is a read-only preview. No purchases or payments can be made here." };
+    const detail = DETAIL[id](context);
+    if (id === "data" || id === "subscriptions") return { id, label, state: "preview", detail };
+    if (id === "numbers" && !context.supplier("bitcall") && context.supplier("fleexa")) {
+      return { id, label, state: "buy", detail: "Eligible rental plans can be ordered. Single-use numbers are not connected." };
+    }
+    return { id, label, state: stateFor(sale, context), detail };
+  });
 
   return orderByReadiness(entries);
 }

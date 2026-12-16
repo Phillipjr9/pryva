@@ -55,7 +55,7 @@ export async function salesPaused(lane: Lane | Lane[], source?: Source) {
   return !state || (Array.isArray(lane) ? lane : [lane]).some(key => blocked(state.paused, key, source));
 }
 export async function applySalesControls(entries: ServiceReadinessEntry[]) {
-  if (!persistentDatabaseConfigured()) return entries;
+  if (!persistentDatabaseConfigured() || entries.every(entry => entry.state === "demo")) return entries;
   const state = await readControls();
   const paused = state?.paused ?? Object.keys(switches);
   const categories: Partial<Record<ServiceReadinessEntry["id"], Lane[]>> = {
@@ -63,7 +63,14 @@ export async function applySalesControls(entries: ServiceReadinessEntry[]) {
     esim: ["esim"], proxies: ["proxies"], "gift-cards": ["codes"], topups: ["topups", "stars"],
     games: ["codes", "topups"], subscriptions: ["codes", "topups"],
   };
+  const { supplierConfigured } = await import("./service-config");
   return entries.map(entry => {
+    if (entry.id === "numbers" && entry.state === "buy") {
+      const otp = supplierConfigured("bitcall") && !blocked(paused, "otp");
+      const rental = supplierConfigured("fleexa") && !blocked(paused, "rentals");
+      if (!otp && !rental) return { ...entry, state: "paused" as const, detail: pausedMessage };
+      if (!otp) return { ...entry, detail: "Only eligible rental plans can be ordered right now." };
+    }
     const routes = categories[entry.id];
     if (!routes || !routes.every(lane => blocked(paused, lane))) return entry;
     return { ...entry, state: "paused" as const, detail: pausedMessage };

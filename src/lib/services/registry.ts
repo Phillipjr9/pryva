@@ -102,7 +102,7 @@ export type SupplierSource = "fleexa" | "smm" | "marketplace" | "bitcall";
 /**
  * What a family is allowed to promise.
  *
- * `catalogue` is deliberately not `none`: app-specific verification listings are
+ * `catalogue` is deliberately not `none`: digital listings are
  * browsable, and saying "not connected" would understate what a customer sees.
  */
 export type SaleRule =
@@ -151,8 +151,9 @@ export const SERVICES: readonly ServiceDefinition[] = [
     id: "verification",
     label: "App verification",
     description: "App-specific numbers for receiving SMS verification codes",
-    sale: { kind: "catalogue" },
+    sale: { kind: "supplier", source: "bitcall" },
     lane: null,
+    sellsInto: ["numbers"],
     orderServices: [],
     deliveryMinutes: null,
     retry: null,
