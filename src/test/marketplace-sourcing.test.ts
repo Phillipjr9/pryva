@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+vi.mock("@/lib/services/accounts/recovery-budget", () => ({ accountRecoveryBudget: async () => ({ allowed: true }) }));
+const funds = vi.hoisted(() => vi.fn(() => "10.00"));
 const runtime = vi.hoisted(() => ({
   preview: false,
   bulkaccConfigured: false,
@@ -84,11 +86,12 @@ vi.mock("@/lib/providers/accszone", () => {
   }
   return {
     AccsZoneError,
+    getBalance: async () => funds(),
     isAccsZoneConfigured: () => runtime.accszoneConfigured,
-    listListings: async (query: { page?: number } = {}) => {
+    listListings: async (query: { page?: number; search?: string } = {}) => {
       runtime.calls.legacyCatalog += 1;
       if (runtime.legacyHangs) await new Promise(() => {});
-      if (runtime.legacyError) throw runtime.legacyError;
+      if (runtime.legacyError && !query.search) throw runtime.legacyError;
       return {
         listings: runtime.legacyPaged ? runtime.legacyListings.slice((query.page ?? 1) - 1, query.page ?? 1) : runtime.legacyListings,
         meta: { current_page: query.page ?? 1, last_page: runtime.legacyPaged ? runtime.legacyListings.length : 1, per_page: runtime.legacyPaged ? 1 : 20, total: runtime.legacyListings.length },
@@ -332,6 +335,30 @@ describe("sourcing order", () => {
   it("prefers stocked backup listings over sold-out AccsZone stock", async () => {
     runtime.legacyListings[0].available_stock = 0;
     expect((await listMarketplaceListings({ perPage: 1 })).listings[0].slug).toMatch(/^p1:/);
+  });
+
+  it("keeps backup inventory when the preferred balance cannot cover one unit", async () => {
+    funds.mockReturnValueOnce("0.43");
+    const result = await listMarketplaceListings({ perPage: 60 });
+    expect(result.listings.length).toBeGreaterThan(0);
+    expect(result.listings.every(item => item.slug.startsWith("p1:"))).toBe(true);
+  });
+
+  it.each([["Yahoo Mail", "Ymail mailbox"], ["Protonmail", "Proton Mail"], ["Dating apps", "eHarmony"], ["eHarmony", "e-Harmony"], ["EduMail", "Student .edu mailbox"], ["Dating apps", "Bumble account"], ["Facebook + Instagram", "FB + IG bundle"], ["Google Ads", "AdWords"]])("matches featured search %s before pagination", async (search, title) => {
+    runtime.legacyListings[0].title = title;
+    expect((await listMarketplaceListings({ search, perPage: 1 })).listings[0]?.title).toBe(title);
+  });
+
+  it("recovers a missing platform once without publishing incomplete results as complete", async () => {
+    runtime.legacyError = new Error("page walk failed");
+    await listMarketplaceListings({ search: "private unrecognized search" });
+    expect(runtime.calls.legacyCatalog).toBe(1);
+    for (let i = 0; i < 2; i++) {
+      const result = await listMarketplaceListings({ search: "Instagram", inStockOnly: true });
+      expect(result.partial).toBe(true);
+      expect(result.listings[0].slug).toBe("p2:legacy-instagram");
+    }
+    expect(runtime.calls.legacyCatalog).toBe(2);
   });
 
   it("walks all secondary pages before shared filtering and pagination", async () => {

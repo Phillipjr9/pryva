@@ -1,4 +1,5 @@
 "use client";
+import { PopularPlatforms } from "@/components/PopularPlatforms";
 import { visibleItem } from "@/lib/services/visibility";
 
 import { useEffect, useMemo, useState } from "react";
@@ -357,6 +358,7 @@ export function ServiceExplorer({
   const [browseAll, setBrowseAll] = useState(initialBrowseAll);
   const directory = category === "all" && topCategories !== undefined && !browseAll;
   const demo = readiness.some(entry => entry.state === "demo");
+  const popular = category === "social" ? "social" : category === "verification" || (category === "numbers" && !initialRentals && !hidden.includes("verification")) ? "verification" : null;
   const phone = category === "numbers" || category === "verification";
   const shop = category !== "all" && topCategories !== undefined;
   const showDigital = enableDigitalCatalogue && !phone && !["social", "email", "tools", "proxies"].includes(category);
@@ -440,7 +442,7 @@ export function ServiceExplorer({
   // every section regardless of what was collapsed while browsing.
   const filtering = search.trim().length > 0 || tag !== "all";
   function chooseType(type: string) {
-    if (category === "numbers" && quickSelection && type !== "all" && type !== "Single use") clearQuickSelection();
+    if (category === "numbers" && (quickSelection || liveQuery) && type !== "all" && type !== "Single use") clearQuickSelection();
     setTag(type);
     setVisible(PAGE_SIZE);
   }
@@ -536,6 +538,17 @@ export function ServiceExplorer({
     setTag("all");
     setVisible(PAGE_SIZE);
   }
+
+  const shortcuts = <QuickShortcuts
+              key={`${country}:${category}:${subcategory?.id ?? ""}`}
+              label="Quick app and product shortcuts"
+              title={category === "numbers" || category === "verification" ? "Find an app:" : category === "social" ? "Find a platform:" : category === "email" ? "Find an app or provider:" : "Find an app or product:"}
+              description="These shortcuts filter loaded listings, which may be incomplete or out of date. Check stock, region and checkout on each offer."
+              options={quickChoices}
+              selected={quickSelection?.key ?? null}
+              onSelect={chooseShortcut}
+              onClear={clearQuickSelection}
+            />;
 
   const rejectedNotice = rejectedCountry || rejectedCategory ? (
     <p role="status" className="flex items-start gap-2 rounded-2xl border border-amber-200 bg-amber-50/80 px-4 py-3 text-meta leading-relaxed text-amber-900">
@@ -666,7 +679,7 @@ export function ServiceExplorer({
             {(phone || (shop && category === "esim")) && <div className="grid items-end gap-3 sm:grid-cols-2">
               <CountrySelector compact id="service-country" value={country} onChange={chooseCountry} />
               <label className="text-meta font-semibold text-ink-2">{category === "verification" ? "App" : "Search"}
-                <input type="search" maxLength={128} value={search} onChange={event => { setQuickSelection(null); setSearch(event.target.value); setVisible(PAGE_SIZE); }} aria-label="Search services" placeholder={category === "verification" ? "Search apps" : category === "esim" ? "Search data plans" : "Search plans or apps"} className="mt-2 block min-h-12 w-full rounded-xl border border-line bg-white px-3 font-normal" />
+                <input type="search" maxLength={128} value={search} onChange={event => { setQuickSelection(null); setSearch(event.target.value); setVisible(PAGE_SIZE); }} onKeyDown={event => { if (event.key === "Enter" && !event.nativeEvent.isComposing) { setQuickSelection(null); setSubmittedSearch(search.trim()); setVisible(PAGE_SIZE); } }} aria-label="Search services" placeholder={category === "verification" ? "Search apps" : category === "esim" ? "Search data plans" : "Search plans or apps"} className="mt-2 block min-h-12 w-full rounded-xl border border-line bg-white px-3 font-normal" />
               </label>
             </div>}
             {phone && selectedReadiness?.state === "paused" && !demo && <p role="note" className="mt-3 text-meta">{selectedReadiness.detail}</p>}
@@ -684,25 +697,28 @@ export function ServiceExplorer({
               </div>
               {!phone && !(shop && category === "esim") && <div className="relative w-full sm:max-w-[260px]">
 
-                <input type="search" maxLength={128} value={search} onChange={(event) => { setQuickSelection(null); setSearch(event.target.value); setVisible(PAGE_SIZE); }} aria-label="Search services" placeholder="Search services or platforms" className="min-h-11 w-full rounded-xl border border-line bg-white py-2 px-3 text-meta text-ink outline-none placeholder:text-ink-3 focus:border-lav-400 focus:ring-4 focus:ring-lav-100" />
+                <input type="search" maxLength={128} value={search} onChange={(event) => { setQuickSelection(null); setSearch(event.target.value); setVisible(PAGE_SIZE); }} onKeyDown={event => { if (event.key === "Enter" && !event.nativeEvent.isComposing) { setQuickSelection(null); setSubmittedSearch(search.trim()); setVisible(PAGE_SIZE); } }} aria-label="Search services" placeholder="Search services or platforms" className="min-h-11 w-full rounded-xl border border-line bg-white py-2 px-3 text-meta text-ink outline-none placeholder:text-ink-3 focus:border-lav-400 focus:ring-4 focus:ring-lav-100" />
               </div>}
             </div>
 
+            {popular && <PopularPlatforms service={popular} query={search} onSearch={term => {
+              setQuickSelection(null);
+              setSearch(term);
+              setSubmittedSearch(term);
+              setTag("all");
+              setVisible(PAGE_SIZE);
+              setPlatformOpen({});
+              setGroupVisible({});
+            }} />}
             {!hidden.includes("accounts") && category === "email" && <div role="note" className="mt-4 rounded-xl border border-lav-200 bg-lav-50/60 p-3 text-meta leading-relaxed text-ink-2">
               <p><strong className="text-ink">Looking to buy an email account?</strong> Temporary inbox and email verification services are separate from paid accounts. Browse paid email accounts, including Gmail and others when listed, in Social &amp; Digital Accounts. Availability and checkout depend on the listing.</p>
               <Link href="/dashboard/accounts" className="mt-2 inline-block font-semibold text-lav-700 underline underline-offset-2">Browse email accounts</Link>
             </div>}
 
-            <QuickShortcuts
-              key={`${country}:${category}:${subcategory?.id ?? ""}`}
-              label="Quick app and product shortcuts"
-              title={category === "numbers" || category === "verification" ? "Find an app:" : category === "social" ? "Find a platform:" : category === "email" ? "Find an app or provider:" : "Find an app or product:"}
-              description="These shortcuts filter loaded listings, which may be incomplete or out of date. Check stock, region and checkout on each offer."
-              options={quickChoices}
-              selected={quickSelection?.key ?? null}
-              onSelect={chooseShortcut}
-              onClear={clearQuickSelection}
-            />
+            {popular && quickChoices.length > 0 && !liveQuery ? <details className="mb-2">
+              <summary className="cursor-pointer text-meta font-semibold text-lav-700">More loaded shortcuts</summary>
+              {shortcuts}
+            </details> : !popular || quickSelection ? shortcuts : null}
 
             {showDigital && <details className="mt-3"><summary className="cursor-pointer text-meta font-semibold text-lav-700">Filter products</summary><label className="mt-3 flex items-center gap-2 text-meta text-ink-2"><input type="checkbox" checked={stockOnly} onChange={(event) => { setStockOnly(event.target.checked); setVisible(PAGE_SIZE); }} />Show catalogue listings with reported stock only</label></details>}
             {enableDigitalCatalogue && category === "subscriptions" && <p className="mt-2 text-meta text-ink-2">Browse subscription product types below or search by product name. {stockOnly ? "Out-of-stock and unknown-stock listings are hidden; clear the stock filter to include them." : "All reported availability states are included; ordering is checked separately."} Use load more to browse remaining catalogue pages.</p>}

@@ -139,3 +139,20 @@ describe("account catalogue discovery", () => {
   });
 
 });
+it("offers featured searches even while both account feeds are loading", async () => {
+  const mock = vi.fn((_url: string) => new Promise<Response>(() => {}));
+  vi.stubGlobal("fetch", mock);
+  render(<AccountsBrowser purchaseEnabled />);
+  const shortcuts = screen.getByRole("region", { name: "Featured account searches" });
+  const group = within(shortcuts);
+  for (const [title, labels] of [
+    ["Email & voice", ["Gmail", "Google Voice", "Telegram", "WhatsApp", "Yahoo Mail", "Proton Mail", "Outlook"]],
+    ["Dating", ["Dating apps", "eHarmony", "Badoo", "Grindr"]],
+    ["Social media", ["Facebook", "Instagram", "Threads", "LinkedIn", "TikTok", "X / Twitter", "Reddit"]],
+  ] as const) {
+    fireEvent.click(group.getByRole("button", { name: title }));
+    for (const label of labels) expect(group.getByRole("button", { name: `Search ${label}` })).toBeTruthy();
+  }
+  fireEvent.click(within(shortcuts).getByRole("button", { name: "Search X / Twitter" }));
+  await waitFor(() => expect(mock.mock.calls.some(([url]) => url.includes("search=Twitter"))).toBe(true));
+});

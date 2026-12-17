@@ -14,7 +14,7 @@ describe("Telegram display prices route", () => {
   });
   it("returns only indicative prices with private no-store caching", async () => {
     const response = await GET(); expect(response.headers.get("Cache-Control")).toBe("private, no-store");
-    expect(await response.json()).toEqual({ ok: true, stars: [{ quantity: 50, amount: 2100 }], premium: [{ months: 3, amount: null }] });
+    expect(await response.json()).toEqual({ ok: true, stars: [{ quantity: 50, amount: 2100 }], premium: [] });
     mocks.prices.mockRejectedValueOnce(new Error("secret supplier failure"));
     const failure = await GET(); expect(failure.status).toBe(503); expect(await failure.text()).not.toContain("secret");
   });

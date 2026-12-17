@@ -29,14 +29,14 @@ export default async function DashboardAccountsPage() {
     <div className="grid min-w-0 gap-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <ServiceHeader icon={<ServiceIcon service="accounts" size="sm" decorative />} title="Social &amp; Digital Accounts">
-          Browse social and digital accounts, including email accounts such as Gmail and Outlook when listed. Search by provider below; shortcuts only show platforms on the loaded page. Check each listing for its age, features and delivery details. Prices are in Naira; country coverage is not filtered here and stock can change.
+          Choose a platform or search all account listings. Check the age, features and delivery details before buying.
         </ServiceHeader>
         <span className="inline-flex items-center gap-1.5 rounded-full border border-line bg-white/70 px-2.5 py-1 text-micro text-ink-3">
            Support reviews delivery issues
         </span>
       </div>
 
-      <SavedServices hidden={await storefrontHidden()} key={user.id} userId={user.id} current="accounts" />
+
       <p className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50/70 px-3.5 py-2.5 text-meta leading-relaxed text-amber-900">
 
         Accounts are delivered exactly as described. Some platforms restrict account transfers — you
@@ -49,6 +49,7 @@ export default async function DashboardAccountsPage() {
       {await maintenanceNotice("accounts")}
       <AccountsBrowser wallet={user.availableWalletBalance == null ? undefined : { userId: user.id, balance: user.availableWalletBalance }} purchaseEnabled={isMarketplaceCheckoutConfigured()} />
 
+      <SavedServices hidden={await storefrontHidden()} key={user.id} userId={user.id} current="accounts" />
       <p className="text-meta text-ink-3">
         Wallet balance: <strong className="text-ink">{user.walletBalance.toLocaleString("en-NG", { style: "currency", currency: "NGN", minimumFractionDigits: 0 })}</strong>{" "}
         ·{" "}

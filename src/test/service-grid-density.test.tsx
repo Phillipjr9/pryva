@@ -33,13 +33,10 @@ describe("selecting a service on a phone", () => {
     expect(source).not.toMatch(/grid grid-cols-2 gap-2\.5/);
   });
 
-  it("keeps the card's coverage detail on a phone and its units from sm up", () => {
+  it("keeps the card's coverage detail on a phone and stock at every width", () => {
     const source = read("components/dashboard/ServiceExplorer.tsx");
-    // Units are a desktop extra; the coverage line is present at every width in
-    // one node, so a phone is never left without an explanation.
-    expect(source).toContain('className="hidden sm:mt-2 sm:block"><UnitsStatus');
-    expect(source).toContain("sm:mt-3\">{item.detail ?? coverage}");
-    expect(source).not.toContain('sm:hidden">{item.detail ?? coverage}');
+    expect(source).toContain("<span>Stock: </span>");
+    expect(source).toContain('className="mt-1 text-meta text-ink-3">{item.detail ?? coverage}');
     // The action is a 44px target at every width and keeps its accessible name.
     expect(source).toContain("aria-label={action.label}");
     expect(source).toContain("min-h-11 w-full items-center justify-center");
@@ -51,10 +48,8 @@ describe("selecting a service on a phone", () => {
     const card = heading.closest("article")!;
     expect(within(card).getAllByRole("heading")).toHaveLength(1);
     expect(within(card).getAllByRole("link")).toHaveLength(1);
-    // Type and price share one line, rendered once rather than once per breakpoint.
-    const priceLine = [...card.querySelectorAll("p")].find((line) => line.textContent?.includes("Single use") && line.textContent?.includes("₦"));
-    expect(priceLine, "the type and price line is missing").toBeTruthy();
-    expect(card.textContent?.match(/Single use/g)).toHaveLength(1);
+    expect(within(card).getAllByText(/₦/)).toHaveLength(1);
+    expect(within(card).getAllByText("Stock:")).toHaveLength(1);
   });
 
   it("puts the overview's eight services in a balanced two-column phone tray", () => {

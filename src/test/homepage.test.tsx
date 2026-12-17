@@ -19,20 +19,17 @@ describe("homepage structure", () => {
     expect(html).toContain("without the friction");
   });
 
-  it("renders all eight services, not the old four", () => {
+  it("shows the published services and omits hidden ones", () => {
     for (const name of [
       "Virtual Numbers",
       "eSIM",
       "Residential Proxies",
       "Email OTP",
       "Digital Accounts",
-      "Data Plans",
-      "Bulk Orders",
-      "Scheduled Purchases",
     ]) {
       expect(html).toContain(name);
     }
-    expect(html).not.toContain("Four services");
+    for (const hidden of ["Data Plans", "Bulk Orders", "Scheduled Purchases"]) expect(html).not.toContain(hidden);
   });
 
   /**
@@ -51,9 +48,7 @@ describe("homepage structure", () => {
 
   it("never sends a signed-out visitor straight at a dashboard route", () => {
     expect(html).not.toContain('href="/dashboard');
-    // Dashboard-only services go through sign-in and come back to the right page.
-    expect(html).toContain("/login?next=%2Fdashboard%2Fdata");
-    expect(html).toContain("In your dashboard");
+    expect(html).not.toContain("/login?next=%2Fdashboard%2Fdata");
   });
 
   it("does not advertise unavailable subscription sample prices", () => {
@@ -204,9 +199,6 @@ describe("homepage service list", () => {
       "Residential Proxies",
       "Email OTP",
       "Digital Accounts",
-      "Data Plans",
-      "Bulk Orders",
-      "Scheduled Purchases",
     ];
 
     // The multi-platform accounts family uses its own category glyph rather

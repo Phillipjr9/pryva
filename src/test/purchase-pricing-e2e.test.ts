@@ -61,6 +61,7 @@ vi.mock("@/lib/services/accounts/marketplace-policy", () => ({
   isMarketplacePurchaseEnabled: () => true,
 }));
 
+const funds = vi.hoisted(() => vi.fn(() => 100_000_000));
 // The sources are fake; the price maths between them and the wallet is not.
 vi.mock("@/lib/services/accounts/marketplace-suppliers", () => {
   class MarketplaceError extends Error {
@@ -72,6 +73,7 @@ vi.mock("@/lib/services/accounts/marketplace-suppliers", () => {
   return {
     MarketplaceError,
     isMarketplaceCatalogAvailable: () => true,
+    accountFundingMicros: async () => funds(),
     supportsPromoCodes: (slug: string) => slug.startsWith("p2:"),
     labelId: (label: string) => label.length + 1000,
     getMarketplaceListing: async () => {
@@ -317,6 +319,15 @@ describe("checkout with real pricing", () => {
     expect(mocks.purchaseCalls).toBe(0);
   });
 
+  it("stops before charging or switching suppliers if the selected account cannot be funded", async () => {
+    mocks.listing = listing({ slug: "p2:legacy-1", sourceId: "1" });
+    funds.mockReturnValueOnce(0);
+    const response = await purchaseRoute.POST(purchaseRequest({ slug: "p2:legacy-1", quantity: 1 }));
+    expect(response.status).toBe(409);
+    expect(mocks.purchaseCalls).toBe(0);
+    expect((await pg.query("select id from orders")).rows).toHaveLength(0);
+  });
+
   it("applies a real promo discount to the amount actually debited", async () => {
     mocks.listing = listing({ slug: "p2:legacy-1", sourceId: "1" });
     mocks.promo = { discount: "0.500000" };
@@ -330,6 +341,7 @@ describe("checkout with real pricing", () => {
     });
     mocks.purchaseCalls = 0;
 
+    funds.mockReturnValueOnce(2_980_000); // Covers the discounted basket exactly, not full price.
     const discounted = await purchaseRoute.POST(purchaseRequest({ slug: "p2:legacy-1", quantity: 1, promoCode: "SAVE50" }));
     expect(discounted.status).toBe(200);
     const body = await discounted.json();

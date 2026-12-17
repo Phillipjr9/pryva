@@ -1,6 +1,6 @@
 import { requireAdmin } from "@/lib/identity/auth";
 import { listProducts, probeCatalog } from "@/lib/providers/bulkacc";
-import { isAccsZoneConfigured } from "@/lib/providers/accszone";
+import { categorySnapshot, isAccsZoneConfigured } from "@/lib/providers/accszone";
 
 export const dynamic = "force-dynamic";
 
@@ -20,6 +20,7 @@ export default async function AccountCatalogHealthPage() {
       })).catch(() => null)
     : null;
   const preferredConfigured = isAccsZoneConfigured();
+  const tree = preferredConfigured ? await categorySnapshot().catch(() => null) : null;
   const descriptions = {
     not_configured: "The BulkAcc backup feed is not configured.",
     serving: "The BulkAcc backup feed returned products to a small live probe.",
@@ -55,7 +56,13 @@ export default async function AccountCatalogHealthPage() {
       <section className="rounded-2xl border border-line bg-white p-4">
         <h2 className="font-semibold">AccsZone · primary</h2>
         <p className="mt-2 text-sm">Configured: <strong>{preferredConfigured ? "yes" : "no"}</strong></p>
-        <p className="mt-1 text-sm text-ink-2">Configuration alone does not confirm that the feed is working or has stock.</p>
+        {tree ? <>
+          <p className="mt-2 text-sm">{tree.value.length} active categories · {tree.stale ? "Cached, refresh delayed" : "Last checked"}: {tree.refreshedAt}</p>
+          <p className="mt-1 text-sm text-ink-2">Categories do not confirm product stock or checkout availability.</p>
+          <details className="mt-3 text-sm"><summary className="cursor-pointer font-semibold">View API categories</summary>
+            <ul className="mt-2 grid gap-2 sm:grid-cols-2">{tree.value.map(row => <li key={row.id}>{row.title} · ID {row.id}</li>)}</ul>
+          </details>
+        </> : preferredConfigured && <p role="status">Category check unavailable. Wait for the catalogue limit to reset before retrying.</p>}
       </section>
       <p className="text-sm text-ink-2">Share the status and error code with support if you need help. Never share keys or tokens.</p>
     </div>

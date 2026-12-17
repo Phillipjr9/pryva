@@ -1,12 +1,14 @@
 import { checkMargin, MARGIN_BLOCKED_MESSAGE } from "@/lib/services/margin-guard";
 import { salesPaused, pausedResponse } from "@/lib/services/sales-controls";
 import { afterPurchase, beginPurchase } from "@/lib/checkout/purchase";
+import { creditWalletInTx, makeReference } from "@/lib/payments/wallet";
 import { createHash } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { and, eq, gte, isNull, or, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { orders, users, walletTransactions } from "@/db/schema";
 import {
+  accountFundingMicros,
   getMarketplaceListing,
   MarketplaceError,
   purchaseMarketplaceListing,
@@ -15,8 +17,8 @@ import {
 import { isMarketplaceCheckoutConfigured } from "@/lib/services/accounts/marketplace-policy";
 import { isManualSlug } from "@/lib/services/accounts/manual-catalog";
 import { ACCOUNTS_PROVIDER } from "@/lib/services/order-providers";
-import { validatePromo } from "@/lib/providers/accszone";
-import { usdCents } from "@/lib/payments/supplier-money";
+import { AccsZoneError, validatePromo } from "@/lib/providers/accszone";
+import { usdCents, usdMicros } from "@/lib/payments/supplier-money";
 import { fulfilmentLabel } from "@/lib/services/warranty";
 import { applyPromoDiscount, priceMarketplaceListing } from "@/lib/services/accounts/marketplace-pricing";
 import { MIN_ORDER_NGN } from "@/lib/services/pricing";
@@ -74,7 +76,7 @@ function existingResponse(order: Order, slug: string, quantity: number) {
   if (order.status === "delivered" && order.accounts) {
     try {
       const accounts: unknown = JSON.parse(order.accounts);
-      if (Array.isArray(accounts) && accounts.length === quantity && accounts.every((item) => typeof item === "string" && item.trim())) {
+      if (Array.isArray(accounts) && accounts.length === quantity && accounts.every((item) => typeof item === "string" && item.trim() && item.trim() !== "********")) {
         return NextResponse.json({ ok: true, order: { id: order.id, reference: order.reference }, listing: order.productName, quantity, accounts, totalNgn: order.amount });
       }
     } catch { /* An unreadable receipt requires review, not another purchase. */ }
@@ -196,6 +198,7 @@ export async function POST(request: NextRequest) {
       categoryTitle: listing.category ?? undefined,
       subcategoryTitle: listing.subcategory ?? undefined,
     });
+    let requiredMicros = slug.startsWith("p2:") ? usdMicros(listing.priceUsd) * quantity : 0;
     if (promoCode) {
       // Only one source publishes a promo API. Refuse the code rather than
       // silently charging the undiscounted price a customer was shown.
@@ -208,9 +211,21 @@ export async function POST(request: NextRequest) {
         const discounted = applyPromoDiscount(price, promo.discount);
         if (discounted.totalNgn >= price.totalNgn) throw new Error("Promo unavailable");
         price = discounted;
+        requiredMicros -= usdMicros(promo.discount);
         appliedPromo = promoCode;
-      } catch {
+      } catch (error) {
+        if (error instanceof AccsZoneError && error.status === 429) {
+          const wait = error.retryAfterSeconds ?? 60;
+          return NextResponse.json({ error: `Promo checks are paused. Try again in ${wait} seconds. Your wallet was not charged.` },
+            { status: 429, headers: { "Retry-After": String(wait) } });
+        }
         return NextResponse.json({ error: "That promo is no longer available. Review your total before ordering." }, { status: 409 });
+      }
+    }
+    if (slug.startsWith("p2:")) {
+      const funds = await accountFundingMicros();
+      if (funds === null || !Number.isSafeInteger(requiredMicros) || requiredMicros < 0 || funds < requiredMicros) {
+        return NextResponse.json({ error: "This offer cannot be confirmed. Choose another listing or try later. No payment was taken." }, { status: 409 });
       }
     }
   } catch (error) {
@@ -312,6 +327,28 @@ export async function POST(request: NextRequest) {
     }
     purchase = await purchaseMarketplaceListing({ listing, quantity, clientReference, promoCode: appliedPromo });
   } catch (error) {
+    if (slug.startsWith("p2:") && error instanceof MarketplaceError && error.confirmedRefusal && !error.ambiguous) {
+      try {
+        const reversed = await db.transaction(async (tx) => {
+          const [claimed] = await tx.update(orders).set({
+            status: "refunded", refundedAt: new Date(), reconciliationNote: `Purchase refused: ${error.code}. Wallet refunded.`,
+          }).where(and(eq(orders.id, orderId), eq(orders.userId, user.id), eq(orders.service, "accounts"),
+            eq(orders.providerRequestId, clientReference), eq(orders.status, "processing"), isNull(orders.refundedAt),
+            isNull(orders.accounts), isNull(orders.referenceCode))).returning({ amount: orders.amount });
+          if (!claimed) return false;
+          const [debit] = await tx.select({ id: walletTransactions.id }).from(walletTransactions).where(and(
+            eq(walletTransactions.orderId, orderId), eq(walletTransactions.userId, user.id),
+            eq(walletTransactions.type, "debit"), eq(walletTransactions.amount, claimed.amount),
+            eq(walletTransactions.reference, reference))).limit(1);
+          if (!debit) throw new Error("Missing matching debit");
+          await creditWalletInTx(tx, { userId: user.id, orderId, amount: claimed.amount, type: "refund",
+            description: "Account purchase declined · wallet refunded", reference: makeReference("RFB") });
+          return true;
+        });
+        if (reversed) return NextResponse.json({ refunded: true, order: { id: orderId, reference },
+          error: "This order could not be fulfilled. The full amount was returned to your wallet." }, { status: 409 });
+      } catch { logger.error("Marketplace reversal requires review", { reference }); }
+    }
     // An ambiguous outcome means the supplier may already have taken our money.
     // Hold the order for review: never retry, never auto-refund.
     logger.warn("Marketplace purchase requires reconciliation", {
@@ -326,7 +363,7 @@ export async function POST(request: NextRequest) {
   // Preserve partial credentials for support/customer review, but call delivery
   // complete only when the upstream receipt contains the requested quantity.
   const accounts = Array.isArray(purchase?.accounts)
-    ? purchase.accounts.filter((item): item is string => typeof item === "string" && Boolean(item.trim()))
+    ? purchase.accounts.filter((item): item is string => typeof item === "string" && Boolean(item.trim()) && item.trim() !== "********")
     : [];
   const supplierOrder = typeof purchase?.supplierOrder === "string" && purchase.supplierOrder.trim()
     ? purchase.supplierOrder.trim().slice(0, 160)

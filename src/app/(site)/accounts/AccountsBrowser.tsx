@@ -1,4 +1,5 @@
 "use client";
+import { AccountPlatforms } from "@/components/AccountPlatforms";
 
 import { WalletSummary } from "@/components/purchase/CheckoutReview";
 import { takeSelection } from "@/lib/payments/checkout-return";
@@ -466,6 +467,11 @@ export function AccountsBrowser({ purchaseEnabled, wallet }: { purchaseEnabled: 
           subject to its own stock and checkout checks.
         </div>
       )}
+      <AccountPlatforms query={searchInput} onSearch={term => {
+        clearFilters();
+        setSearchInput(term);
+        setSearch(term);
+      }} />
       {/* Filters */}
       <div className="flex flex-col gap-4">
         {categoryError && <p role="alert" className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-[0.8125rem] text-amber-900">{categoryError}</p>}
@@ -508,10 +514,10 @@ export function AccountsBrowser({ purchaseEnabled, wallet }: { purchaseEnabled: 
           ))}
         </div>
 
-        {accountChoices.length > 0 ? <QuickShortcuts
+        {accountChoices.length > 0 ? <details><summary className="cursor-pointer text-meta font-semibold text-lav-700">More loaded platforms</summary><QuickShortcuts
           label="Find accounts by platform"
           title="Find a platform:"
-          description="Shortcuts come from this loaded page. They search all currently available listings; stock can change."
+          description="Additional shortcuts come from this loaded page. They search all currently available listings; stock can change."
           options={accountChoices}
           selected={shortcutSelection?.key ?? null}
           onSelect={(key) => {
@@ -526,13 +532,13 @@ export function AccountsBrowser({ purchaseEnabled, wallet }: { purchaseEnabled: 
           onClear={clearFilters}
           clearLabel="Clear filters"
           alwaysShowClear
-        /> : (searchInput || activeCategory !== null) && <button type="button" onClick={clearFilters} className="self-start text-meta font-semibold text-lav-700 hover:underline">Clear filters</button>}
+        /></details> : (searchInput || activeCategory !== null) && <button type="button" onClick={clearFilters} className="self-start text-meta font-semibold text-lav-700 hover:underline">Clear filters</button>}
         <label className="flex items-center gap-2 text-[0.875rem] text-ink-2">
           <input type="checkbox" checked={inStockOnly} onChange={(event) => { setInStockOnly(event.target.checked); setPage(1); }} />
           In stock only
         </label>
         <p className="text-meta text-ink-3">
-          Search covers all currently available listings, not just this page. Prices are lowest first by default.
+          Search covers all currently available listings, not just this page. Recommended shows available offers first.
           Uncheck “In stock only” to include sold-out and unconfirmed-stock listings from connected catalogues.
         </p>
 

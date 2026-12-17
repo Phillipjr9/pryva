@@ -257,3 +257,17 @@ describe("quick app and product discovery", () => {
     expect(fetchMock.mock.calls.some(([url]) => new URL(url, "https://pryva.test").searchParams.get("q") === "Netflix")).toBe(false);
   });
 });
+
+it("shows app searches before inventory resolves and queries beyond page one", async () => {
+  const fetchMock = vi.fn((url: string) => {
+    const params = new URL(url, "https://example.test").searchParams;
+    if (!params.get("q")) return new Promise<Response>(() => {});
+    return Promise.resolve(Response.json({ ok: true, country: "ng", live: true, items: [otp("WhatsApp", 9)] }));
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  render(<ServiceExplorer initialCountry="ng" initialCategory="verification" />);
+  expect(screen.getByRole("button", { name: "Search Facebook" })).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Search WhatsApp" }));
+  await waitFor(() => expect(fetchMock.mock.calls.some(([url]) => url.includes("q=WhatsApp") && url.includes("offset=0"))).toBe(true));
+  expect(screen.getByRole("button", { name: "Search WhatsApp" }).getAttribute("aria-pressed")).toBe("true");
+});

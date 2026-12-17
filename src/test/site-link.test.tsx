@@ -116,7 +116,7 @@ describe("which links are worth prefetching", () => {
   });
 
   it("leaves prerendered pages, the dashboard and near-misses alone", () => {
-    for (const href of ["/", "/about", "/faq", "/blog/how-esims-work", "/dashboard", "/dashboard/data", "/loginx", "/login/help", "/pricing-old", ""]) {
+    for (const href of ["/", "/about", "/blog/how-esims-work", "/dashboard", "/dashboard/data", "/loginx", "/login/help", "/pricing-old", ""]) {
       expect(rendersPerRequest(href), href).toBe(false);
     }
   });
@@ -214,10 +214,10 @@ describe("the shell and the homepage use it", () => {
     expect(off.length).toBeGreaterThan(5);
     for (const href of off) expect(rendersPerRequest(href), href).toBe(true);
     for (const href of kept) expect(rendersPerRequest(href), href).toBe(false);
-    for (const href of ["/pricing", "/accounts", "/contact", "/status", "/reviews", "/testimonials", "/signup"]) {
+    for (const href of ["/faq", "/pricing", "/accounts", "/contact", "/status", "/reviews", "/testimonials", "/signup"]) {
       expect(off, href).toContain(href);
     }
-    for (const href of ["/about", "/faq", "/terms", "/privacy"]) expect(kept, href).toContain(href);
+    for (const href of ["/about", "/terms", "/privacy"]) expect(kept, href).toContain(href);
   });
 
   it("links that send a signed-out visitor through sign-in are not prefetched either", () => {

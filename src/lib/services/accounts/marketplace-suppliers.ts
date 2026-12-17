@@ -35,6 +35,7 @@ import {
 import {
   AccsZoneError,
   getListing,
+  getBalance,
   isAccsZoneConfigured,
   listListings,
   purchaseAccounts,
@@ -108,6 +109,7 @@ export class MarketplaceError extends Error {
     public readonly status: number,
     /** True when money may have moved and the order must be held for review. */
     public readonly ambiguous = false,
+    public readonly confirmedRefusal = false,
   ) {
     super(message);
     this.name = "MarketplaceError";
@@ -323,7 +325,7 @@ function fromAccsZone(listing: {
       Number.isSafeInteger(listing.available_stock) && listing.available_stock >= 0 ? listing.available_stock : null,
       1,
     ),
-    available: !Number.isSafeInteger(listing.available_stock) || listing.available_stock >= 1,
+    available: Number.isSafeInteger(listing.available_stock) && listing.available_stock >= 1,
     sold: Number.isSafeInteger(listing.sold) && listing.sold >= 0 ? listing.sold : null,
     warrantyDays: warrantyDaysForGroup(group),
     fulfilment: "instant",
@@ -383,31 +385,60 @@ export function clearMarketplaceCatalogCache(): void {
   clearLocalSnapshots();
 }
 
+// A balance outage is not a zero balance. Never put the balance in public listings.
+export async function accountFundingMicros(): Promise<number | null> {
+  try {
+    const value = await withCatalogueReadTimeout(getBalance, 3000);
+    if (!/^\d+(?:\.\d{1,6})?$/.test(String(value).trim())) return null;
+    return usdMicros(value);
+  } catch { return null; }
+}
+
 async function secondaryListings(): Promise<{ listings: MarketplaceListing[]; checkedAt: string | null }> {
   if (!isAccsZoneConfigured()) return { listings: [], checkedAt: null };
   const checkedAt = new Date().toISOString();
+  let oldestPage = checkedAt;
+  let layout = "";
+  const funding = accountFundingMicros();
   const deadline = Date.now() + 30_000;
   const listings: MarketplaceListing[] = [];
   const seen = new Set<string>();
   for (let page = 1; page <= MAX_SECONDARY_PAGES; page++) {
     if (Date.now() >= deadline) throw new Error("Catalogue refresh deadline reached");
-    const result = await listListings({ page });
+    // Resume large walks across refreshes instead of spending every window on
+    // the same first 15 pages. Only normalized listing fields enter the cache.
+    const readPage = async () => {
+      const result = await listListings({ page });
+      if (!Array.isArray(result.listings) || result.meta.current_page !== page) throw new Error("Invalid catalogue page");
+      return { value: { listings: result.listings.map(fromAccsZone), meta: result.meta }, checkedAt: new Date().toISOString() };
+    };
+    const snapshot = page === 1 ? null : await readSharedSnapshot({
+      key: `accounts:walk:v1:${layout}:${page}`, ttlMs: 10 * 60_000, refresh: readPage, maxAgeMs: 10 * 60_000,
+    });
+    const result = snapshot?.value ?? (await readPage()).value;
+    if (snapshot && snapshot.refreshedAt < oldestPage) oldestPage = snapshot.refreshedAt;
     if (!Array.isArray(result.listings) || !Number.isSafeInteger(result.meta.last_page) ||
         result.meta.last_page < page || result.meta.last_page > MAX_SECONDARY_PAGES ||
         result.meta.current_page !== page) {
       throw new Error("Invalid catalogue page");
     }
+    const signature = `${result.meta.total}:${result.meta.last_page}:${result.meta.per_page}`;
+    if (page === 1) layout = signature;
+    if (signature !== layout) throw new Error("Catalogue changed during pagination");
     let added = 0;
-    for (const row of result.listings) {
-      const listing = fromAccsZone(row);
+    for (const listing of result.listings) {
       if (seen.has(listing.slug)) continue;
       seen.add(listing.slug);
       listings.push({ ...listing, browseGroup: browseGroupFor(listing) });
       added++;
     }
     if (page >= result.meta.last_page) {
-      if (listings.length < result.meta.total) throw new Error("Incomplete catalogue");
-      return { listings, checkedAt };
+      if (listings.length !== result.meta.total) throw new Error("Incomplete catalogue");
+      const balance = await funding;
+      return { listings: balance === null ? listings : listings.filter(item => {
+        const cost = usdMicros(item.priceUsd);
+        return cost > 0 && cost * item.minQuantity <= balance;
+      }), checkedAt: oldestPage };
     }
     if (!added) throw new Error("Catalogue pagination stalled");
   }
@@ -526,10 +557,25 @@ export async function listMarketplaceSubcategories(categoryId: number): Promise<
 }
 
 function matchesSearch(listing: MarketplaceListing, search: string): boolean {
-  const haystack = ` ${listing.title} ${listing.group ?? ""} ${listing.category ?? ""} `.toLowerCase();
+  const haystack = ` ${listing.title} ${listing.group ?? ""} ${listing.category ?? ""} ${listing.subcategory ?? ""} `.toLowerCase();
   // The shortcut searches the whole catalogue, including products titled X
   // rather than Twitter. Do not broaden this to Xbox, Netflix, or other Xs.
-  if (search.trim().toLowerCase() === "twitter") return mentionsTwitterAccount(haystack);
+  switch (search.trim().toLowerCase()) {
+    case "x": case "twitter": case "x / twitter": return mentionsTwitterAccount(haystack);
+    case "facebook": return /\b(?:facebook|fb)\b/.test(haystack);
+    case "instagram": return /\b(?:instagram|ig)\b/.test(haystack);
+    case "facebook + instagram": return /\b(?:facebook|fb)\b/.test(haystack) && /\b(?:instagram|ig)\b/.test(haystack);
+    case "edumail": return /\b(?:edu[ .-]?(?:e-?)?mail|\.edu\b)|\.edu\b/.test(haystack);
+    case "dating apps": return /\b(?:dating|tinder|bumble|hinge|badoo|okcupid|grindr|e[ -]?harmony|match\.com)\b/.test(haystack);
+    case "yahoo mail": case "yahoo": return /\byahoo\b|\bymail\b/.test(haystack);
+    case "proton mail": case "protonmail": return /\bproton[ -]?mail\b|\bproton\.me\b/.test(haystack);
+    case "eharmony": return /\be[ -]?harmony\b/.test(haystack);
+    case "threads": return /\bthreads?\b/.test(haystack);
+    case "google ads": return /\b(?:google[ -]?ads|adwords)\b/.test(haystack);
+    case "esim": return /\be[ -]?sim\b/.test(haystack);
+    case "youtube": case "tiktok": case "whatsapp": case "linkedin": case "google voice": case "truth social":
+      return haystack.replace(/[ -]/g, "").includes(search.toLowerCase().replace(/ /g, ""));
+  }
   return search.toLowerCase().split(/\s+/).every((term) => haystack.includes(term));
 }
 
@@ -611,6 +657,43 @@ async function pageInMemory(
   };
 }
 
+// Only known platform names can leave the site. Never send raw customer text.
+const recoveryTerms = new Map(["Facebook", "Instagram", "Twitter", "TikTok", "Gmail", "Threads",
+  "EduMail", "YouTube", "Google Voice", "WhatsApp", "Telegram", "LinkedIn", "Indeed",
+  "Truth Social", "Google Ads", "Dating", "eSIM", "Reddit", "Yahoo", "Outlook", "Protonmail", "Grindr", "eHarmony", "Badoo"].map(term => [term.toLowerCase(), term]));
+recoveryTerms.set("yahoo mail", "Yahoo");
+recoveryTerms.set("proton mail", "Protonmail");
+recoveryTerms.set("x", "Twitter");
+recoveryTerms.set("dating apps", "Dating");
+recoveryTerms.set("facebook + instagram", "Facebook");
+
+async function recoverPlatform(term: string) {
+  const snapshot = await readSharedSnapshot({
+    key: `accounts:platform:v1:${term.toLowerCase().replace(/ /g, "-")}`,
+    ttlMs: BROWSE_TTL_MS, requireStoreRead: true,
+    refresh: async () => {
+      const { accountRecoveryBudget } = await import("./recovery-budget");
+      const budget = await accountRecoveryBudget("accounts:platform-recovery");
+      if (!budget.allowed || budget.unavailable) throw new SnapshotUnavailableError();
+      const [result, funds] = await Promise.all([
+        withCatalogueReadTimeout(() => listListings({ search: term, page: 1 }), 5000), accountFundingMicros(),
+      ]);
+      if (result.meta.current_page !== 1 || !Array.isArray(result.listings)) throw new SnapshotUnavailableError();
+      const value: MarketplaceListing[] = [];
+      for (const row of result.listings) {
+        try {
+          const listing = fromAccsZone(row);
+          const cost = usdMicros(listing.priceUsd);
+          if (!listing.sourceId || !parseListingSlug(listing.slug) || cost <= 0 || (funds !== null && cost > funds)) continue;
+          value.push({ ...listing, browseGroup: browseGroupFor(listing) });
+        } catch { /* A malformed row cannot invalidate other search matches. */ }
+      }
+      return { value, checkedAt: new Date().toISOString() };
+    },
+  });
+  return snapshot;
+}
+
 /**
  * Priced-neutral listing page.
  *
@@ -622,7 +705,25 @@ export async function listMarketplaceListings(query: ListingQuery = {}): Promise
 }> {
   const page = Number.isSafeInteger(query.page) && (query.page as number) > 0 ? query.page as number : 1;
   const perPage = Number.isSafeInteger(query.perPage) && (query.perPage as number) > 0 ? Math.min(query.perPage as number, 60) : 24;
-  const catalog = await combinedCatalog();
+  const term = recoveryTerms.get(query.search?.trim().toLowerCase() ?? "");
+  let recovered = false;
+  let catalog: BrowseCatalog;
+  try { catalog = await combinedCatalog(); }
+  catch (error) {
+    if (!term || !isAccsZoneConfigured()) throw error;
+    const found = await recoverPlatform(term);
+    recovered = true;
+    catalog = { listings: found.value, partial: true, checkedAt: found.refreshedAt, stale: found.stale, source: "primary" };
+  }
+  if (!recovered && term && (catalog.partial || catalog.stale) && isAccsZoneConfigured() &&
+      !catalog.listings.some(row => row.slug.startsWith("p2:") && row.available && matchesSearch(row, query.search!))) {
+    try {
+      const found = await recoverPlatform(term);
+      const merged = new Map(catalog.listings.map(row => [row.slug, row]));
+      for (const row of found.value) merged.set(row.slug, row);
+      catalog = { ...catalog, listings: [...merged.values()], partial: true, stale: catalog.stale || found.stale };
+    } catch { /* Keep the independently usable backup catalogue. */ }
+  }
   const result = await pageInMemory(catalog.listings, query, page, perPage, catalog.source);
   return { ...result, partial: catalog.partial, checkedAt: catalog.checkedAt, stale: catalog.stale };
 }
@@ -792,12 +893,14 @@ export async function purchaseMarketplaceListing(input: {
       : null;
     return { accounts, supplierOrder, token: ACCSZONE_TOKEN };
   } catch (error) {
-    const ambiguous = error instanceof AccsZoneError && (error.code === "timeout" || error.code === "network_error");
+    const refused = error instanceof AccsZoneError && error.confirmedRefusal === true;
+    const ambiguous = !refused;
     throw new MarketplaceError(
       ambiguous ? "Marketplace outcome is unknown" : "Marketplace refused the order",
       error instanceof AccsZoneError ? error.code : "unknown_error",
       502,
       ambiguous,
+      refused,
     );
   }
 }

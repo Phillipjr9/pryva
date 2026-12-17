@@ -27,7 +27,7 @@ describe("overview service hub", () => {
 
   it("pins Social & Digital Accounts as a direct, clearly distinguished shortcut", () => {
     expect(overview).toContain('quickBuys.find((item) => item.category === "accounts")');
-    expect(overview).toContain('quickBuys.filter((item) => item.category !== "accounts")');
+    expect(overview).toContain('quickBuys.filter((item) => item.category !== "accounts" && !hidden.includes');
     expect(overview).toContain('href={accountShortcut.href}');
     expect(overview).toContain("separate from the free inbox");
   });

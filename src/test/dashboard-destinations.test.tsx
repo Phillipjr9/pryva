@@ -111,7 +111,7 @@ describe("features that had an endpoint but no screen", () => {
     expect(trigger).toContain("lg:hidden");
     expect(trigger).toContain("hidden lg:inline");
     const palette = renderToStaticMarkup(<CommandPalette isOpen onClose={() => undefined} />);
-    expect(palette).toContain("Search orders, transactions, gift cards");
+    expect(palette).toContain("Search orders, transactions or jump to a page");
     expect(palette).toContain("aria-modal=\"true\"");
   });
 

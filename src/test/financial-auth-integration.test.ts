@@ -82,7 +82,7 @@ vi.mock("@/lib/platform/rate-limit", () => ({
 }));
 vi.mock("@/lib/providers/accszone", async (original) => {
   const actual = await original<typeof import("@/lib/providers/accszone")>();
-  return { ...actual, isAccsZoneConfigured: () => true, getListing: mocks.getListing, purchaseAccounts: mocks.purchase, validatePromo: mocks.promo };
+  return { ...actual, getBalance: async () => "100.00", isAccsZoneConfigured: () => true, getListing: mocks.getListing, purchaseAccounts: mocks.purchase, validatePromo: mocks.promo };
 });
 vi.mock("@/lib/providers/fleexa", async (original) => {
   const actual = await original<typeof import("@/lib/providers/fleexa")>();
@@ -606,6 +606,22 @@ describe("marketplace money safety", () => {
     expect((await refundRoute.POST(adminRefund(review.id, { reconciliationConfirmed: true, reason: "Verified with supplier" }))).status).toBe(200);
     expect((await refundRoute.POST(adminRefund(review.id, { reconciliationConfirmed: true, reason: "Verified" }))).status).toBe(409);
     expect((await database.select().from(schema.users))[0].walletBalance).toBe(10000);
+    expect(await database.select().from(schema.walletTransactions)).toHaveLength(2);
+  });
+
+  it("reverses a confirmed refusal exactly once even on checkout replay", async () => {
+    const { AccsZoneError } = await import("@/lib/providers/accszone");
+    const failure = new AccsZoneError("Rejected", "insufficient_stock", 400);
+    failure.confirmedRefusal = true;
+    mocks.purchase.mockRejectedValueOnce(failure);
+    const req = purchaseRequest();
+    const replay = req.clone();
+    const result = await purchaseRoute.POST(req);
+    expect((await result.json()).refunded).toBe(true);
+    expect((await purchaseRoute.POST(replay as typeof req)).status).toBe(409);
+    expect(mocks.purchase).toHaveBeenCalledTimes(1);
+    expect((await database.select().from(schema.users))[0].walletBalance).toBe(10000);
+    expect((await database.select().from(schema.orders))[0].status).toBe("refunded");
     expect(await database.select().from(schema.walletTransactions)).toHaveLength(2);
   });
 
