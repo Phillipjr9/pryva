@@ -37,8 +37,8 @@ export function checkoutAudit(paused: readonly string[] | null) {
   add("Fleexa · proxies", "proxies", isFleexaConfigured());
   add("SMM · social", "social", isSmmPanelConfigured());
   const account = !financialActionsUnavailable() && !isMarketplaceCheckoutConfigured() ? ["Marketplace checkout disabled — check primary feed or legacy opt-in"] : [];
-  add("BulkAcc · primary", "accounts", isBulkaccConfigured(), "source:p1", account);
-  add("AccsZone · secondary", "accounts", isAccsZoneConfigured(), "source:p2", account);
+  add("BulkAcc · backup", "accounts", isBulkaccConfigured(), "source:p1", account);
+  add("AccsZone · primary", "accounts", isAccsZoneConfigured(), "source:p2", account);
   const env = process.env;
   const fx = env.FOXRELOAD_USD_NGN_RATE?.trim();
   const offers = approvedTopupOffers();

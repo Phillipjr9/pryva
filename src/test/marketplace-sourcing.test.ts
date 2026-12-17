@@ -231,10 +231,10 @@ describe("sourcing order", () => {
   it("reports the configured source and labels a healthy cold fallback as incomplete", async () => {
     expect(marketplaceSource()).toBe("primary");
 
-    runtime.bulkaccConfigured = false;
+    runtime.accszoneConfigured = false;
     expect(marketplaceSource()).toBe("fallback");
 
-    runtime.accszoneConfigured = false;
+    runtime.bulkaccConfigured = false;
     expect(marketplaceSource()).toBe("none");
     expect(isMarketplaceCatalogAvailable()).toBe(false);
     expect((await listMarketplaceListings()).listings).toEqual([]);
@@ -322,6 +322,18 @@ describe("sourcing order", () => {
     expect(filtered.listings.map((listing) => listing.slug)).toContain("p2:legacy-instagram");
   });
 
+  it("recommends stocked AccsZone offers before BulkAcc without changing routing IDs", async () => {
+    const first = await listMarketplaceListings({ perPage: 1 });
+    expect(first.listings[0].slug).toBe("p2:legacy-instagram");
+    const second = await listMarketplaceListings({ perPage: 1, page: 2 });
+    expect(second.listings[0].slug).toMatch(/^p1:/);
+  });
+
+  it("prefers stocked backup listings over sold-out AccsZone stock", async () => {
+    runtime.legacyListings[0].available_stock = 0;
+    expect((await listMarketplaceListings({ perPage: 1 })).listings[0].slug).toMatch(/^p1:/);
+  });
+
   it("walks all secondary pages before shared filtering and pagination", async () => {
     runtime.legacyPaged = true;
     runtime.legacyListings.push({ ...runtime.legacyListings[0], id: 8, slug: "facebook-second-page", title: "Facebook aged account", category: { id: 2, title: "Facebook", slug: "facebook" } });
@@ -342,8 +354,8 @@ describe("sourcing order", () => {
 
   it("sorts the entire combined catalogue by Naira selling price before slicing pages", async () => {
     const sellingPrice = vi.fn(async (listing: { slug: string }) => listing.slug === "p1:300004" ? 10 : listing.slug === "p2:legacy-instagram" ? 20 : 500);
-    const first = await listMarketplaceListings({ perPage: 1, page: 1, sellingPrice });
-    const second = await listMarketplaceListings({ perPage: 1, page: 2, sellingPrice });
+    const first = await listMarketplaceListings({ perPage: 1, page: 1, sort: "total_price", sellingPrice });
+    const second = await listMarketplaceListings({ perPage: 1, page: 2, sort: "total_price", sellingPrice });
     expect(first.listings[0].slug).toBe("p1:300004");
     expect(second.listings[0].slug).toBe("p2:legacy-instagram");
     expect(first.meta.total).toBe(second.meta.total);

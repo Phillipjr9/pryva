@@ -48,12 +48,12 @@ import { warrantyDaysForGroup, type FulfilmentMode } from "@/lib/services/warran
 import { mentionsTwitterAccount } from "@/lib/services/accounts/platform-shortcuts";
 
 /** Opaque, stable routing tokens. Not initials, not abbreviations. */
-const PRIMARY_TOKEN = "1";
-const FALLBACK_TOKEN = "2";
+const BULKACC_TOKEN = "1";
+const ACCSZONE_TOKEN = "2";
 /** Hand-sourced items: identical slug shape, so the token reveals nothing. */
 const MANUAL_TOKEN = "3";
 
-export type SupplierToken = typeof PRIMARY_TOKEN | typeof FALLBACK_TOKEN | typeof MANUAL_TOKEN;
+export type SupplierToken = typeof BULKACC_TOKEN | typeof ACCSZONE_TOKEN | typeof MANUAL_TOKEN;
 
 export type MarketplaceCategory = { id: number; title: string; slug: string };
 
@@ -260,8 +260,8 @@ function apiMaxQuantity(stock: number | null, minQuantity: number): number {
 }
 
 export function marketplaceSource(): CatalogSource {
-  if (isBulkaccConfigured()) return "primary";
-  if (isAccsZoneConfigured()) return "fallback";
+  if (isAccsZoneConfigured()) return "primary";
+  if (isBulkaccConfigured()) return "fallback";
   return "none";
 }
 
@@ -273,7 +273,7 @@ export function isMarketplaceCatalogAvailable(): boolean {
 function toListing(product: BulkaccProduct): MarketplaceListing {
   const group = groupLabelFor(product);
   return {
-    slug: slugFor(PRIMARY_TOKEN, product.code),
+    slug: slugFor(BULKACC_TOKEN, product.code),
     sourceId: product.code,
     title: product.name,
     group,
@@ -308,7 +308,7 @@ function fromAccsZone(listing: {
     priceUsd = "0.000000";
   }
   return {
-    slug: slugFor(FALLBACK_TOKEN, listing.slug),
+    slug: slugFor(ACCSZONE_TOKEN, listing.slug),
     sourceId: Number.isSafeInteger(listing.id) && listing.id > 0 ? String(listing.id) : "",
     title: listing.title,
     group,
@@ -330,8 +330,8 @@ function fromAccsZone(listing: {
   };
 }
 
-/** Whole primary catalog, or null when the primary cannot serve it. */
-async function primaryListings(): Promise<{ listings: MarketplaceListing[]; partial: boolean; skipped: number; stale: boolean; checkedAt: string } | null> {
+/** BulkAcc backup catalogue. Keep the historical cache key order. */
+async function bulkaccListings(): Promise<{ listings: MarketplaceListing[]; partial: boolean; skipped: number; stale: boolean; checkedAt: string } | null> {
   if (!isBulkaccConfigured()) return null;
   try {
     const snapshot = await readBulkaccCatalog();
@@ -341,8 +341,7 @@ async function primaryListings(): Promise<{ listings: MarketplaceListing[]; part
     });
     return { listings, partial: snapshot.partial, skipped: snapshot.skipped ?? 0, stale: snapshot.stale === true, checkedAt: snapshot.checkedAt };
   } catch (error) {
-    // A primary catalog failure is exactly when the fallback earns its place.
-    logger.warn("Primary account catalog unavailable, falling back", {
+    logger.warn("Backup account catalog unavailable", {
       code: error instanceof BulkaccError ? error.code : "unknown_error",
     });
     return null;
@@ -421,7 +420,7 @@ type Candidate = { catalog: BrowseCatalog | null };
 /** A candidate contains only complete per-source walks, even when one is down. */
 async function buildCandidateCatalog(config: BrowseConfiguration): Promise<BrowseCatalog | null> {
   const [primaryResult, secondaryResult] = await Promise.allSettled([
-    config.primary ? withCatalogueReadTimeout(primaryListings, BROWSE_SOURCE_TIMEOUT_MS) : Promise.resolve(null),
+    config.primary ? withCatalogueReadTimeout(bulkaccListings, BROWSE_SOURCE_TIMEOUT_MS) : Promise.resolve(null),
     config.secondary ? withCatalogueReadTimeout(secondaryListings, BROWSE_SOURCE_TIMEOUT_MS) : Promise.resolve(null),
   ]);
   const primary = primaryResult.status === "fulfilled" ? primaryResult.value : null;
@@ -434,11 +433,11 @@ async function buildCandidateCatalog(config: BrowseConfiguration): Promise<Brows
     typeof primary.checkedAt === "string" && Number.isFinite(Date.parse(primary.checkedAt)) ? primary : null;
   const usableSecondary = secondary && typeof secondary.checkedAt === "string" && Number.isFinite(Date.parse(secondary.checkedAt)) ? secondary : null;
   if (config.primary && !usablePrimary) logger.warn("Account catalogue source unavailable", {
-    source: "primary", reason: primaryResult.status === "rejected" && primaryResult.reason instanceof CatalogueReadTimeout
+    source: "p1", reason: primaryResult.status === "rejected" && primaryResult.reason instanceof CatalogueReadTimeout
       ? "timeout" : primary?.partial ? "incomplete" : "unavailable",
   });
   if (config.secondary && !usableSecondary) logger.warn("Account catalogue source unavailable", {
-    source: "secondary", reason: secondaryResult.status === "rejected" && secondaryResult.reason instanceof CatalogueReadTimeout ? "timeout" : "unavailable",
+    source: "p2", reason: secondaryResult.status === "rejected" && secondaryResult.reason instanceof CatalogueReadTimeout ? "timeout" : "unavailable",
   });
   if ((config.primary || config.secondary) && !usablePrimary && !usableSecondary) return null;
 
@@ -447,7 +446,7 @@ async function buildCandidateCatalog(config: BrowseConfiguration): Promise<Brows
     listings: [...(usablePrimary?.listings ?? []), ...(usableSecondary?.listings ?? [])],
     checkedAt: [usablePrimary?.checkedAt, usableSecondary?.checkedAt]
       .filter((date): date is string => !!date).sort()[0] ?? new Date().toISOString(),
-    source: usablePrimary ? "primary" : usableSecondary?.listings.length ? "fallback" : "none",
+    source: usableSecondary?.listings.length ? "primary" : usablePrimary ? "fallback" : "none",
     partial: !!partial,
     stale: usablePrimary?.stale === true,
   };
@@ -534,10 +533,20 @@ function matchesSearch(listing: MarketplaceListing, search: string): boolean {
   return search.toLowerCase().split(/\s+/).every((term) => haystack.includes(term));
 }
 
+// Routing tokens are permanent. Preference only affects recommended browsing.
+function recommendationRank(listing: MarketplaceListing) {
+  const stock = !listing.available ? 4 : listing.stock === null ? 2 : 0;
+  return stock + (parseListingSlug(listing.slug)?.token === ACCSZONE_TOKEN ? 0 : 1);
+}
+
 function sortListings(listings: MarketplaceListing[], sort: string, direction: "asc" | "desc"): MarketplaceListing[] {
   const factor = direction === "desc" ? -1 : 1;
   const byLabel = (value: string | null) => value ?? "";
   return [...listings].sort((a, b) => {
+    if (sort === "sort_key") {
+      const rank = recommendationRank(a) - recommendationRank(b);
+      if (rank) return rank;
+    }
     let delta = 0;
     if (sort === "total_price") delta = usdMicros(a.priceUsd) - usdMicros(b.priceUsd);
     else if (sort === "available_stock") delta = (a.stock ?? -1) - (b.stock ?? -1);
@@ -587,7 +596,7 @@ async function pageInMemory(
     filtered = filtered.filter((listing) => matchesSearch(listing, query.search as string));
   }
 
-  const sort = query.sort ?? "total_price";
+  const sort = query.sort ?? "sort_key";
   let sorted: MarketplaceListing[];
   if (sort === "total_price" && query.sellingPrice) {
     const priced = await Promise.all(filtered.map(async (listing) => ({ listing, price: await query.sellingPrice!(listing) })));
@@ -633,7 +642,7 @@ export async function getMarketplaceListing(slug: string): Promise<MarketplaceLi
     throw new MarketplaceError("This listing is no longer available", "listing_not_found", 404);
   }
 
-  if (parsed.token === PRIMARY_TOKEN) {
+  if (parsed.token === BULKACC_TOKEN) {
     try {
       const product = await getProduct(parsed.reference);
       if (product.code !== parsed.reference) {
@@ -674,7 +683,7 @@ export async function getMarketplaceListing(slug: string): Promise<MarketplaceLi
  * ignored — otherwise a customer who typed one would be charged the full price.
  */
 export function supportsPromoCodes(slug: string): boolean {
-  return parseListingSlug(slug)?.token === FALLBACK_TOKEN;
+  return parseListingSlug(slug)?.token === ACCSZONE_TOKEN;
 }
 
 export type MarketplacePurchase = {
@@ -728,7 +737,7 @@ export async function purchaseMarketplaceListing(input: {
     throw new MarketplaceError(`Only ${listing.stock} left in stock.`, "out_of_stock", 409);
   }
 
-  if (parsed.token === PRIMARY_TOKEN) {
+  if (parsed.token === BULKACC_TOKEN) {
     const costMicros = usdMicros(listing.priceUsd) * input.quantity;
     // Refuse before spending the customer's wallet when we already know the
     // supplier balance cannot cover the order.
@@ -749,7 +758,7 @@ export async function purchaseMarketplaceListing(input: {
         });
         throw new MarketplaceError("Delivery is being prepared", "credentials_pending", 502, true);
       }
-      return { accounts, supplierOrder: orderCode, token: PRIMARY_TOKEN };
+      return { accounts, supplierOrder: orderCode, token: BULKACC_TOKEN };
     } catch (error) {
       if (error instanceof MarketplaceError) throw error;
       const ambiguous = isAmbiguousOutcome(error);
@@ -781,7 +790,7 @@ export async function purchaseMarketplaceListing(input: {
     const supplierOrder = Number.isSafeInteger(purchase?.order_id) && purchase.order_id > 0
       ? String(purchase.order_id)
       : null;
-    return { accounts, supplierOrder, token: FALLBACK_TOKEN };
+    return { accounts, supplierOrder, token: ACCSZONE_TOKEN };
   } catch (error) {
     const ambiguous = error instanceof AccsZoneError && (error.code === "timeout" || error.code === "network_error");
     throw new MarketplaceError(

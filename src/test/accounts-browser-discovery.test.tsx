@@ -35,7 +35,7 @@ describe("account catalogue discovery", () => {
     render(<AccountsBrowser purchaseEnabled />);
     await waitFor(() => expect(mock.mock.calls.some(([url]) => String(url).includes("inStock=true"))).toBe(true));
     fireEvent.click(await screen.findByRole("button", { name: /^Facebook$/ }));
-    await waitFor(() => expect(mock.mock.calls.some(([url]) => String(url).includes("search=Facebook") && String(url).includes("sort=total_price"))).toBe(true));
+    await waitFor(() => expect(mock.mock.calls.some(([url]) => String(url).includes("search=Facebook") && String(url).includes("sort=sort_key"))).toBe(true));
     fireEvent.click(screen.getByRole("checkbox", { name: "In stock only" }));
     await waitFor(() => {
       const urls = mock.mock.calls.map(([url]) => String(url)).filter((url) => url.includes("listings"));

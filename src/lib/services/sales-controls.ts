@@ -14,7 +14,7 @@ export const lanes = {
 export const sources = {
   "source:bitcall": "Bitcall · verification & eSIMs", "source:fleexa": "Fleexa · rentals & proxies",
   "source:foxreload": "FoxReload · digital products, Stars & eSIMs", "source:smm": "SMM panel · promotions",
-  "source:p1": "Primary account feed · p1", "source:p2": "Secondary account feed · p2",
+  "source:p1": "BulkAcc · backup · p1", "source:p2": "AccsZone · primary · p2",
 };
 export type Lane = keyof typeof lanes;
 export type Source = keyof typeof sources;

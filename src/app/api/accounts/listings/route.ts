@@ -41,13 +41,13 @@ export async function GET(request: NextRequest) {
     return Number.isInteger(parsed) && parsed > 0 ? parsed : undefined;
   };
 
-  const sortParam = params.get("sort") ?? "total_price";
+  const sortParam = params.get("sort") ?? "sort_key";
   const query: ListingQuery = {
     inStockOnly: params.get("inStock") === "true",
     categoryId: toPositiveInt(params.get("categoryId")),
     subcategoryId: toPositiveInt(params.get("subcategoryId")),
     search: params.get("search")?.trim().slice(0, 80) || undefined,
-    sort: (ALLOWED_SORTS.has(sortParam) ? sortParam : "total_price") as ListingQuery["sort"],
+    sort: (ALLOWED_SORTS.has(sortParam) ? sortParam : "sort_key") as ListingQuery["sort"],
     direction: params.get("direction") === "desc" ? "desc" : "asc",
     page: toPositiveInt(params.get("page")) ?? 1,
   };

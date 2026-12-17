@@ -38,7 +38,7 @@ export function AccountsBrowser({ purchaseEnabled, wallet }: { purchaseEnabled: 
   const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
   const [shortcutSelection, setShortcutSelection] = useState<AccountShortcut | null>(null);
-  const [sort, setSort] = useState<(typeof SORTS)[number]["value"]>("total_price");
+  const [sort, setSort] = useState<(typeof SORTS)[number]["value"]>("sort_key");
   const [page, setPage] = useState(1);
   const [inStockOnly, setInStockOnly] = useState(true);
 
@@ -608,7 +608,7 @@ export function AccountsBrowser({ purchaseEnabled, wallet }: { purchaseEnabled: 
         </div>
       </div>
 
-      {matchesQuery && partial && <p role="status" className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-3 text-meta text-amber-900">Some account listings could not be loaded. Prices are sorted across the listings currently available; the complete catalogue may contain other offers. Try refreshing shortly.</p>}
+      {matchesQuery && partial && <p role="status" className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-3 text-meta text-amber-900">Some account listings could not be loaded. The complete catalogue may contain other offers. Try refreshing shortly.</p>}
       {matchesQuery && stale && <p role="status" className="mt-4 text-meta text-amber-800">The latest catalogue refresh was delayed. These listings may have changed.</p>}
       {/* Results */}
       <div className="mt-6">
