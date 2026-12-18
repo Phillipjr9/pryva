@@ -400,6 +400,7 @@ export const orders = pgTable(
      * estimate, not a verified supplier charge or actual funding cost.
      */
     warrantyUntil: timestamp("warranty_until", { withTimezone: true }),
+    supplierRefundObservedAt: timestamp("supplier_refund_observed_at", { withTimezone: true }),
     providerCostNgn: integer("provider_cost_ngn"),
     // Optional for legacy rows; every new purchase supplies a per-user key that
     // makes a retried request replay the original order instead of buying a
@@ -564,6 +565,7 @@ export const TOPUP_STATUS = { pending: "pending", completed: "completed" } as co
 export const paymentTopups = pgTable(
   "payment_topups",
   {
+    reportedFeeKobo: integer("reported_fee_kobo"),
     reference: varchar("reference", { length: 40 }).primaryKey(),
     userId: uuid("user_id")
       .notNull()

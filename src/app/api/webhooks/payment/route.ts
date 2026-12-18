@@ -63,6 +63,7 @@ export async function POST(request: NextRequest) {
       reference?: unknown;
       amount?: unknown;
       requested_amount?: unknown;
+      fees?: unknown;
       currency?: unknown;
       metadata?: unknown;
       transfer_code?: unknown;
@@ -146,7 +147,7 @@ export async function POST(request: NextRequest) {
   const amount = kobo / 100;
 
   try {
-    const result = await completeTopUp({ reference, userId, amount });
+    const result = await completeTopUp({ reference, userId, amount, fees: data.fees, gross: chargedKobo });
 
     if (result === "mismatch") {
       logger.warn("Paystack event did not match a pending top-up", { reference });

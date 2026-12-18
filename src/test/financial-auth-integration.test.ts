@@ -219,6 +219,7 @@ beforeAll(async () => {
   await pg.exec(await readFile("migrations/0052_expiry_email.sql", "utf8"));
   await pg.exec(await readFile("migrations/0053_core_visibility.sql", "utf8"));
   await pg.exec(await readFile("migrations/0054_emergency_controls.sql", "utf8"));
+  await pg.exec(await readFile("migrations/0055_financial_evidence.sql", "utf8"));
   database = drizzle(pg, { schema });
   mocks.db = database;
   [purchaseRoute, refundRoute, bankRoute, verifyBankRoute, googleRoute, signupRoute, contactRoute, deleteRoute, passwordRoute, sessionsRoute, autoRefund, giftPurchaseRoute, giftCheckRoute, giftRedeemRoute, topUpRoute, verifyTopUpRoute, webhookRoute, profileRoute, notificationsRoute, markReadRoute, logoutRoute, syncRoute, scheduledRoute, promoRoute, withdrawalRoute, adminWithdrawalRoute, integrity] = await Promise.all([
@@ -1626,6 +1627,7 @@ describe("Paystack top-up safety", () => {
     });
     expect((await database.select().from(schema.users))[0].walletBalance).toBe(12500);
 
+    expect((await database.select().from(schema.paymentTopups).where(eq(schema.paymentTopups.reference, reference)))[0].reportedFeeKobo).toBe(13959);
     // Matching the net must not have loosened the check: a charge that came in
     // short of what we requested is still refused.
     mocks.initializePayment.mockImplementationOnce(async ({ reference: ref }: { reference: string }) => ({

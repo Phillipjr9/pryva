@@ -164,7 +164,7 @@ export async function reconcileTopUpPayment(input: {
     return { outcome: "pending", providerStatus: payment.status, amount: topup.amount };
   }
 
-  const outcome = await completeTopUp({ reference, userId, amount: topup.amount });
+  const outcome = await completeTopUp({ reference, userId, amount: topup.amount, fees: payment.fees, gross: payment.amount });
   if (outcome === "mismatch") {
     logger.warn("Top-up verification did not match a pending top-up", { reference, userId });
     return { outcome: "topup_mismatch" };

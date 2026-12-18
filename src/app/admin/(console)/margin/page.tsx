@@ -58,6 +58,7 @@ export default async function AdminMarginPage() {
       cost: orders.providerCostNgn,
       status: orders.status,
       refunded: orders.refundedAt,
+      supplierReturn: orders.supplierRefundObservedAt,
       reward: sql<number>`(select coalesce(sum(${referrals.rewardAmount}),0) from ${referrals}
         where ${referrals.qualifyingOrderId} = "orders"."id" and ${referrals.status} = 'credited')`.mapWith(Number),
     })
@@ -137,6 +138,7 @@ export default async function AdminMarginPage() {
         </p>
       </div>
 
+      <p className="text-sm text-ink-2">Supplier refund confirmations in the latest {recent.length} orders: {recent.filter(row => row.supplierReturn).length}. Amounts not verified or deducted from costs. Older orders may lack this evidence.</p>
       <section className="space-y-3">
         <h2 className="font-semibold">Sales by order date · Lagos time</h2>
         <div className="grid gap-3 lg:grid-cols-3">

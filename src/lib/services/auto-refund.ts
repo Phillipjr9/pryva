@@ -46,7 +46,7 @@ export async function processAutoRefunds(limit = 100, deadline = Infinity): Prom
       if (confirmation !== "refundable" && confirmation !== "supplier_refunded") continue;
       const claimed = await db.transaction(async (tx) => {
         const [row] = await tx.update(orders)
-          .set({ status: "refunded", refundedAt: new Date() })
+          .set({ status: "refunded", refundedAt: new Date(), supplierRefundObservedAt: confirmation === "supplier_refunded" ? new Date() : undefined })
           .where(and(eq(orders.id, candidate.id), eligible))
           .returning();
         if (!row) return null;

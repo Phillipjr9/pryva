@@ -78,7 +78,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
 
     const claimed = await db.transaction(async (tx) => {
       const [row] = await tx.update(orders)
-        .set({ status: "refunded", refundedAt: new Date() })
+        .set({ status: "refunded", refundedAt: new Date(), supplierRefundObservedAt: returned ? new Date() : undefined })
         .where(and(
           eq(orders.id, id), eq(orders.userId, user.id), inArray(orders.status, ["active", "expired"]),
           isNull(orders.refundedAt), eq(orders.service, "numbers"),

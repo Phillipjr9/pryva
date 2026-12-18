@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { requireAdmin } from "@/lib/identity/auth";
 import { db } from "@/db";
 import { orders, paymentTopups, withdrawals, walletReservations, walletTransactions } from "@/db/schema";
-import { and, asc, eq, inArray, isNotNull, lte, or } from "drizzle-orm";
+import { sql, and, asc, eq, inArray, isNotNull, lte, or } from "drizzle-orm";
 import { ageHours, ageSeverity, formatAge, type AgeSeverity } from "@/lib/admin/reconciliation-queue";
 import { ledgerBreaks, recentReconciliationRuns } from "@/lib/payments/daily-reconciliation";
 
@@ -210,6 +210,12 @@ export default async function AdminReconciliationPage() {
     (topup) => ageHours(topup.createdAt) >= PENDING_TOPUP_GRACE_HOURS,
   );
 
+  const [fees] = await db.select({
+    total: sql<number>`count(*)`.mapWith(Number),
+    known: sql<number>`count(${paymentTopups.reportedFeeKobo})`.mapWith(Number),
+    kobo: sql<number>`coalesce(sum(${paymentTopups.reportedFeeKobo}),0)`.mapWith(Number),
+  }).from(paymentTopups).where(and(eq(paymentTopups.status, "completed"),
+    sql`${paymentTopups.paidAt} >= now() - interval '30 days'`));
   const urgent =
     processingWithdrawals.filter((row) => ageSeverity(ageHours(row.createdAt)) === "urgent").length +
     unresolvedOrders.filter((row) => ageSeverity(ageHours(row.createdAt)) === "urgent").length +
@@ -231,6 +237,11 @@ export default async function AdminReconciliationPage() {
         </div>
       </div>
 
+      <section className="rounded-xl border border-line p-4 text-sm">
+        <h2 className="font-semibold">Paystack fees · last 30 days</h2>
+        <p>{fees.known ? `₦${(fees.kobo / 100).toLocaleString("en-NG", { minimumFractionDigits: 2 })}` : "No fees reported"} · Coverage: {fees.known} of {fees.total} completed top-ups.</p>
+        <p>Reported fees may include charges paid by customers. Not deducted from order earnings.</p>
+      </section>
       <Section
         title="Withdrawals in flight"
         description="Sent on request, waiting for the provider to confirm. The webhook settles these by itself, and the nightly sweep asks the provider about anything older than ten minutes — a row here for more than an hour is an exception to read, not the normal queue."

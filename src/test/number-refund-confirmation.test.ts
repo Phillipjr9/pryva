@@ -119,6 +119,7 @@ it("recognises a Fleexa refund behind a numeric response code, credits once and 
     expect((await database.select().from(schema.users))[0].walletBalance).toBe(11000);
     expect((await database.select().from(schema.orders).where(eq(schema.orders.id,row.id)))[0].status).toBe("refunded");
     expect(mocks.cancel).not.toHaveBeenCalled();
+    expect((await database.select().from(schema.orders).where(eq(schema.orders.id,row.id)))[0].supplierRefundObservedAt).toBeInstanceOf(Date);
     const alerts = await database.select().from(schema.notifications).where(eq(schema.notifications.targetId, row.id));
     expect(alerts.filter(alert => alert.type === "order_refund")).toHaveLength(1);
     expect(send).toHaveBeenCalledTimes(1);
