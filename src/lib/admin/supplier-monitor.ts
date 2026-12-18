@@ -57,6 +57,12 @@ export function monitoredFeeds() {
       key: key("boosts", `${smmPanelApiUrlSetting()}\0${process.env.SMM_PANEL_API_KEY?.trim() ?? ""}`),
       balance: async () => fundingMessage(await getSmmBalance()),
       refresh: async () => (await import("@/lib/services/boosts/smm-catalog")).readBoostSnapshot(true) },
+    { id: "accszone", name: "AccsZone", scope: "Account funding", configured: secondary, ttl: 0,
+      key: "wallet:accszone", balance: async () => fundingMessage({ currency: "USD",
+        balance: Number(await (await import("@/lib/providers/accszone")).getBalance()) }) },
+    { id: "bulkacc", name: "BulkAcc", scope: "Account funding", configured: primary, ttl: 0,
+      key: "wallet:bulkacc", balance: async () => fundingMessage({ currency: "USD",
+        balance: (await (await import("@/lib/providers/bulkacc")).getBalanceMicros()) / 1_000_000 }) },
     { id: "accounts", name: "Accounts marketplace", scope: "Complete listings", configured: primary || secondary, ttl: 300,
       key: `accounts:v2:${primary}:${secondary}`, refresh: async () => (await import("@/lib/services/accounts/marketplace-suppliers")).listMarketplaceCategories() },
   ];
@@ -77,7 +83,7 @@ export async function readMonitor() {
     try {
       const { key, refreshedAt, leaseOwner, leaseExpiresAt } = catalogSnapshots;
       const rows = await db.select({ key, refreshedAt, leaseOwner, leaseExpiresAt }).from(catalogSnapshots)
-        .where(inArray(key, feeds.filter(feed => feed.configured).map(feed => feed.key)));
+        .where(inArray(key, feeds.filter(feed => feed.configured && feed.ttl > 0).map(feed => feed.key)));
       for (const row of rows) snapshots.set(row.key, row);
     } catch { readable = false; }
   }
@@ -86,6 +92,6 @@ export async function readMonitor() {
     const row = snapshots.get(key);
     return { id, name, scope, configured, balance: !!balance, refresh: !!refresh,
       published: row?.refreshedAt?.toISOString() ?? null,
-      status: !configured ? "Not configured" : !readable ? "Store unavailable" : feedStatus(row, ttl, now) };
+      status: !configured ? "Not configured" : ttl === 0 ? "Balance only" : !readable ? "Store unavailable" : feedStatus(row, ttl, now) };
   });
 }

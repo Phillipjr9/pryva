@@ -47,8 +47,10 @@ export default async function IntegrationsPage() {
         {!balances.length && <p className="text-sm text-ink-3">No balance checks configured.</p>}
         <div className="grid gap-2 sm:grid-cols-2">{balances.map(feed => {
           const check = checks.find(row => row.feed === feed.id);
-          return <div key={feed.id} className={`rounded-xl border p-3 text-sm ${check?.warning ? "border-amber-500 text-ink" : "border-line"}`}>
-            <strong>{feed.name}</strong> · Last saved: {check?.message ?? "Not checked"}
+          const stale = check && Date.now() - check.checkedAt.getTime() > 36 * 3600_000;
+          return <div key={feed.id} className={`rounded-xl border p-3 text-sm ${stale || check?.warning ? "border-amber-500 text-ink" : "border-line"}`}>
+            <strong>{feed.name} · {feed.scope}</strong> · Last saved: {check?.message ?? "Not checked"}
+            {stale && <p className="text-amber-900">Over 36 hours old · refresh before relying on this check.</p>}
             {check && <p className="mt-1 text-meta">{check.checkedAt.toUTCString()}</p>}
             {!financialActionsUnavailable() && <LiveBalanceCheck id={feed.id} />}
           </div>;

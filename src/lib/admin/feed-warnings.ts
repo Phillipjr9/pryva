@@ -13,9 +13,9 @@ export function balanceWarning(message: string) {
   return /^(Low balance|Account inactive|Balance unavailable|Currency unconfirmed|Balance check failed|USD funds: unknown)/.test(message);
 }
 
-// Bitcall and Fleexa wallet figures are live only, including on reads of legacy checks.
+// Account, Bitcall and Fleexa wallet figures are live only, including on reads of legacy checks.
 function savedMessage(feed: string, message: string) {
-  if ((feed !== "otp" && feed !== "rentals") || message === balanceFailure) return message;
+  if (!["otp", "rentals", "accszone", "bulkacc"].includes(feed) || message === balanceFailure) return message;
   if (message.startsWith("Low balance")) return "Low balance at last check · Check live balance";
   return balanceWarning(message) ? "Balance unavailable" : "Check live balance for current funds";
 }

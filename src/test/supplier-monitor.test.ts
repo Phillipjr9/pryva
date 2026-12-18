@@ -35,3 +35,14 @@ it("does not mistake unknown funds for zero or mix currency alert thresholds", (
   expect(fundingMessage({ balance: 10, currency: "USD" })).toBe("10 USD");
   expect(fundingMessage({ balance: 0, currency: "NGN" })).toBe("Low balance · 0 NGN");
 });
+
+it("checks account wallets independently, converting BulkAcc micros before USD alerts", async () => {
+  vi.stubEnv("SUPPLIER_LOW_BALANCE_USD", "10");
+  const zone = vi.spyOn(await import("@/lib/providers/accszone"), "getBalance").mockResolvedValue("10.250000");
+  const bulk = vi.spyOn(await import("@/lib/providers/bulkacc"), "getBalanceMicros").mockResolvedValue(9999999);
+  try {
+    const feeds = (await import("@/lib/admin/supplier-monitor")).monitoredFeeds();
+    expect(await feeds.find(f => f.id === "accszone")?.balance?.()).toBe("10.25 USD");
+    expect(await feeds.find(f => f.id === "bulkacc")?.balance?.()).toBe("Low balance · 9.999999 USD");
+  } finally { zone.mockRestore(); bulk.mockRestore(); }
+});
