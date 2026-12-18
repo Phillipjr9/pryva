@@ -1,3 +1,4 @@
+import { gmailSignupConflict } from "@/lib/identity/signup-conflict";
 import { approvedSignupEmail, SIGNUP_EMAIL_HINT } from "@/lib/identity/signup-email";
 import { registrationPaused } from "@/lib/services/sales-controls";
 import { eq } from "drizzle-orm";
@@ -168,6 +169,7 @@ export async function POST(request: Request) {
     }
     return Response.json({ ok: true });
   } catch (error) {
+    if (gmailSignupConflict(error)) return Response.json({ ok: false, error: "An account already uses this Gmail inbox. Sign in with your original email address." }, { status: 409 });
     console.error("[auth] signup failed", error);
     return Response.json({ ok: false, error: "Something went wrong. Please try again." }, { status: 500 });
   }

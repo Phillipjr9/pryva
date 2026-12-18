@@ -1,3 +1,4 @@
+import { gmailSignupConflict } from "@/lib/identity/signup-conflict";
 import { approvedSignupEmail } from "@/lib/identity/signup-email";
 import { isDisposableEmailAddress } from "@/lib/services/email-otp/disposable-domains";
 import { registrationPaused } from "@/lib/services/sales-controls";
@@ -184,6 +185,7 @@ export async function GET(request: Request) {
     await createSession(user.id, request);
     return clearCookies(relativeRedirect(next, 302));
   } catch (oauthError) {
+    if (gmailSignupConflict(oauthError)) return clearCookies(goToLogin("google-account-exists"));
     console.error("Google sign-in failed:", oauthError instanceof Error ? oauthError.message : String(oauthError));
     return clearCookies(goToLogin("google-exchange"));
   }

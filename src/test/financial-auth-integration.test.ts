@@ -220,6 +220,7 @@ beforeAll(async () => {
   await pg.exec(await readFile("migrations/0053_core_visibility.sql", "utf8"));
   await pg.exec(await readFile("migrations/0054_emergency_controls.sql", "utf8"));
   await pg.exec(await readFile("migrations/0055_financial_evidence.sql", "utf8"));
+  await pg.exec(await readFile("migrations/0056_gmail_signup.sql", "utf8"));
   database = drizzle(pg, { schema });
   mocks.db = database;
   [purchaseRoute, refundRoute, bankRoute, verifyBankRoute, googleRoute, signupRoute, contactRoute, deleteRoute, passwordRoute, sessionsRoute, autoRefund, giftPurchaseRoute, giftCheckRoute, giftRedeemRoute, topUpRoute, verifyTopUpRoute, webhookRoute, profileRoute, notificationsRoute, markReadRoute, logoutRoute, syncRoute, scheduledRoute, promoRoute, withdrawalRoute, adminWithdrawalRoute, integrity] = await Promise.all([
@@ -787,6 +788,20 @@ describe("Google subject binding and account protection", () => {
     mocks.googleProfile.mockResolvedValueOnce({ sub: "new-subject", email, name: "Test", emailVerified: true });
     expect((await googleRoute.GET(googleRequest())).headers.get("location")).toBe("/login?error=unsupported-email");
     expect(await database.select().from(schema.users).where(eq(schema.users.email, email))).toHaveLength(0);
+  });
+  it("blocks Gmail aliases across both signup paths without linking the existing user", async () => {
+    await database.update(schema.users).set({email:"my.buyer+old@googlemail.com"}).where(eq(schema.users.id, USER));
+    const response = await signupRoute.POST(new Request("https://pryva.test/api/auth/signup", {
+      method: "POST", headers: { origin: "https://pryva.test", "content-type": "application/json" },
+      body: JSON.stringify({ name: "New Buyer", email: "MYBUYER+new@gmail.com", password: "securepassword123" }),
+    }));
+    expect(response.status).toBe(409);
+    mocks.googleProfile.mockResolvedValueOnce({ sub: "new-subject", email: "mybu.yer@gmail.com", name: "Test", emailVerified: true });
+    expect((await googleRoute.GET(googleRequest())).headers.get("location")).toBe("/login?error=google-account-exists");
+    expect(mocks.session).not.toHaveBeenCalled();
+    const [original] = await database.select().from(schema.users).where(eq(schema.users.id, USER));
+    expect(original.email).toBe("my.buyer+old@googlemail.com");
+    expect(original.googleSubject).toBeNull();
   });
   it("rejects disposable Google signups even with a verified profile", async () => {
     mocks.googleProfile.mockResolvedValueOnce({ sub: "new-subject", email: "new@orcagator.com", name: "Test", emailVerified: true });
