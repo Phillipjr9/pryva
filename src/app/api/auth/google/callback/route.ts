@@ -1,3 +1,4 @@
+import { approvedSignupEmail } from "@/lib/identity/signup-email";
 import { isDisposableEmailAddress } from "@/lib/services/email-otp/disposable-domains";
 import { registrationPaused } from "@/lib/services/sales-controls";
 import { randomBytes } from "node:crypto";
@@ -107,6 +108,7 @@ export async function GET(request: Request) {
       if (await registrationPaused()) return clearCookies(goToLogin("signup-paused"));
       const [existingEmail] = await db.select().from(users).where(eq(users.email, profile.email)).limit(1);
       if (existingEmail) return clearCookies(goToLogin("google-account-exists"));
+      if (!approvedSignupEmail(profile.email)) return clearCookies(goToLogin("unsupported-email"));
 
       /*
        * A Google signup is a signup, so it meets the same challenge.

@@ -1,3 +1,4 @@
+import { approvedSignupEmail, SIGNUP_EMAIL_HINT } from "@/lib/identity/signup-email";
 import { registrationPaused } from "@/lib/services/sales-controls";
 import { eq } from "drizzle-orm";
 import { db } from "@/db";
@@ -68,6 +69,7 @@ export async function POST(request: Request) {
     if (isDisposableEmailAddress(email)) {
       return Response.json({ ok: false, error: DISPOSABLE_EMAIL_ERROR }, { status: 400 });
     }
+    if (!approvedSignupEmail(email)) return Response.json({ ok: false, error: SIGNUP_EMAIL_HINT }, { status: 400 });
     if (isConfiguredAdminEmail(email) && !previewOperatorBootstrapEnabled()) {
       return Response.json({ ok: false, error: "This account cannot be created through public signup." }, { status: 403 });
     }

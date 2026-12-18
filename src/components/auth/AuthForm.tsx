@@ -1,5 +1,6 @@
 "use client";
 
+import { SIGNUP_EMAIL_HINT } from "@/lib/identity/signup-email";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowRight, Check, Shield, Sparkle } from "@/components/icons";
@@ -23,6 +24,7 @@ const GOOGLE_ERRORS: Record<string, string> = {
   "google-canceled": "Google sign-in was cancelled before it finished.",
   "google-state": "That Google sign-in link expired. Please start again.",
   "google-exchange": "Google couldn’t complete the sign-in. Please try again.",
+  "unsupported-email": SIGNUP_EMAIL_HINT,
   "temporary-email": "Use a permanent email address such as Gmail, Yahoo or Outlook to sign up.",
   "google-account-exists": "An account already uses this email but is not linked to this Google identity. Sign in with your existing method or contact support for secure recovery.",
   "google-challenge":
@@ -291,10 +293,12 @@ export function AuthForm({
             required
             autoComplete="email"
             className="field"
-            placeholder="you@example.com"
+            placeholder={mode === "signup" ? "you@gmail.com" : "you@example.com"}
+            aria-describedby={mode === "signup" ? "email-policy" : undefined}
             value={form.email}
             onChange={(event) => setForm({ ...form, email: event.target.value })}
           />
+          {mode === "signup" && <p id="email-policy" className="mt-1 text-meta text-ink-2">{SIGNUP_EMAIL_HINT}</p>}
         </div>
         <div>
           <label htmlFor="password" className="field-label">

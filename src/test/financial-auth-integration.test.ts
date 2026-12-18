@@ -272,7 +272,7 @@ beforeEach(async () => {
   mocks.createRecipient.mockResolvedValue({ status: true, data: { recipient_code: "RCP-test" } });
   mocks.cookies.mockResolvedValue({ get: (name: string) => name === "pryva_google_state" ? { value: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" } : undefined });
   mocks.exchange.mockResolvedValue("access-token");
-  mocks.googleProfile.mockResolvedValue({ sub: "google-subject-1", email: "new@example.com", name: "Google User", emailVerified: true });
+  mocks.googleProfile.mockResolvedValue({ sub: "google-subject-1", email: "new@gmail.com", name: "Google User", emailVerified: true });
   mocks.session.mockResolvedValue("session");
 });
 
@@ -777,6 +777,17 @@ describe("bank recipients", () => {
 });
 
 describe("Google subject binding and account protection", () => {
+  it("blocks unlisted domains on both signup paths without creating an account", async () => {
+    const email = "buyer@unknown.test";
+    const response = await signupRoute.POST(new Request("https://pryva.test/api/auth/signup", {
+      method: "POST", headers: { origin: "https://pryva.test", "content-type": "application/json" },
+      body: JSON.stringify({ name: "New Buyer", email, password: "securepassword123" }),
+    }));
+    expect((await response.json()).error).toContain("approved personal email");
+    mocks.googleProfile.mockResolvedValueOnce({ sub: "new-subject", email, name: "Test", emailVerified: true });
+    expect((await googleRoute.GET(googleRequest())).headers.get("location")).toBe("/login?error=unsupported-email");
+    expect(await database.select().from(schema.users).where(eq(schema.users.email, email))).toHaveLength(0);
+  });
   it("rejects disposable Google signups even with a verified profile", async () => {
     mocks.googleProfile.mockResolvedValueOnce({ sub: "new-subject", email: "new@orcagator.com", name: "Test", emailVerified: true });
     expect((await googleRoute.GET(googleRequest())).headers.get("location")).toBe("/login?error=temporary-email");
@@ -794,12 +805,12 @@ describe("Google subject binding and account protection", () => {
 
   it("creates and later signs in only the same verified subject; different subjects and email changes fail closed", async () => {
     expect((await googleRoute.GET(googleRequest())).headers.get("location")).toBe("/dashboard");
-    const [created] = await database.select().from(schema.users).where(eq(schema.users.email, "new@example.com"));
+    const [created] = await database.select().from(schema.users).where(eq(schema.users.email, "new@gmail.com"));
     expect(created.googleSubject).toBe("google-subject-1");
     expect(mocks.session).toHaveBeenCalledWith(created.id, expect.any(Request));
     expect((await googleRoute.GET(googleRequest())).headers.get("location")).toBe("/dashboard");
     expect(mocks.session).toHaveBeenCalledTimes(2);
-    mocks.googleProfile.mockResolvedValueOnce({ sub: "different-subject", email: "new@example.com", name: "Other", emailVerified: true });
+    mocks.googleProfile.mockResolvedValueOnce({ sub: "different-subject", email: "new@gmail.com", name: "Other", emailVerified: true });
     expect((await googleRoute.GET(googleRequest())).headers.get("location")).toBe("/login?error=google-account-exists");
     mocks.googleProfile.mockResolvedValueOnce({ sub: "google-subject-1", email: "changed@example.com", name: "Other", emailVerified: true });
     expect((await googleRoute.GET(googleRequest())).headers.get("location")).toBe("/login?error=google-account-exists");
@@ -1236,17 +1247,17 @@ describe("Google subject binding and account protection", () => {
     const request = new Request("https://pryva.test/api/auth/signup", {
       method: "POST",
       headers: { origin: "https://pryva.test", "content-type": "application/json" },
-      body: JSON.stringify({ name: "New Buyer", email: "new-buyer@example.com", password: "securepassword123" }),
+      body: JSON.stringify({ name: "New Buyer", email: "new-buyer@yahoo.com", password: "securepassword123" }),
     });
 
     expect((await signupRoute.POST(request)).status).toBe(200);
     const payloads = sentEmails(fetchSpy);
     expect(payloads.find((payload) => payload.subject.toLowerCase().includes("new customer signup"))).toBeUndefined();
     // The account is real and unverified; the customer still gets their link.
-    const [created] = await database.select().from(schema.users).where(eq(schema.users.email, "new-buyer@example.com"));
+    const [created] = await database.select().from(schema.users).where(eq(schema.users.email, "new-buyer@yahoo.com"));
     expect(created).toBeTruthy();
     expect(created.emailVerifiedAt).toBeNull();
-    expect(payloads.some((payload) => payload.to.includes("new-buyer@example.com"))).toBe(true);
+    expect(payloads.some((payload) => payload.to.includes("new-buyer@yahoo.com"))).toBe(true);
   });
 
   it("refuses a signup that fills the hidden honeypot, and creates nothing", async () => {
