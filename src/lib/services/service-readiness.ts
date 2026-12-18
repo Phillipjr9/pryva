@@ -1,3 +1,4 @@
+import { otpRoute } from "@/lib/services/numbers/otp-route";
 import "server-only";
 
 import { SERVICES, type SaleRule, type ServiceId, type SupplierSource } from "@/lib/services/registry";
@@ -27,7 +28,7 @@ type Copy = (context: Context) => string;
 
 const DETAIL: Record<ServiceId, Copy> = {
   verification: ({ supplier }) =>
-    supplier("bitcall")
+    supplier(otpRoute())
       ? "Browse live app-specific number offers by destination. Each offer is checked again before purchase."
       : "Live app-specific offers are not connected, so verification orders cannot be placed.",
   social: ({ preview, supplier }) =>
@@ -39,7 +40,7 @@ const DETAIL: Record<ServiceId, Copy> = {
   numbers: ({ preview, supplier }) =>
     preview
       ? "Ordering is unavailable in this environment."
-      : supplier("bitcall")
+      : supplier(otpRoute())
         ? "Single-use OTP numbers are checked against live offers before purchase. Rentals remain on a separate catalogue."
         : "Single-use OTP ordering is not connected, so those plans cannot be bought.",
   esim: ({ preview, supplier }) =>
@@ -103,6 +104,7 @@ export function readServiceReadiness(): ServiceReadinessEntry[] {
     if (preview) return { id, label, state: "demo", detail: "This is a read-only preview. No purchases or payments can be made here." };
     const detail = DETAIL[id](context);
     if (id === "data" || id === "subscriptions") return { id, label, state: "preview", detail };
+    if (id === "verification" || id === "numbers" && otpRoute() === "fleexa") return { id, label, state: context.supplier(otpRoute()) ? "buy" : "unavailable", detail };
     if (id === "numbers" && !context.supplier("bitcall") && context.supplier("fleexa")) {
       return { id, label, state: "buy", detail: "Eligible rental plans can be ordered. Single-use numbers are not connected." };
     }

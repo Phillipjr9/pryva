@@ -1,3 +1,4 @@
+vi.mock("@/lib/services/numbers/otp-route", () => ({ otpRoute: () => "bitcall" }));
 import { readFile } from "node:fs/promises";
 import { PGlite } from "@electric-sql/pglite";
 import { drizzle, type PgliteDatabase } from "drizzle-orm/pglite";

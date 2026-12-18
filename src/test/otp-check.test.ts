@@ -1,3 +1,4 @@
+vi.mock("@/lib/services/numbers/otp-route", () => ({ otpRoute: () => "bitcall" }));
 import { expect, it, vi } from "vitest";
 import { checkNigeriaOtp } from "@/lib/admin/otp-check";
 const mocks = vi.hoisted(() => ({ items: vi.fn(), read: vi.fn(), paused: vi.fn() }));

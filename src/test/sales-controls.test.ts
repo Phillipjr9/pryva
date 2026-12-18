@@ -41,7 +41,7 @@ it("checks source plus service, rejects stale edits and audits changes", async (
   expect((await toggle("esim", true, original?.revision)).status).toBe(409);
   expect(await salesPaused("esim", "source:bitcall")).toBe(true);
   expect(await salesPaused("esim", "source:foxreload")).toBe(false);
-  expect(await salesPaused(["rentals", "otp"])).toBe(true);
+  expect(await salesPaused(["rentals", "otp"])).toBe(false);
   expect(await salesPaused("rentals")).toBe(false);
   expect((await toggle("esim")).status).toBe(200);
   expect((await toggle("source:bitcall", false)).status).toBe(200);

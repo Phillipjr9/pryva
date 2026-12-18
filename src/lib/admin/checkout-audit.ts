@@ -1,3 +1,4 @@
+import { otpRoute } from "@/lib/services/numbers/otp-route";
 import "server-only";
 import { financialActionsUnavailable } from "@/lib/platform/financial-environment";
 import { persistentDatabaseConfigured } from "@/lib/platform/database-config";
@@ -31,7 +32,8 @@ export function checkoutAudit(paused: readonly string[] | null) {
     rows.push({ name, issues });
   }
   const bitcall = bitcallConfigurationIssues();
-  add("Bitcall · SMS OTP verification", "otp", true, "source:bitcall", bitcall);
+  if (otpRoute() === "fleexa") add("Fleexa · SMS OTP verification", "otp", isFleexaConfigured(), "source:fleexa");
+  else add("Bitcall · SMS OTP verification", "otp", true, "source:bitcall", bitcall);
   add("Bitcall · eSIM", "esim", true, "source:bitcall", bitcall);
   add("Fleexa · rentals", "rentals", isFleexaConfigured());
   add("Fleexa · proxies", "proxies", isFleexaConfigured());

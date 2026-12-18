@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+vi.mock("@/lib/services/numbers/otp-route", () => ({ otpRoute: () => "bitcall" }));
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import { NextRequest } from "next/server";

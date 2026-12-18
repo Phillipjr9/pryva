@@ -1,3 +1,4 @@
+import { otpRoute } from "@/lib/services/numbers/otp-route";
 import { salesPaused, pausedResponse, numberLane } from "@/lib/services/sales-controls";
 import { randomUUID } from "node:crypto";
 import { and, desc, eq, sql } from "drizzle-orm";
@@ -114,6 +115,7 @@ async function placeClaimedNumberOrder(
     return receipt(existing, await currentBalance(userId), true);
   }
 
+  if (intent.kind === "sms" && otpRoute() === "fleexa" && !otpOfferId) return Response.json({ ok: false, error: "Choose an app in SMS OTP verification before buying." }, { status: 409 });
   if (await salesPaused(numberLane(plan.slug))) return pausedResponse();
   // A courtesy read, not the spend guard: `reserveWallet` below is what actually
   // decides, under a row lock, whether this account can cover the plan. Asking
@@ -162,7 +164,7 @@ async function placeClaimedNumberOrder(
     duration: plan.duration,
     amount: plan.price,
     status: "review",
-    provider: intent.kind === "sms" ? ORDER_PROVIDERS.bitcall : ORDER_PROVIDERS.fleexa,
+    provider: intent.kind === "sms" ? ORDER_PROVIDERS[otpRoute()] : ORDER_PROVIDERS.fleexa,
     reconciliationNote: "Number order claimed before provider call; nothing has been charged.",
   }).onConflictDoNothing({ target: [orders.userId, orders.requestId] }).returning({ id: orders.id });
   if (claimed.length === 0) {
@@ -300,6 +302,7 @@ async function placeClaimedNumberOrder(
         providerRequestId: fulfilled.providerRequestId,
         referenceCode: fulfilled.referenceCode,
         otpCode: fulfilled.otpCode,
+        ...(fulfilled.otpCode ? { codeReceivedAt: new Date() } : {}),
         expiresAt: fulfilled.expiresAt,
         reconciliationNote: null,
       }).where(and(eq(orders.id, orderId), eq(orders.status, "review"))).returning({ id: orders.id });

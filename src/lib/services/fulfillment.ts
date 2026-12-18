@@ -1,3 +1,4 @@
+import { otpRoute } from "@/lib/services/numbers/otp-route";
 import { otpRetail } from "./numbers/otp-pricing";
 import { BitcallError, cancelBitcallOtpActivation, getBitcallOtpOffer, isBitcallConfigured } from "@/lib/providers/bitcall";
 import { plans, type Plan } from "@/lib/services/catalog";
@@ -212,42 +213,34 @@ async function confirmBitcallOffer(offer: OtpOffer, country: string, regionName:
   return { ...offer, costNgn, stock: detail.availableCount };
 }
 
-/**
- * A single-use verification number, purchased from Bitcall only.
- *
- * The live offer is checked for price, stock and margin before a buy call. There
- * is no Fleexa fallback, including when Bitcall cannot be read or cannot sell the
- * requested destination. Once a buy has been attempted, an ambiguous response is
- * never retried because that could create a second number for one order.
- */
+/** Exactly one configured route; never fail over a paid attempt. */
 async function fulfillNumber(plan: Plan, intent: SmsIntent, options: FulfillPlanOptions): Promise<FulfilledOrder> {
   if (options.otpOfferId && (!options.onOtpAttempt || !options.onOtpAccepted)) {
     throw new FleexaError("A safe order claim is required for app-specific checkout", 400, "OTP_CLAIM_REQUIRED");
   }
 
-  // Pryva's single-use OTP orders are routed to Bitcall only. Fleexa remains in
-  // use for product families Bitcall does not provide (including the legacy
-  // rental path), but must never silently receive an app-verification purchase.
-  if (!isBitcallConfigured()) {
-    throw new FleexaError("Live Bitcall fulfilment is not configured", 503, "NO_API_KEY");
+  const source = otpRoute();
+  if (source === "fleexa" && !options.otpOfferId) throw new FleexaError("Choose an app first", 409, "INVALID_OTP_SELECTION");
+  if (!(source === "fleexa" ? isFleexaConfigured() : isBitcallConfigured())) {
+    throw new FleexaError("Live OTP fulfilment is not configured", 503, "NO_API_KEY");
   }
 
-  // Resolve the current Bitcall offer for this destination before spending.
+  // Resolve the current OTP offer for this destination before spending.
   // An app-specific selection bypasses the cache, then is matched against the
   // freshly published service ID. No customer-supplied identifier reaches the
   // provider API directly.
   // A browsing cache may be stale. Every paid checkout, including a generic
   // country plan, must use a fresh quote for its stock and margin check.
-  const read = await readOtpOffersForSupplier("bitcall", intent.country, plan.region, undefined, "checkout");
+  const read = await readOtpOffersForSupplier(source, intent.country, plan.region, undefined, "checkout");
   if (read.errorCode || read.stale) {
     throw new FleexaError("The selected service could not be confirmed", read.errorCode === "INSUFFICIENT_BALANCE" ? 402 : 503, read.errorCode ?? "STALE_CATALOG");
   }
-  const offers = read.offers.filter((offer) => offer.supplier === "bitcall" && offer.country.toLowerCase() === intent.country);
+  const offers = read.offers.filter((offer) => offer.supplier === source && offer.country.toLowerCase() === intent.country);
   const selectedOffer = options.otpOfferId
     ? offers.find((offer) => otpOfferPublicId(intent.country, offer.ref, offer.app) === options.otpOfferId)
     : null;
 
-  if (options.otpOfferId && (!selectedOffer || selectedOffer.supplier !== "bitcall")) {
+  if (options.otpOfferId && (!selectedOffer || selectedOffer.supplier !== source)) {
     throw new FleexaError("That app offer is no longer available", 409, "OTP_OFFER_STALE");
   }
   if (offers.length === 0) {
@@ -280,7 +273,7 @@ async function fulfillNumber(plan: Plan, intent: SmsIntent, options: FulfillPlan
 
   let lastError: unknown = null;
   for (const offer of sellable) {
-    if (offer.costNgn === null) continue;
+    if (offer.costNgn === null || (source === "fleexa" && (!offer.stock || !offer.ref.startsWith("sms6:")))) continue;
 
     // The floor is what makes "cheapest" also mean "still profitable": offers
     // are walked cheapest first, and the first one that clears the floor is the
@@ -296,7 +289,7 @@ async function fulfillNumber(plan: Plan, intent: SmsIntent, options: FulfillPlan
     // The country-filtered catalogue is documented, but it does not have to
     // repeat a country on each pool. The exact-offer GET does: check it, plus its
     // current price and stock, before marking or starting the paid request.
-    const confirmed = await confirmBitcallOffer(offer, intent.country, plan.region);
+    const confirmed = source === "fleexa" ? offer : await confirmBitcallOffer(offer, intent.country, plan.region);
     guardMargin(plan, confirmed.costNgn);
     if (selectedOffer && otpRetail(plan.price, confirmed.costNgn) !== plan.price) {
       throw new FleexaError("The verified cost exceeds this quote", 409, "OTP_OFFER_STALE");
@@ -331,8 +324,8 @@ async function fulfillNumber(plan: Plan, intent: SmsIntent, options: FulfillPlan
         providerCostNgn: bought.providerCostNgn ?? confirmed.costNgn,
         providerRequestId: bought.providerRequestId,
         referenceCode: bought.number,
-        // The code arrives later; the order page polls for it.
-        otpCode: null,
+        // A fast SMS may already have arrived during allocation.
+        otpCode: bought.code ?? null,
         expiresAt: providerExpiry(bought.expiresAt, deliveryWindowMs("numbers")),
         serviceLabel: bought.app,
       };

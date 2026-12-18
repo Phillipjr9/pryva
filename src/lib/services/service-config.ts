@@ -1,3 +1,4 @@
+import { otpRoute } from "@/lib/services/numbers/otp-route";
 import "server-only";
 
 import { financialActionsUnavailable } from "@/lib/platform/financial-environment";
@@ -51,7 +52,8 @@ export function serviceConfigured(id: ServiceId): boolean {
   // These families still lack complete purchase/fulfilment routes. Proxies
   // have a dedicated API adapter and are gated again by live status/plans at checkout.
   if (id === "data" || id === "subscriptions") return false;
-  if (id === "numbers") return supplierConfigured("bitcall") || supplierConfigured("fleexa");
+  if (id === "verification") return supplierConfigured(otpRoute());
+  if (id === "numbers") return supplierConfigured(otpRoute()) || supplierConfigured("fleexa");
   const { sale } = serviceById(id);
   switch (sale.kind) {
     case "supplier":

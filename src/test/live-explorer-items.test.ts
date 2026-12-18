@@ -32,7 +32,7 @@ describe("live listing presentation boundary", () => {
   it("accepts actual public rows produced by every supplier mapper, including both eSIM views", () => {
     const feeds: Array<[ExplorerItem[], string[]]> = [
       [supplierItemsForCountry(supplier, "ng"), ["numbers", "email"]],
-      [bitcallOtpItemsForCountry([{ supplier: "bitcall", ref: "private-otp", country: "ng", app: "WhatsApp", costNgn: 250, stock: 3 }], "ng", "Nigeria"), ["verification"]],
+      [bitcallOtpItemsForCountry([{ supplier: "fleexa", ref: "private-otp", country: "ng", app: "WhatsApp", costNgn: 250, stock: 3 }], "ng", "Nigeria"), ["verification"]],
       [boostItems(boosting), ["social"]],
       [esimItemsForCountry([esim], "ng"), ["esim"]],
       [esimItemsForAllDestinations([esim]), ["esim"]],

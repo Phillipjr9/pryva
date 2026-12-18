@@ -1,3 +1,4 @@
+import { otpRoute } from "@/lib/services/numbers/otp-route";
 import "server-only";
 import { otpOfferPublicId, readOtpOffersForSupplier } from "@/lib/services/numbers/otp-suppliers";
 import { bitcallOtpItemsForCountry, otpPlanDiagnostics } from "@/lib/services/numbers/otp-catalog";
@@ -5,7 +6,7 @@ import { salesPaused } from "@/lib/services/sales-controls";
 
 // Read inventory only. Bypass stale snapshots without reserving a number.
 export async function checkNigeriaOtp() {
-  const read = await readOtpOffersForSupplier("bitcall", "ng", "Nigeria", 12000, "checkout");
+  const read = await readOtpOffersForSupplier(otpRoute(), "ng", "Nigeria", 12000, "checkout");
   if (read.errorCode === "INVALID_API_KEY") return "Access rejected. Check the key pair and IP restrictions.";
   if (read.errorCode === "RATE_LIMITED" || read.errorCode === "LOCAL_RATE_BUDGET") return "Rate limited. Retry later.";
   if (read.degraded === "funding") return "Funding issue reported. Check balance.";
@@ -34,7 +35,7 @@ export async function checkNigeriaOtp() {
     // by opaque ID, not by position or app name (one app can have many pools).
     const costs = new Map<string, number | null>();
     for (const offer of read.offers) {
-      if (offer.supplier !== "bitcall" || offer.country.toLowerCase() !== "ng") continue;
+      if (offer.supplier !== otpRoute() || offer.country.toLowerCase() !== "ng") continue;
       const id = otpOfferPublicId("ng", offer.ref, offer.app);
       costs.set(id, costs.has(id) ? null : offer.costNgn);
     }

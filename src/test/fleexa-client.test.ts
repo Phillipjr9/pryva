@@ -290,3 +290,35 @@ it.each([
   vi.stubGlobal("fetch", vi.fn(async () => Response.json(response)));
   expect((await getFleexaBalance()).balance).toBe(balance);
 });
+
+it("uses only SMS6 for the selected Nigerian OTP from discovery to delivery and cancellation", async () => {
+  vi.stubEnv("OTP_SALES_ROUTE", "");
+  vi.stubEnv("BITCALL_KEY_ID", "also-configured");
+  const { bitcallOtpItemsForCountry, findOtpCheckoutOffer } = await import("@/lib/services/numbers/otp-catalog");
+  const { readOtpOffersForSupplier } = await import("@/lib/services/numbers/otp-suppliers");
+  const { fulfillPlan, cancelUpstream } = await import("@/lib/services/fulfillment");
+  const { readNumberCode } = await import("@/lib/services/numbers/number-code-sync");
+  const send = vi.fn(async (url: string, init: RequestInit) => {
+    const path = new URL(url).pathname.split("/sms6/")[1];
+    if (path === "countries") return Response.json({ data: { "901": { id: 901, code: "NG" } } });
+    if (path === "apps") return Response.json({ data: [{ id: "wa", name: "WhatsApp", available: 3, price_ngn: "268.80" }] });
+    if (path === "buy") {
+      expect(JSON.parse(String(init.body))).toEqual({ countryId: "901", serviceName: "wa" });
+      return Response.json({ data: { requestId: 123, phoneNumber: "+2348000000000", amount_paid: "268.80" } });
+    }
+    if (path === "check/123") return Response.json({ data: { code: "RECEIVED", sms_code: "012345" } });
+    if (path === "cancel") return Response.json({ success: true });
+    throw new Error("Unexpected route");
+  });
+  vi.stubGlobal("fetch", send);
+  const read = await readOtpOffersForSupplier("fleexa", "ng", "Nigeria", undefined, "checkout");
+  const [card] = bitcallOtpItemsForCountry(read.offers, "ng", "Nigeria");
+  expect(card.action).toBeTruthy();
+  const { listing } = await findOtpCheckoutOffer("ng", card.id, { refresh: true });
+  const result = await fulfillPlan(listing!.plan, { otpOfferId: card.id, onOtpAttempt: vi.fn(), onOtpAccepted: vi.fn() });
+  expect(result).toMatchObject({ provider: "fleexa", providerRequestId: "sms6:123", providerCostNgn: 269 });
+  expect((await readNumberCode(result)).code).toBe("012345");
+  await cancelUpstream({ ...result, service: "numbers" });
+  expect(send.mock.calls.filter(([url]) => url.endsWith("/buy"))).toHaveLength(1);
+  expect(send.mock.calls.every(([url]) => url.includes("/sms6/"))).toBe(true);
+});

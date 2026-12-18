@@ -378,6 +378,16 @@ export type FleexaSmsCode = {
 };
 
 export async function checkFleexaSms(requestId: string): Promise<FleexaSmsCode> {
+  if (requestId.startsWith("sms6:")) {
+    const id = requestId.slice(5);
+    const response = await fleexaFetch(`/sms6/check/${encodeURIComponent(id)}`);
+    const row = response.data ? asRecord(response.data) : response;
+    const returned = pickString(row, [["requestId"], ["request_id"]]);
+    if (returned && returned !== id) throw new FleexaError("Mismatched activation", 502, "SERVICE_RESPONSE_INVALID");
+    const code = pickString(row, [["sms_code"]])?.trim() || null;
+    const status = pickString(row, [["code"], ["status"]])?.toLowerCase() ?? "pending";
+    return { status: code ? "received" : status, code, message: code ? pickString(row, [["sms_text"]]) : null, raw: row };
+  }
   const res = await fleexaFetch(`/sms4/check/${encodeURIComponent(requestId)}`);
   const data = res.data ? asRecord(res.data) : (res.sms ?? res);
 
@@ -399,6 +409,10 @@ export async function checkFleexaSms(requestId: string): Promise<FleexaSmsCode> 
 }
 
 export async function cancelFleexaSms(requestId: string): Promise<void> {
+  if (requestId.startsWith("sms6:")) {
+    await fleexaFetch("/sms6/cancel", { method: "POST", body: { requestId: requestId.slice(5) } });
+    return;
+  }
   await fleexaFetch("/sms4/cancel", { method: "POST", body: /^\d+$/.test(requestId) ? { requestId } : { activation_id: requestId } });
 }
 
@@ -965,4 +979,46 @@ export async function checkFleexaOtp6Nigeria(): Promise<string> {
   return `${summary}\nNigeria: ${prices.length} of ${apps.data.length} rows with stock and NGN prices` +
     (prices.length ? ` · Lowest listed supplier price: ₦${(Math.min(...prices) / 100).toFixed(2)}` : "") +
     ". Catalogue only; checkout not tested.";
+}
+
+/** SMS6 uses provider country IDs, not ISO or telephone prefixes. */
+export async function fleexaSms6Apps(iso: string) {
+  const result = await fleexaFetch("/sms6/countries");
+  const countries = Object.entries(asRecord(result.data)).filter(([id, value]) => {
+    const row = asRecord(value);
+    return /^\d+$/.test(id) && String(row.id) === id && String(row.code).toLowerCase() === iso.toLowerCase();
+  });
+  if (countries.length !== 1) throw new FleexaError("Destination unavailable", 503, "SERVICE_UNAVAILABLE");
+  const countryId = countries[0][0];
+  const apps = await fleexaFetch(`/sms6/apps?countryId=${countryId}`);
+  if (!Array.isArray(apps.data)) throw new FleexaError("Invalid catalogue", 502, "SERVICE_RESPONSE_INVALID");
+  const seen = new Set<string>();
+  return apps.data.flatMap(item => {
+    const row = asRecord(item);
+    const id = pickString(row, [["id"]]);
+    const name = pickString(row, [["name"], ["title"], ["service_name"]])?.trim();
+    const stock = row.available ?? row.quantity;
+    const kobo = fleexaPriceKobo(row);
+    if (!id || !/^[\w.-]{1,100}$/.test(id) || !name || !kobo || (row.currency && row.currency !== "NGN") ||
+        typeof stock !== "number" || !Number.isSafeInteger(stock) || stock < 0 || (row.quantity != null && row.quantity !== stock)) return [];
+    if (seen.has(id)) throw new FleexaError("Duplicate service", 502, "SERVICE_RESPONSE_INVALID");
+    seen.add(id);
+    return [{ ref: `sms6:${countryId}:${id}`, name, stock, costNgn: Math.ceil(kobo / 100) }];
+  });
+}
+
+export async function buyFleexaSms6(ref: string, accepted?: (id: string) => void | Promise<void>) {
+  const match = /^sms6:(\d+):([\w.-]{1,100})$/.exec(ref);
+  if (!match) throw new FleexaError("Invalid service", 400, "INVALID_OTP_SELECTION");
+  const result = await fleexaFetch("/sms6/buy", { method: "POST", body: { countryId: match[1], serviceName: match[2] } });
+  const row = result.data ? asRecord(result.data) : result;
+  const id = pickString(row, [["requestId"], ["request_id"], ["id"], ["activation_id"]]);
+  if (!id || !/^[\w-]{1,140}$/.test(id)) throw new FleexaError("Missing activation", 502, "AMBIGUOUS_PURCHASE");
+  const requestId = `sms6:${id}`;
+  await accepted?.(requestId);
+  const number = pickString(row, [["phoneNumber"], ["phone_number"], ["number"], ["phone"], ["mobile_number"]]);
+  if (!number || !/^\+?\d{6,15}$/.test(number)) throw new FleexaError("Missing number", 502, "AMBIGUOUS_PURCHASE");
+  const paid = fleexaPriceKobo({ price_ngn: row.amount_paid ?? result.amount_paid });
+  return { requestId, number, priceNgn: paid ? Math.ceil(paid / 100) : null,
+    expiresAt: pickString(row, [["expiresAt"], ["expires_at"], ["expire_at"]]) ?? new Date(Date.now() + 1200000).toISOString() };
 }

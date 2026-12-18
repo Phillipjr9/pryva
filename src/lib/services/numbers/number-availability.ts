@@ -1,3 +1,4 @@
+import { otpRoute } from "@/lib/services/numbers/otp-route";
 import "server-only";
 
 import { financialActionsUnavailable } from "@/lib/platform/financial-environment";
@@ -10,7 +11,7 @@ export function isNumberPlanOrderingConfigured(slug: string): boolean {
   if (financialActionsUnavailable()) return false;
   const intent = fulfilmentIntent(slug);
   if (!intent) return false;
-  return intent.kind === "rental"
+  return intent.kind === "rental" || otpRoute() === "fleexa"
     ? isFleexaConfigured()
     : isBitcallConfigured();
 }

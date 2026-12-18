@@ -1403,12 +1403,12 @@ export async function buyBitcallOtpActivation(serviceId: string): Promise<Bitcal
  * Polls one activation. An id that is unknown — **or that is not yours** — answers
  * `404`, never an empty result; the two cases are indistinguishable by design.
  */
-export async function getBitcallOtpActivation(activationId: string): Promise<BitcallOtpActivation> {
+export async function getBitcallOtpActivation(activationId: string, signal?: AbortSignal): Promise<BitcallOtpActivation> {
   const id = activationId.trim();
   if (!id || id.length > 200) {
     throw new BitcallError("Invalid activation id", 400, "VALIDATION_ERROR", null, ["activationId"]);
   }
-  const payload = await gatewayFetch("GET", `/v1/otp/activations/${encodeURIComponent(id)}`);
+  const payload = await gatewayFetch("GET", `/v1/otp/activations/${encodeURIComponent(id)}`, { signal });
   const envelope = asRecord(payload);
   const activation = parseOtpActivation(envelope.data ?? envelope, id);
   if (activation.activationId !== id) throw new BitcallError("Activation reference mismatch", 502, "SERVICE_RESPONSE_INVALID");

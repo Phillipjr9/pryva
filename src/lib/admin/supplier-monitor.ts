@@ -1,3 +1,4 @@
+import { otpRoute } from "@/lib/services/numbers/otp-route";
 import "server-only";
 import { dataSnapshotKey, readDataSnapshot } from "@/lib/services/data/shared-catalogue";
 import { inArray } from "drizzle-orm";
@@ -33,6 +34,10 @@ export function monitoredFeeds() {
     try { digitalKey = foxreloadCatalogueKey("categories"); } catch { /* invalid provider URL */ }
   }
   return [
+    otpRoute() === "fleexa" ? { id: "otp", name: "Fleexa", scope: "SMS6 verification", configured: isFleexaConfigured(), ttl: 30,
+      key: key("fleexa-sms6:ng", fleexa),
+      refresh: async () => (await import("@/lib/providers/fleexa")).checkFleexaOtp6Nigeria(),
+      balance: async () => fundingMessage(await getFleexaBalance()) } :
     { id: "otp", name: "Bitcall", scope: "OTP country directory", configured: isBitcallConfigured(), ttl: 300,
       key: key("bitcall-otp-countries", bitcall),
       refresh: async () => (await import("@/lib/services/numbers/otp-suppliers")).bitcallCountries(false),

@@ -1,3 +1,5 @@
+import { getFleexaBalance } from "@/lib/providers/fleexa";
+import { otpRoute } from "@/lib/services/numbers/otp-route";
 import { bitcallKeyEnvironment, getBitcallBalance, isBitcallConfigured } from "@/lib/providers/bitcall";
 import { getUsdToNgnRate } from "@/lib/payments/exchange-rate";
 import { supplierAmountToNgn } from "@/lib/payments/supplier-currency";
@@ -34,7 +36,7 @@ export type SupplierHealthPlan = {
 };
 
 export type SupplierHealthReport = {
-  routing: { purchaseSupplier: "bitcall"; diagnosticOrder: string[]; configured: Record<string, boolean> };
+  routing: { purchaseSupplier: "fleexa" | "bitcall"; diagnosticOrder: string[]; configured: Record<string, boolean> };
   gateway: {
     keyEnvironment: string | null;
     balance: { amount: number | null; currency: string | null; amountNgn: number | null } | null;
@@ -55,12 +57,17 @@ export async function readSupplierHealth(options: { country?: string | null } = 
   }
 
   const wanted = [...destinations.entries()].filter(([code]) => !requested || code === requested);
-  const diagnosticOrder = otpSupplierOrder();
+  const diagnosticOrder = otpRoute() === "fleexa" ? ["fleexa" as const] : otpSupplierOrder();
   const configured = Object.fromEntries(diagnosticOrder.map((supplier) => [supplier, otpSupplierConfigured(supplier)]));
 
-  const rate = Object.values(configured).some(Boolean) ? await getUsdToNgnRate() : null;
+  const rate = otpRoute() === "bitcall" && Object.values(configured).some(Boolean) ? await getUsdToNgnRate() : null;
 
   const balance = await (async () => {
+    if (otpRoute() === "fleexa") {
+      if (!configured.fleexa) return null;
+      const wallet = await getFleexaBalance().catch(() => null);
+      return wallet ? { amount: wallet.balance, currency: wallet.currency, amountNgn: wallet.balance } : null;
+    }
     if (!isBitcallConfigured()) return null;
     try {
       const { balance: amount, currency } = await getBitcallBalance();
@@ -96,7 +103,7 @@ export async function readSupplierHealth(options: { country?: string | null } = 
         name,
         // Fleexa is still probed for diagnostics, but only Bitcall can fulfill a
         // single-use number plan now.
-        sellable: suppliers.some((entry) => entry.supplier === "bitcall" && entry.inStock > 0),
+        sellable: suppliers.some((entry) => entry.supplier === otpRoute() && entry.inStock > 0),
         suppliers,
       };
     }),
@@ -108,7 +115,7 @@ export async function readSupplierHealth(options: { country?: string | null } = 
     .map(({ plan, intent }) => {
       const country = intent.kind === "sms" ? intent.country : "";
       const offers = byCountry.get(country)?.suppliers ?? [];
-      const bitcall = offers.find((entry) => entry.supplier === "bitcall" && entry.inStock > 0) ?? null;
+      const bitcall = offers.find((entry) => entry.supplier === otpRoute() && entry.inStock > 0) ?? null;
       const cheapest = bitcall && bitcall.cheapestNgn !== null ? bitcall : null;
       const margin = cheapest ? checkMargin(plan.price, cheapest.cheapestNgn) : null;
 
@@ -126,7 +133,7 @@ export async function readSupplierHealth(options: { country?: string | null } = 
     });
 
   return {
-    routing: { purchaseSupplier: "bitcall", diagnosticOrder, configured },
+    routing: { purchaseSupplier: otpRoute(), diagnosticOrder, configured },
     gateway: { keyEnvironment: bitcallKeyEnvironment(), balance },
     usdToNgn: rate ? { rate: rate.rate, source: rate.source } : null,
     plans,

@@ -24,6 +24,7 @@ it("flags inaccessible controls independently of provider settings", () => {
 });
 
 it("distinguishes missing, test and malformed OTP settings without exposing credentials", () => {
+  vi.stubEnv("OTP_SALES_ROUTE", "bitcall");
   vi.stubEnv("VERCEL_ENV", "production");
   vi.stubEnv("BITCALL_KEY_ID", "ak_test_private");
   vi.stubEnv("BITCALL_API_SECRET", "private-fixture");

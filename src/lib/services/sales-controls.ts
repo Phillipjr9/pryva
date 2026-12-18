@@ -1,3 +1,4 @@
+import { otpRoute } from "@/lib/services/numbers/otp-route";
 import { coreServices, launchOptions } from "./visibility";
 import "server-only";
 import { eq } from "drizzle-orm";
@@ -12,7 +13,7 @@ export const lanes = {
   topups: "Direct & login top-ups", stars: "Telegram Stars", wallet: "New wallet gift cards",
 };
 export const sources = {
-  "source:bitcall": "Bitcall · verification & eSIMs", "source:fleexa": "Fleexa · rentals & proxies",
+  "source:bitcall": otpRoute() === "fleexa" ? "Bitcall · eSIMs" : "Bitcall · verification & eSIMs", "source:fleexa": otpRoute() === "fleexa" ? "Fleexa · verification, rentals & proxies" : "Fleexa · rentals & proxies",
   "source:foxreload": "FoxReload · digital products, Stars & eSIMs", "source:smm": "SMM panel · promotions",
   "source:p1": "BulkAcc · backup · p1", "source:p2": "AccsZone · primary · p2",
 };
@@ -39,7 +40,7 @@ export async function readControls() {
 }
 
 const defaults: Partial<Record<Lane, Source>> = {
-  otp: "source:bitcall", rentals: "source:fleexa", proxies: "source:fleexa", social: "source:smm",
+  otp: otpRoute() === "fleexa" ? "source:fleexa" : "source:bitcall", rentals: "source:fleexa", proxies: "source:fleexa", social: "source:smm",
   stars: "source:foxreload", topups: "source:foxreload", codes: "source:foxreload",
 };
 export function blocked(paused: readonly string[], lane: Lane, source = defaults[lane]) {
@@ -68,7 +69,7 @@ export async function applySalesControls(entries: ServiceReadinessEntry[]) {
   const { supplierConfigured } = await import("./service-config");
   return entries.map(entry => {
     if (entry.id === "numbers" && entry.state === "buy") {
-      const otp = supplierConfigured("bitcall") && !blocked(paused, "otp");
+      const otp = supplierConfigured(otpRoute()) && !blocked(paused, "otp");
       const rental = supplierConfigured("fleexa") && !blocked(paused, "rentals");
       if (!otp && !rental) return { ...entry, state: "paused" as const, detail: pausedMessage };
       if (!otp) return { ...entry, detail: "Only eligible rental plans can be ordered right now." };

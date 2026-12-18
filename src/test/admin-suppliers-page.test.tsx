@@ -15,7 +15,7 @@ beforeEach(() => {
       keyEnvironment: "live",
       balance: { amount: 12.5, currency: "USD", amountNgn: 18750 },
     },
-    routing: { order: ["fleexa", "bitcall"], configured: { fleexa: true, bitcall: true } },
+    routing: { purchaseSupplier: "fleexa", diagnosticOrder: ["fleexa"], configured: { fleexa: true, bitcall: true } },
     usdToNgn: { rate: 1500, source: "override" },
     destinations: [
       {
@@ -55,6 +55,6 @@ describe("the supplier health page", () => {
     expect(screen.getAllByText("Nigeria").length).toBeGreaterThan(0);
     expect(screen.getAllByText(/bitcall/i).length).toBeGreaterThan(0);
     expect(screen.getByText(/55.2%/i)).toBeTruthy();
-    expect(screen.getByText(/live/i)).toBeTruthy();
+    expect(screen.getByText(/Priced directly in NGN/i)).toBeTruthy();
   });
 });

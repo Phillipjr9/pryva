@@ -27,13 +27,12 @@ export default async function AdminSuppliersPage({
         <div>
           <h1 className="text-[1.5rem] font-medium tracking-tight">Supplier health</h1>
           <p className="mt-1 max-w-3xl text-[0.875rem] text-ink-2">
-            Read-only supplier checks for the countries we sell. Bitcall is the single-use OTP purchase route; Fleexa remains
-            visible for diagnostics and rentals. This highlights missing keys, low balance or a Bitcall offer below our margin floor.
+            New SMS orders use {report.routing.purchaseSupplier} only. Existing activations stay with their original provider.
           </p>
         </div>
         <div className="rounded-xl border border-line bg-white px-4 py-2 text-right">
           <p className="text-meta uppercase tracking-wide text-ink-3">Gateway</p>
-          <p className="text-[1rem] font-semibold text-ink">{report.gateway.keyEnvironment ?? "not configured"}</p>
+          <p className="text-[1rem] font-semibold text-ink">{report.routing.purchaseSupplier}</p>
         </div>
       </div>
 
@@ -48,7 +47,7 @@ export default async function AdminSuppliersPage({
         <div className="rounded-xl border border-line bg-white p-4">
           <p className="text-meta uppercase tracking-[0.12em] text-ink-3">FX rate</p>
           <p className="mt-1 text-lg font-semibold text-ink">{report.usdToNgn ? `₦${report.usdToNgn.rate.toLocaleString("en-NG")}` : "—"}</p>
-          <p className="mt-1 text-xs text-ink-3">{report.usdToNgn?.source ?? "No configured rate"}</p>
+          <p className="mt-1 text-xs text-ink-3">{report.routing.purchaseSupplier === "fleexa" ? "Priced directly in NGN" : report.usdToNgn?.source ?? "No configured rate"}</p>
         </div>
         <div className="rounded-xl border border-line bg-white p-4">
           <p className="text-meta uppercase tracking-[0.12em] text-ink-3">Countries</p>

@@ -1,3 +1,4 @@
+import { otpRoute } from "@/lib/services/numbers/otp-route";
 import { visibleItem } from "@/lib/services/visibility";
 import { hiddenResponse, storefrontHidden } from "@/lib/services/storefront";
 import { NextRequest, NextResponse } from "next/server";
@@ -157,8 +158,8 @@ export async function GET(request: NextRequest) {
   const readBoost = () => attempt("social", isSmmPanelConfigured(), readBudget, () => readBoostSnapshot(refresh));
   const readEsim = () => attempt("esim", isBitcallConfigured(), readBudget, () => readEsimCatalog(refresh));
   let otpRetryAfter: number | null = null;
-  const readOtp = () => attempt("verification", isBitcallConfigured(), readBudget, async () => {
-    const read = await readOtpOffersForSupplier("bitcall", country.code, country.name, undefined, refresh);
+  const readOtp = () => attempt("verification", otpRoute() === "fleexa" ? isFleexaConfigured() : isBitcallConfigured(), readBudget, async () => {
+    const read = await readOtpOffersForSupplier(otpRoute(), country.code, country.name, undefined, refresh);
     if (read.errorCode === "RATE_LIMITED" || read.errorCode === "LOCAL_RATE_BUDGET") {
       otpRetryAfter = read.retryAfterSeconds ?? 60;
     }
