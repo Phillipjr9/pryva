@@ -1,3 +1,4 @@
+import { AutomaticRefund } from "@/components/dashboard/AutomaticRefund";
 import { isUndeliveredSingleNumber } from "@/lib/services/refund-policy";
 import { BrandIcon } from "@/components/BrandIcon";
 import { Search } from "@/components/icons";
@@ -133,7 +134,8 @@ export default async function DashboardOverviewPage() {
       db
         .select({ id: orders.id, productName: orders.productName, planLabel: orders.planLabel,
           reference: orders.reference, amount: orders.amount, status: orders.status, createdAt: orders.createdAt,
-          service: orders.service, refundedAt: orders.refundedAt })
+          service: orders.service, refundedAt: orders.refundedAt, duration: orders.duration,
+          expiresAt: orders.expiresAt, hasOtp: sql<boolean>`${orders.otpCode} IS NOT NULL` })
         .from(orders)
         .where(eq(orders.userId, user.id))
         .orderBy(desc(orders.createdAt), desc(orders.id))
@@ -160,6 +162,11 @@ export default async function DashboardOverviewPage() {
 
   // Aggregates, never a slice: headline numbers must describe the whole account.
   const totalOrders = Number(orderCount?.value ?? 0);
+  // Catch recent timeouts missed while the customer was away. Keep the
+  // remaining per-user request budget available for live activations.
+  const missed = recentOrders.filter(order => !order.refundedAt &&
+    ["active", "expired"].includes(order.status) && order.expiresAt &&
+    order.expiresAt.getTime() <= now && !order.hasOtp && isUndeliveredSingleNumber({ ...order, otpCode: null })).slice(0, 2);
   const received = liveRows.filter(order => hasLiveOrderCode(order, now)).slice(0, 2);
   const waiting = current.filter(order => order.status === "active" && order.service === "numbers" &&
     order.expiresAt && order.expiresAt.getTime() > now && !order.otpCode?.trim()).slice(0, 2);
@@ -187,6 +194,15 @@ export default async function DashboardOverviewPage() {
         balance={user.walletBalance}
         activeNumbers={activeNumbers}
       />
+
+      {missed.map(order => (
+        <section key={order.id} className="rounded-xl border border-line bg-white p-4">
+          <Link href={`/dashboard/orders/${order.id}`} className="text-sm font-semibold text-lav-700">
+            {order.productName} · {order.reference} →
+          </Link>
+          <AutomaticRefund orderId={order.id} amount={order.amount} due />
+        </section>
+      ))}
 
       {(current.length > 0 || liveCodes.length > 0) && <section aria-label="Active orders" className="grid min-w-0 gap-3">
         <div className="flex flex-wrap justify-between gap-2"><h2 className="text-base sm:text-lg font-semibold">Active orders</h2>
