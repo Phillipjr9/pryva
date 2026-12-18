@@ -18,7 +18,14 @@ jobs:
           OTP_SWEEP_SECRET: ${{ secrets.OTP_SWEEP_SECRET }}
         run: |
           test -n "$OTP_SWEEP_SECRET"
+          result=$(mktemp)
+          trap 'rm -f "$result"' EXIT
           status=$(curl --silent --show-error --max-time 70 --request POST \
-            --header "Authorization: Bearer $OTP_SWEEP_SECRET" --output /dev/null \
+            --header "Authorization: Bearer $OTP_SWEEP_SECRET" --output "$result" \
             --write-out '%{http_code}' https://pryvalogs.com/api/cron/otp)
           test "$status" = 200
+          # HTTP 200 also covers code-only runs. Never log the response body.
+          jq -e '.ok == true and (.refunds.refunded | type == "number")' "$result" >/dev/null || {
+            echo "::error::Refund sweep not confirmed. Check OTP_SWEEP_REFUNDS in production."
+            exit 1
+          }
