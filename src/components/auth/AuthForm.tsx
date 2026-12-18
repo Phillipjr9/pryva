@@ -23,6 +23,7 @@ const GOOGLE_ERRORS: Record<string, string> = {
   "google-canceled": "Google sign-in was cancelled before it finished.",
   "google-state": "That Google sign-in link expired. Please start again.",
   "google-exchange": "Google couldn’t complete the sign-in. Please try again.",
+  "temporary-email": "Use a permanent email address such as Gmail, Yahoo or Outlook to sign up.",
   "google-account-exists": "An account already uses this email but is not linked to this Google identity. Sign in with your existing method or contact support for secure recovery.",
   "google-challenge":
     "We couldn’t finish creating that account because the verification check was not completed. Please try again from the sign-up page.",

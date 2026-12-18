@@ -1,3 +1,4 @@
+import { isDisposableEmailAddress } from "@/lib/services/email-otp/disposable-domains";
 import { registrationPaused } from "@/lib/services/sales-controls";
 import { randomBytes } from "node:crypto";
 import { eq } from "drizzle-orm";
@@ -102,6 +103,7 @@ export async function GET(request: Request) {
       return clearCookies(goToLogin("google-account-exists"));
     }
     if (!user) {
+      if (isDisposableEmailAddress(profile.email)) return clearCookies(goToLogin("temporary-email"));
       if (await registrationPaused()) return clearCookies(goToLogin("signup-paused"));
       const [existingEmail] = await db.select().from(users).where(eq(users.email, profile.email)).limit(1);
       if (existingEmail) return clearCookies(goToLogin("google-account-exists"));

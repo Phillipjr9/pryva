@@ -777,6 +777,11 @@ describe("bank recipients", () => {
 });
 
 describe("Google subject binding and account protection", () => {
+  it("rejects disposable Google signups even with a verified profile", async () => {
+    mocks.googleProfile.mockResolvedValueOnce({ sub: "new-subject", email: "new@orcagator.com", name: "Test", emailVerified: true });
+    expect((await googleRoute.GET(googleRequest())).headers.get("location")).toBe("/login?error=temporary-email");
+    expect(mocks.session).not.toHaveBeenCalled();
+  });
   it("does not link an unverified password signup to a Google identity by email", async () => {
     mocks.googleProfile.mockResolvedValueOnce({ sub: "victim-subject", email: "buyer@example.com", name: "Victim", emailVerified: true });
     const response = await googleRoute.GET(googleRequest());
