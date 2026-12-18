@@ -68,7 +68,7 @@ describe("Fleexa residential proxy API", () => {
   it("uses the explicit reveal endpoint only for active slots", async () => {
     const fetch = vi.fn().mockResolvedValue(Response.json({ success: true, data: {
       id: "slot-1", status: "active", country: "US", proxy_type: 2,
-      expires_at: "2026-11-03T04:00:00.000Z", credentials,
+      expires_at: new Date(Date.now() + 3600000).toISOString(), credentials,
     } }));
     vi.stubGlobal("fetch", fetch);
     await expect(revealFleexaProxy("slot-1", { country: "US", proxyType: 2 })).resolves.toMatchObject({ status: "active", credentials });
@@ -77,7 +77,7 @@ describe("Fleexa residential proxy API", () => {
   });
 
   it("parses extraction credentials and owner-scoped slot details", async () => {
-    const payload = { success: true, data: { id: "slot-1", object: "proxy", status: "active", extract_required: false, expires_at: "2026-11-03T04:00:00.000Z", credentials } };
+    const payload = { success: true, data: { id: "slot-1", object: "proxy", status: "active", extract_required: false, expires_at: new Date(Date.now() + 3600000).toISOString(), credentials } };
     const fetch = vi.fn()
       .mockResolvedValueOnce(Response.json(payload))
       .mockResolvedValueOnce(Response.json(payload));
@@ -89,4 +89,15 @@ describe("Fleexa residential proxy API", () => {
       "https://fleexa.com.ng/developer/proxy/orders/slot-1",
     ]);
   });
+});
+
+it.each(["purchased", "expired", "stopped", "active"])("withholds credentials for %s with an elapsed deadline", async status => {
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json({ success: true, data: {
+    id: "slot-1", country: "US", status, credentials, expires_at: new Date(Date.now() - 1000).toISOString(),
+  } })));
+  expect((await getFleexaProxySlot("slot-1")).credentials).toBeNull();
+});
+it("never reveals another slot's credentials", async () => {
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json({ success: true, data: { id: "other", status: "active", country: "US", credentials } })));
+  await expect(revealFleexaProxy("slot-1")).rejects.toMatchObject({ code: "INVALID_PROXY_RESPONSE" });
 });

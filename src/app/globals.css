@@ -715,3 +715,33 @@ select:focus-visible {
 body:has([data-cookie-banner]) [data-help-launcher] {
   display: none;
 }
+
+/* Give supplier names the full row, even when an offer count has four digits. */
+@media (max-width: 639px) {
+  .offer-toggle {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: .375rem .75rem;
+    padding: .875rem;
+    background: linear-gradient(105deg, white, #faf8ff);
+  }
+  .offer-toggle > :first-child {
+    grid-column: 1 / -1;
+    font-size: .875rem;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+  }
+  .offer-toggle > :nth-child(2) { justify-self: start; font-variant-numeric: tabular-nums; }
+  .offer-toggle > :last-child::after {
+    content: "";
+    display: inline-block;
+    width: .45rem;
+    height: .45rem;
+    margin: 0 .2rem .18rem .55rem;
+    border: solid currentColor;
+    border-width: 0 1.5px 1.5px 0;
+    transform: rotate(45deg);
+  }
+  .offer-toggle[aria-expanded="true"] > :last-child::after { transform: translateY(.2rem) rotate(225deg); }
+  .offer-card + .offer-card { margin-top: .25rem; }
+}

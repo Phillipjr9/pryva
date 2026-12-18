@@ -15,7 +15,7 @@ import { persistentDatabaseConfigured } from "@/lib/platform/database-config";
 import { readSupplierCatalogue, supplierCatalogueKey } from "@/lib/platform/supplier-catalogue-snapshot";
 import { buyFleexaSmsNumber, FleexaError, isFleexaConfigured, listFleexaSmsServices } from "@/lib/providers/fleexa";
 import { logger } from "@/lib/platform/logger";
-import { supplierAmountToNgn, supplierAmountWithRates, supplierNgnRates } from "@/lib/payments/supplier-currency";
+import { otpAmountToNgn, supplierAmountWithRates, otpNgnRates } from "@/lib/payments/supplier-currency";
 import { EXPLORER_COUNTRIES } from "@/lib/content/explorer-countries";
 
 /**
@@ -46,6 +46,7 @@ export type OtpOffer = {
   app: string | null;
   /** Naira cost per number. Null means "unknown", which cannot be sold. */
   costNgn: number | null;
+  pricingIssue?: "amount" | "currency" | "conversion";
   /** Numbers in stock, when the supplier reports it. */
   stock: number | null;
 };
@@ -398,18 +399,24 @@ async function bitcallOffers(country: string, regionName: string, signal?: Abort
 
   // Bitcall settles in the account's reported currency. Unlike some other
   // suppliers, an absent currency is not evidence of USD and cannot be sold.
-  const rates = await supplierNgnRates([...seen.values()].flatMap(({ entry }) =>
+  const rates = await otpNgnRates([...seen.values()].flatMap(({ entry }) =>
     entry.currency && entry.price !== null && entry.price > 0 ? [entry.currency] : [],
   ));
-  const offers = [...seen.entries()].map(([ref, { app, entry }]) => ({
+  const offers = [...seen.entries()].map(([ref, { app, entry }]) => {
+    const costNgn = entry.currency && rates.get(entry.currency) != null
+      ? supplierAmountWithRates(entry.price, entry.currency, rates) : null;
+    const pricingIssue: OtpOffer["pricingIssue"] = entry.price === null || entry.price <= 0 ? "amount"
+      : !entry.currency ? "currency" : costNgn === null ? "conversion" : undefined;
+    return {
     supplier: "bitcall" as const,
     ref,
     country,
     app,
-    costNgn: entry.currency && rates.get(entry.currency) != null
-      ? supplierAmountWithRates(entry.price, entry.currency, rates) : null,
+    costNgn,
+    ...(pricingIssue ? { pricingIssue } : {}),
     stock: entry.availableCount,
-  }));
+    };
+  });
   return { offers, partial };
 }
 
@@ -662,7 +669,7 @@ export async function buyOtpNumber(
   if (activation.activationId) await onAccepted?.(activation.activationId);
   return {
     supplier: "bitcall",
-    providerCostNgn: activation.price !== null ? await supplierAmountToNgn(activation.price, activation.currency) : offer.costNgn,
+    providerCostNgn: activation.price !== null ? await otpAmountToNgn(activation.price, activation.currency) : offer.costNgn,
     providerRequestId: activation.activationId,
     number: activation.phoneNumber,
     app: offer.app,

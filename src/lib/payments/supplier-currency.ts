@@ -76,3 +76,20 @@ export async function supplierAmountToNgn(amount: number | null, currency: strin
   const rates = await supplierNgnRates([currency]);
   return supplierAmountWithRates(amount, currency, rates);
 }
+
+/** OTP prices must carry a settlement currency. Never use the marketplace's
+ * default dollar rate to authorize a paid activation. */
+export async function otpNgnRates(currencies: string[]) {
+  const codes = [...new Set(currencies.map(code => code.trim().toUpperCase()))];
+  return new Map(await Promise.all(codes.map(async code => {
+    const rate = code === "NGN" ? 1 : code === "USD" || code === "EUR"
+      ? (await getFreshNgnRate(code))?.rate ?? null : null;
+    return [code, rate] as const;
+  })));
+}
+
+export async function otpAmountToNgn(amount: number | null, currency: string | null) {
+  const code = currency?.trim().toUpperCase();
+  if (!code || !amount || !Number.isFinite(amount) || amount <= 0) return null;
+  return supplierAmountWithRates(amount, code, await otpNgnRates([code]));
+}

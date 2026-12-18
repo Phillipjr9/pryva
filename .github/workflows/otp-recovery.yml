@@ -1,0 +1,24 @@
+name: OTP recovery
+on:
+  schedule:
+    - cron: '2-59/5 * * * *'
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: otp-recovery
+  cancel-in-progress: false
+jobs:
+  recover:
+    if: github.ref == 'refs/heads/main' && vars.OTP_SWEEP_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Check pending activations
+        env:
+          OTP_SWEEP_SECRET: ${{ secrets.OTP_SWEEP_SECRET }}
+        run: |
+          test -n "$OTP_SWEEP_SECRET"
+          status=$(curl --silent --show-error --max-time 70 --request POST \
+            --header "Authorization: Bearer $OTP_SWEEP_SECRET" --output /dev/null \
+            --write-out '%{http_code}' https://pryvalogs.com/api/cron/otp)
+          test "$status" = 200

@@ -3,12 +3,13 @@ import { checkNigeriaOtp } from "@/lib/admin/otp-check";
 const mocks = vi.hoisted(() => ({ items: vi.fn(), read: vi.fn(), paused: vi.fn() }));
 vi.mock("@/lib/services/numbers/otp-suppliers", () => ({ otpOfferPublicId: (_: string, ref: string) => `id-${ref}`, readOtpOffersForSupplier: mocks.read }));
 vi.mock("@/lib/services/sales-controls", () => ({ salesPaused: mocks.paused }));
-vi.mock("@/lib/services/numbers/otp-catalog", () => ({ bitcallOtpItemsForCountry: (_: unknown, c: string, n: string, enabled: boolean) => mocks.items() ?? [{ action: enabled }] }));
+vi.mock("@/lib/services/numbers/otp-catalog", () => ({ otpPlanDiagnostics: () => "Below margin: 2.", bitcallOtpItemsForCountry: (_: unknown, c: string, n: string, enabled: boolean) => mocks.items() ?? [{ action: enabled }] }));
 
 it.each([
   [{ errorCode: "INVALID_API_KEY" }, "Access rejected"],
   [{ errorCode: "RATE_LIMITED" }, "Rate limited"],
   [{ degraded: "funding" }, "Funding issue"],
+  [{ errorCode: "SERVICE_RESPONSE_INVALID", stale: true }, "Conflicting"],
   [{ stale: true }, "Stale catalogue"],
   [{ partial: true }, "unconfirmed"],
   [{ errorCode: "private-value" }, "unconfirmed"],
@@ -38,5 +39,13 @@ it("compares matched stocked pools only and never prints private references", as
   const report = await checkNigeriaOtp();
   expect(report).toContain("2 with reported stock · 1 with unknown stock");
   expect(report).toContain("estimated cost ₦80 · retail ₦120 · difference before fees ₦40");
+  expect(report).toContain("Below margin: 2");
   expect(report).not.toContain("secret");
+});
+it("distinguishes missing pool currency from FX and stock failures", async () => {
+  mocks.read.mockResolvedValueOnce({ offers: [{ stock: 12, pricingIssue: "currency" }, { stock: 4, pricingIssue: "conversion" }, { stock: 0, pricingIssue: "currency" }] });
+  mocks.items.mockReturnValueOnce([{ action: null }]);
+  const report = await checkNigeriaOtp();
+  expect(report).toContain("Sold out: 1");
+  expect(report).toContain("Missing currency: 1 · Conversion unavailable: 1");
 });

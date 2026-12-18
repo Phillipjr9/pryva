@@ -1,9 +1,10 @@
+import { otpRetail } from "./otp-pricing";
 import "server-only";
 
 import { verificationArtwork } from "@/lib/services/numbers/verification-marks";
 import { ProviderError } from "@/lib/providers/types";
 import { explorerCountry, VERIFICATION_EXAMPLES, type ExplorerItem } from "@/lib/services/service-explorer";
-import { checkMargin } from "@/lib/services/margin-guard";
+import { checkMargin, configuredFloor } from "@/lib/services/margin-guard";
 import { safeUnitCount } from "@/lib/services/service-units";
 import { fulfilablePlans } from "@/lib/services/fulfillment";
 import type { Plan } from "@/lib/services/catalog";
@@ -29,7 +30,22 @@ function appBrand(app: string) {
 }
 
 function canSell(plan: Plan, offer: OtpOffer): boolean {
-  return offer.costNgn !== null && (offer.stock === null || offer.stock > 0) && checkMargin(plan.price, offer.costNgn).ok;
+  return offer.costNgn !== null && (offer.stock === null || offer.stock > 0) && otpRetail(plan.price, offer.costNgn) !== null;
+}
+
+/** Admin-only: use the same plan and margin guard as checkout. */
+export function otpPlanDiagnostics(country: string, offers: OtpOffer[]) {
+  const plan = numberPlanForCountry(country);
+  if (!plan) return "No checkout plan for this country.";
+  let blocked = 0;
+  for (const offer of offers) {
+    if (offer.supplier !== "bitcall" || offer.country.toLowerCase() !== country ||
+        (offer.stock !== null && offer.stock <= 0)) continue;
+    const check = checkMargin(plan.price, offer.costNgn);
+    if (!check.ok && check.code === "UNPROFITABLE" && !canSell(plan, offer)) blocked++;
+  }
+  const floor = configuredFloor().toLocaleString("en-NG", { style: "percent", maximumFractionDigits: 4 });
+  return `${process.env.OTP_MARKUP_PERCENT?.trim() ? "Dynamic pricing · Country floor" : "Country retail"}: ₦${plan.price.toLocaleString("en-NG")} · Minimum margin: ${floor} · Below margin: ${blocked}.`;
 }
 
 /**
@@ -92,7 +108,7 @@ export function bitcallOtpItemsForCountry(
         coverage: "catalog-country",
         stock: safeUnitCount(offer.stock),
         myUnits: null,
-        price: sellable && plan ? plan.price : null,
+        price: sellable && plan ? otpRetail(plan.price, offer.costNgn) : null,
         action: sellable
           ? { label: "Choose service", href: `/dashboard/services/otp/${encodeURIComponent(id)}?country=${country.code}` }
           : null,
@@ -132,14 +148,15 @@ export async function findOtpCheckoutOffer(
     otpOfferPublicId(country.code, entry.ref, entry.app) === offerId);
   if (!offer) return { listing: null, errorCode: null };
   const sellable = canSell(plan, offer);
+  const price = otpRetail(plan.price, offer.costNgn) ?? plan.price;
   return {
     listing: {
       id: offerId,
       app: readableLabel(offer.app) ?? "Verification number",
       countryCode: country.code,
       countryName: country.name,
-      plan,
-      priceNgn: plan.price,
+      plan: { ...plan, price },
+      priceNgn: price,
       purchasable: sellable,
     },
     errorCode: null,

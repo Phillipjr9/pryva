@@ -408,23 +408,21 @@ async function gatewayFetch(
 /* Balance                                                              */
 /* ------------------------------------------------------------------ */
 
-export type BitcallBalance = { balance: number | null; currency: string | null };
+export type BitcallBalance = { reserved: number | null; balance: number | null; currency: string | null };
 
 /**
  * Reads the account balance every Bitcall product is charged against.
  *
- * Worth reading before a purchase rather than after. `INSUFFICIENT_BALANCE` is a
- * 409 that spends nothing, so an unfunded account is safe — but it is also the
- * failure that is easiest to prevent, and this is the only read-only way to
- * check. The response shape is parsed defensively: the endpoint is documented
- * but its fields were not published where they could be read.
+ * Informational only. Holds are already excluded from the available balance.
+ * Neither a failed read nor a low reading decides whether an order is accepted.
  */
 export async function getBitcallBalance(): Promise<BitcallBalance> {
   const payload = await gatewayFetch("GET", "/v1/balance");
   const envelope = asRecord(payload);
   const body = asRecord(envelope.data ?? envelope);
   return {
-    balance: nonNegative(pickNumber(body, ["balance", "amount", "available", "availableBalance"])),
+    balance: nonNegative(pickNumber(body, ["balance"])),
+    reserved: nonNegative(pickNumber(body, ["reserved"])),
     currency: currencyCode(pickString(body, ["currency"])),
   };
 }
@@ -1359,12 +1357,13 @@ function normalizeOtpStatus(value: string | null): OtpActivationStatus {
 function parseOtpActivation(row: unknown, fallbackId: string | null): BitcallOtpActivation {
   const activation = asRecord(row);
   const actions = asRecord(activation.actions);
+  const money = parseOtpMoney(activation);
   return {
     activationId: pickString(activation, ["activationId", "activation_id", "id"]) ?? fallbackId,
     phoneNumber: pickString(activation, ["phoneNumber", "phone_number", "number", "msisdn"]),
     code: pickString(activation, ["code", "smsCode", "sms_code", "otp"]),
-    price: nonNegative(pickNumber(activation, ["price", "amount", "cost"])),
-    currency: currencyCode(pickString(activation, ["currency"])),
+    price: money.amount,
+    currency: money.currency,
     status: normalizeOtpStatus(pickString(activation, ["status", "state"])),
     serviceId: pickString(activation, ["serviceId", "service_id"]),
     actions: {
@@ -1411,7 +1410,9 @@ export async function getBitcallOtpActivation(activationId: string): Promise<Bit
   }
   const payload = await gatewayFetch("GET", `/v1/otp/activations/${encodeURIComponent(id)}`);
   const envelope = asRecord(payload);
-  return parseOtpActivation(envelope.data ?? envelope, id);
+  const activation = parseOtpActivation(envelope.data ?? envelope, id);
+  if (activation.activationId !== id) throw new BitcallError("Activation reference mismatch", 502, "SERVICE_RESPONSE_INVALID");
+  return activation;
 }
 
 /**

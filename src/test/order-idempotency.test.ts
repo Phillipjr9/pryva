@@ -255,6 +255,16 @@ describe("rental purchase claims", () => {
 describe("app-specific OTP purchase claims", () => {
   const offerId = `otp-${"a".repeat(24)}`;
 
+  it.each([undefined, 1058, 1600])("rejects missing or changed consent (%s) before any claim", async expectedPriceNgn => {
+    const requestId = crypto.randomUUID();
+    mocks.findOtpOffer.mockResolvedValueOnce({ listing: { priceNgn: 1570, purchasable: true }, errorCode: null });
+    const response = await POST(purchase({ planSlug: SLUG, requestId, otpOfferId: offerId, expectedPriceNgn }));
+    expect(response.status).toBe(409);
+    expect(await ordersFor(requestId)).toHaveLength(0);
+    expect(mocks.fulfillPlan).not.toHaveBeenCalled();
+    expect(await ledgerCount()).toBe(0);
+  });
+
   it("claims before the Bitcall attempt, stores the provider reference, then charges once", async () => {
     const requestId = crypto.randomUUID();
     mocks.fulfillPlan.mockImplementationOnce(async (_plan: unknown, options: { otpOfferId: string; onOtpAttempt: () => Promise<void>; onOtpAccepted: (id: string) => Promise<void> }) => {
@@ -296,6 +306,21 @@ describe("app-specific OTP purchase claims", () => {
     expect(await walletBalance()).toBe(500_000);
     expect(await ledgerCount()).toBe(0);
     expect(mocks.cancelUpstream).not.toHaveBeenCalled();
+  });
+
+  it("preserves the first accepted reference if the final receipt disagrees", async () => {
+    const requestId = crypto.randomUUID();
+    mocks.fulfillPlan.mockImplementationOnce(async (_plan: unknown, options: { onOtpAttempt: () => Promise<void>; onOtpAccepted: (id: string) => Promise<void> }) => {
+      await options.onOtpAttempt();
+      await options.onOtpAccepted("original-activation");
+      return { providerRequestId: "different-activation", referenceCode: "+2348000000000" };
+    });
+    const submit = () => POST(purchase({ planSlug: SLUG, requestId, otpOfferId: offerId }));
+    expect((await submit()).status).toBe(202);
+    expect(await (await submit()).json()).toMatchObject({ pending: true, replayed: true });
+    expect((await ordersFor(requestId))[0]).toMatchObject({ status: "review", providerRequestId: "original-activation" });
+    expect(mocks.fulfillPlan).toHaveBeenCalledTimes(1);
+    expect(await ledgerCount()).toBe(0);
   });
 
   it("holds an ambiguous provider outcome for review without charging or retrying", async () => {

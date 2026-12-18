@@ -80,12 +80,17 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
         ))
         .returning();
       if (!row) return null;
+      if (row.provider !== order.provider || row.providerRequestId !== order.providerRequestId) throw new Error("Activation changed during refund check");
       if (!Number.isSafeInteger(row.amount) || row.amount <= 0) throw new Error("Invalid order amount");
       const [debit] = await tx.select({ id: walletTransactions.id }).from(walletTransactions).where(and(
         eq(walletTransactions.orderId, row.id), eq(walletTransactions.userId, row.userId),
         eq(walletTransactions.type, "debit"), eq(walletTransactions.amount, row.amount),
       )).limit(1);
       if (!debit) throw new Error("Matching order debit not found; refund requires review");
+      const [prior] = await tx.select({ id: walletTransactions.id }).from(walletTransactions).where(and(
+        eq(walletTransactions.orderId, row.id), eq(walletTransactions.type, "refund"),
+      )).limit(1);
+      if (prior) throw new Error("Existing refund requires reconciliation");
 
       const [updated] = await tx.update(users)
         .set({ walletBalance: sql`${users.walletBalance} + ${row.amount}` })

@@ -82,6 +82,7 @@ export async function readNumberCode(order: {
  */
 export async function sweepPendingNumberCodes(
   limit = 25,
+  deadline = Infinity,
 ): Promise<{ checked: number; delivered: number; pending: number; failed: number }> {
   const cutoff = new Date(Date.now() - deliveryWindowMs("numbers"));
   const candidates = await db
@@ -99,11 +100,14 @@ export async function sweepPendingNumberCodes(
         gte(orders.createdAt, cutoff),
       ),
     )
+    .orderBy(orders.createdAt, orders.id)
     .limit(limit);
 
-  const result = { checked: candidates.length, delivered: 0, pending: 0, failed: 0 };
+  const result = { checked: 0, delivered: 0, pending: 0, failed: 0 };
 
   for (const order of candidates) {
+    if (Date.now() >= deadline) break;
+    result.checked++;
     try {
       const read = await readNumberCode(order);
       if (!read.code) {

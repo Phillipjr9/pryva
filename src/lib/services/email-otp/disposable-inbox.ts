@@ -48,20 +48,8 @@ export const INBOX_PROVIDER = "fleexa";
 export function getInboxProvider(): "fleexa" | "tempmail" {
   const env = process.env.INBOX_PROVIDER?.trim().toLowerCase();
   if (env === "fleexa") return "fleexa";
-  if (env === "tempmail" || env === "public" || env === "fakemailo") return "tempmail";
-
-  // In test environments (Vitest) without explicit INBOX_PROVIDER, default to fleexa
-  // so existing Fleexa unit tests run against their mocked Fleexa endpoints.
-  if (process.env.VITEST || process.env.NODE_ENV === "test") {
-    return "fleexa";
-  }
-
-  // Use the integrated inbox API whenever its credential is present. That is the
-  // only path that guarantees the bought product is the one the poller reads;
-  // falling back to a different public mailbox provider can return an address
-  // that never receives mail for the requested listing. Without the API key,
-  // keep the zero-setup public mailbox provider as the no-cost default.
-  return isFleexaConfigured() ? "fleexa" : "tempmail";
+  // A shared SMS credential is not authorization to buy inboxes.
+  return "tempmail";
 }
 
 /** Whether the active inbox provider is configured and available. */

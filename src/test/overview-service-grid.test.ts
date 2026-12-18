@@ -44,7 +44,7 @@ describe("overview service hub", () => {
     expect(shortcut.indexOf("separate from the free inbox")).toBeLessThan(shortcut.indexOf("{SERVICE_STATE_LABEL[accountState]}"));
     expect(shortcut).not.toContain("<ArrowRight");
     expect(shortcut).not.toContain("hidden min-[390px]:inline");
-    expect(shortcut).toContain("mt-2 inline-flex");
+    expect(shortcut).toContain("mt-1.5 inline-flex");
   });
 
   it("keeps quick actions balanced on a phone and stacks to one column on the wide sidebar", () => {

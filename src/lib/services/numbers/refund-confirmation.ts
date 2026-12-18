@@ -22,9 +22,10 @@ export async function confirmNumberRefund(order: {
   try {
     const result = await readNumberCode({ provider: order.provider, providerRequestId: order.providerRequestId });
     if (result.code) {
-      await db.update(orders).set({ otpCode: result.code, codeReceivedAt: new Date(), status: "delivered" })
-        .where(and(eq(orders.id, order.id), inArray(orders.status, ["active", "expired"]), isNull(orders.refundedAt), isNull(orders.otpCode)));
-      return "delivered";
+      const [saved] = await db.update(orders).set({ otpCode: result.code, codeReceivedAt: new Date(), status: "delivered" })
+        .where(and(eq(orders.id, order.id), eq(orders.provider, order.provider),
+          eq(orders.providerRequestId, order.providerRequestId), inArray(orders.status, ["active", "expired"]), isNull(orders.refundedAt), isNull(orders.otpCode))).returning({ id: orders.id });
+      return saved ? "delivered" : "unconfirmed";
     }
     if (result.status === "expired" || result.status === "cancelled") return "refundable";
     return "unconfirmed";

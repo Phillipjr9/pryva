@@ -21,7 +21,7 @@ import { isUndeliveredSingleNumber, SINGLE_NUMBER_WINDOW } from "@/lib/services/
  * that had just delivered. A failed cancel is logged and does not block the
  * refund: recovering our cost is our problem, the customer's money is theirs.
  */
-export async function processAutoRefunds(): Promise<{ refunded: number; cancelled: number }> {
+export async function processAutoRefunds(limit = 100, deadline = Infinity): Promise<{ refunded: number; cancelled: number }> {
   const cutoff = new Date(Date.now() - deliveryWindowMs("numbers"));
   const eligible = and(
     inArray(orders.status, ["active", "expired"]),
@@ -32,7 +32,7 @@ export async function processAutoRefunds(): Promise<{ refunded: number; cancelle
     lte(orders.createdAt, cutoff),
   );
   const candidates = await db.select().from(orders).where(eligible)
-    .orderBy(sql`${orders.refundCheckedAt} ASC NULLS FIRST`, orders.createdAt, orders.id).limit(100);
+    .orderBy(sql`${orders.refundCheckedAt} ASC NULLS FIRST`, orders.createdAt, orders.id).limit(limit);
   // A review hold means the supplier may already have taken the money. Refunding
   // automatically there would pay the customer for a purchase we funded, so those
   // rows are left for a human even though their order status looks refundable.
@@ -44,6 +44,7 @@ export async function processAutoRefunds(): Promise<{ refunded: number; cancelle
   let cancelled = 0;
 
   for (const candidate of candidates) {
+    if (Date.now() >= deadline) break;
     // Belt and braces: the SQL already encodes this, but a future edit to the
     // query should not silently widen what gets an automatic refund.
     if (!isUndeliveredSingleNumber(candidate)) continue;
@@ -62,12 +63,17 @@ export async function processAutoRefunds(): Promise<{ refunded: number; cancelle
           .where(and(eq(orders.id, candidate.id), eligible))
           .returning();
         if (!row) return null;
+        if (row.provider !== candidate.provider || row.providerRequestId !== candidate.providerRequestId) throw new Error("Activation changed during refund check");
         if (!Number.isSafeInteger(row.amount) || row.amount <= 0) throw new Error("Invalid order amount");
         const [debit] = await tx.select({ id: walletTransactions.id }).from(walletTransactions).where(and(
           eq(walletTransactions.orderId, row.id), eq(walletTransactions.userId, row.userId),
           eq(walletTransactions.type, "debit"), eq(walletTransactions.amount, row.amount),
         )).limit(1);
         if (!debit) throw new Error("Matching order debit not found; refund requires review");
+        const [prior] = await tx.select({ id: walletTransactions.id }).from(walletTransactions).where(and(
+          eq(walletTransactions.orderId, row.id), eq(walletTransactions.type, "refund"),
+        )).limit(1);
+        if (prior) throw new Error("Existing refund requires reconciliation");
 
         const [user] = await tx.update(users)
           .set({ walletBalance: sql`${users.walletBalance} + ${row.amount}` })

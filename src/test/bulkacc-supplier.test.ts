@@ -331,6 +331,16 @@ describe("supplier client: money-spending safety", () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
+  it("retains valid first-page rows without certifying a failed 39-page walk", async () => {
+    const first = vi.fn();
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(jsonResponse({ data: {
+      items: [{ code: "1", name: "Good", price: 1 }, { code: "2", name: "Bad", price: null }],
+      totalCount: 3866, totalPages: 39, pageIndex: 1, pageSize: 100,
+    } })).mockResolvedValueOnce(jsonResponse({ data: null })));
+    await expect(readBulkaccCatalog(first)).rejects.toMatchObject({ code: "bad_response" });
+    expect(first).toHaveBeenCalledWith([expect.objectContaining({ code: "1" })], expect.any(String));
+  });
+
   it("returns a completed walk with bad rows as explicitly partial", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(jsonResponse({ data: {
       items: [{ code: "1", name: "Good", price: 1 }, { code: "2", name: "Bad", price: null }],

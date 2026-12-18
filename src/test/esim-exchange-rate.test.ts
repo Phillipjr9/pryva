@@ -92,3 +92,23 @@ describe("purchase-sensitive eSIM rates", () => {
     expect(fetchMock.mock.calls[0][0]).toBe("https://open.er-api.com/v6/latest/USD");
   });
 });
+
+it("never uses a fallback dollar rate or assumes USD for an OTP receipt", async () => {
+  const { otpAmountToNgn } = await import("@/lib/payments/supplier-currency");
+  const fetcher = vi.fn().mockResolvedValue(new Response(null, { status: 503 }));
+  vi.stubGlobal("fetch", fetcher);
+  vi.stubEnv("USD_NGN_FALLBACK", "1600");
+  expect(await otpAmountToNgn(0.42, null)).toBeNull();
+  expect(await otpAmountToNgn(0.42, "USD")).toBeNull();
+  expect(await otpAmountToNgn(0.42, "USD")).toBeNull();
+  expect(fetcher).toHaveBeenCalledTimes(1);
+});
+
+it("uses the same validated EUR rate for OTP inventory and confirmation", async () => {
+  const { otpAmountToNgn, otpNgnRates } = await import("@/lib/payments/supplier-currency");
+  const fetcher = vi.fn().mockResolvedValue(response());
+  vi.stubGlobal("fetch", fetcher);
+  expect((await otpNgnRates(["EUR", "EUR"])).get("EUR")).toBe(1800);
+  expect(await otpAmountToNgn(0.42, "EUR")).toBe(756);
+  expect(fetcher).toHaveBeenCalledTimes(1);
+});

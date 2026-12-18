@@ -229,8 +229,8 @@ describe("balance visibility", () => {
   it("shows the balance in the top bar on every width", () => {
     // It is the number people open the dashboard to check, so it is not hidden
     // behind a `md:` breakpoint any more.
-    const chip = shell.slice(shell.indexOf("Wallet balance ${formatNaira"), shell.indexOf("aria-label={`Wallet balance"));
-    expect(shell).toContain("aria-label={`Wallet balance ${formatNaira(user.walletBalance)}");
+    const chip = shell.slice(shell.indexOf("Wallet balance ${formatNaira"), shell.indexOf("aria-label={maskBalance ? \"Open wallet\" : `Wallet balance"));
+    expect(shell).toContain("aria-label={maskBalance ? \"Open wallet\" : `Wallet balance ${formatNaira(user.walletBalance)}");
     expect(chip).not.toContain("hidden md:inline-flex");
   });
 

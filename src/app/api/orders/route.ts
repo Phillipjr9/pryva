@@ -95,6 +95,7 @@ async function placeClaimedNumberOrder(
   plan: Plan,
   requestId: string,
   otpOfferId?: string,
+  expectedPriceNgn?: unknown,
 ): Promise<Response> {
   const intent = fulfilmentIntent(plan.slug);
   if (!intent || (otpOfferId && intent.kind !== "sms")) {
@@ -132,13 +133,15 @@ async function placeClaimedNumberOrder(
       return Response.json({ ok: false, error: "The live service could not be confirmed. No order was created or charged.", safeToRetry: true }, { status: 503 });
     }
     const { listing, errorCode } = resolved;
-    if (errorCode || !listing || !listing.purchasable || listing.priceNgn !== plan.price) {
+    if (errorCode || !listing || !listing.purchasable || listing.priceNgn !== (expectedPriceNgn === undefined && !process.env.OTP_MARKUP_PERCENT?.trim() ? plan.price : expectedPriceNgn) || !Number.isSafeInteger(listing.priceNgn) || listing.priceNgn < plan.price) {
       return Response.json({
         ok: false,
         error: errorCode ? "The live service could not be confirmed. No order was created or charged." : "That app offer is no longer available at this price. No order was created or charged.",
         safeToRetry: true,
       }, { status: errorCode ? 503 : 409 });
     }
+    if (current < listing.priceNgn) return Response.json({ ok: false, error: "Top up your wallet to cover this offer." }, { status: 402 });
+    plan = { ...plan, price: listing.priceNgn };
     productName = listing.app;
   }
 
@@ -225,7 +228,11 @@ async function placeClaimedNumberOrder(
     });
     providerCallStarted = true;
   };
+  let acceptedRef: string | undefined;
   const recordAccepted = async (providerRequestId: string) => {
+    // Acceptance outranks a later error, even if persisting the receipt fails.
+    if (acceptedRef !== undefined && acceptedRef !== providerRequestId) throw new Error("Conflicting purchase references");
+    acceptedRef = providerRequestId;
     const [updated] = await db.update(orders).set({
       providerRequestId,
       reconciliationNote: "Provider accepted the number; delivery and charge are pending review. Nothing has been charged.",
@@ -237,9 +244,10 @@ async function placeClaimedNumberOrder(
       otpOfferId, onOtpAttempt: markAttempt, onOtpAccepted: recordAccepted,
       onRentalAttempt: markAttempt, onRentalAccepted: recordAccepted,
     });
-    if (fulfilled.providerRequestId) await recordAccepted(fulfilled.providerRequestId);
+    if (acceptedRef !== undefined && acceptedRef !== fulfilled.providerRequestId) throw new Error("Inconsistent purchase receipt");
+    if (acceptedRef === undefined && fulfilled.providerRequestId) await recordAccepted(fulfilled.providerRequestId);
   } catch (error) {
-    const ambiguous = (providerCallStarted && (intent.kind !== "sms" || isAmbiguousOtpPurchase(error))) ||
+    const ambiguous = acceptedRef !== undefined || (providerCallStarted && (intent.kind !== "sms" || isAmbiguousOtpPurchase(error))) ||
       (error instanceof FleexaError && error.code === "AMBIGUOUS_PURCHASE");
     if (ambiguous) {
       // The provider may have bought the number. Keep the funds held (never
@@ -419,7 +427,7 @@ export async function POST(request: Request) {
       if (!fulfilmentIntent(plan.slug) || fulfilmentIntent(plan.slug)?.kind !== "sms") {
         return Response.json({ ok: false, error: "App-specific offers are only available for single-use numbers." }, { status: 400 });
       }
-      return await placeClaimedNumberOrder(user.id, plan, requestId, rawOtpOfferId);
+      return await placeClaimedNumberOrder(user.id, plan, requestId, rawOtpOfferId, (body as { expectedPriceNgn?: unknown }).expectedPriceNgn);
     }
 
     // Single numbers and rentals both claim before any supplier spend.

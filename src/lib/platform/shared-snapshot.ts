@@ -25,6 +25,7 @@ export type SharedSnapshot<T> = {
 type Refresh<T> = () => Promise<{ value: T; checkedAt: string }>;
 type LocalEntry = {
   snapshot: SharedSnapshot<unknown> | null;
+  retryAt?: number;
   pending: Promise<SharedSnapshot<unknown>> | null;
 };
 const localEntries = new Map<string, LocalEntry>();
@@ -58,9 +59,11 @@ async function localSnapshot<T>(
   key: string,
   ttlMs: number,
   refresh: Refresh<T>,
+  coolColdFailure = false,
 ): Promise<SharedSnapshot<T>> {
   const entry = localEntries.get(key) ?? { snapshot: null, pending: null };
   localEntries.set(key, entry);
+  if (coolColdFailure && !entry.snapshot && (entry.retryAt ?? 0) > Date.now()) throw new SnapshotUnavailableError();
   if (entry.snapshot && !fresh(entry.snapshot, ttlMs).stale) return entry.snapshot as SharedSnapshot<T>;
   if (entry.pending) {
     // A warm snapshot remains browsable while a refresh is already running.
@@ -75,6 +78,7 @@ async function localSnapshot<T>(
     return snapshot;
   }).catch((error: unknown) => {
     if (previous) return { ...previous, stale: true };
+    if (coolColdFailure) entry.retryAt = Date.now() + 30_000;
     logger.warn("Initial snapshot refresh failed", { key, error: error instanceof Error ? error.message : "unknown" });
     throw new SnapshotUnavailableError();
   }).finally(() => {
@@ -220,7 +224,7 @@ async function readSharedSnapshotOnce<T>(options: SnapshotOptions<T>): Promise<S
   const { key, ttlMs, refresh } = options;
   const leaseMs = options.leaseMs ?? 120_000;
   if (!/^[a-z0-9:_-]{1,120}$/i.test(key)) throw new Error("Invalid snapshot key");
-  if (!persistentDatabaseConfigured()) return localSnapshot(key, ttlMs, refresh);
+  if (!persistentDatabaseConfigured()) return localSnapshot(key, ttlMs, refresh, options.coolColdFailure);
 
   const warm = lastGood.get(key) as SharedSnapshot<T> | undefined;
   const age = warm ? Date.now() - Date.parse(warm.refreshedAt) : Infinity;

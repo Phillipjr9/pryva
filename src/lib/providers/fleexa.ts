@@ -32,6 +32,7 @@ const REQUEST_TIMEOUT_MS = 20_000;
 const supplierBudget = createRateLimiter({ windowMs: 60_000, maxRequests: 25 });
 
 export class FleexaError extends ProviderError {
+  declare readonly pendingOrderId?: string;
   constructor(message: string, status: number = 502, code: string = "FLEEXA_ERROR") {
     super(message, { provider: "fleexa", status, code });
     this.name = "FleexaError";
@@ -82,6 +83,36 @@ function refusalText(payload: unknown): string {
   return parts.join(" | ").slice(0, 2_000);
 }
 
+// Only documented codes may cross the transport boundary. A pending debit
+// must take precedence over any balance-related text in the message.
+const refusalStatuses = new Map<string, number>([
+  ["ESIM_CONFIRMATION_PENDING", 503], ["ESIM_SERVICE_UNAVAILABLE", 503],
+  ["ESIM_PLAN_NOT_FOUND", 404], ["ESIM_NOT_FOUND", 404], ["ESIM_TOPUP_PACKAGE_NOT_FOUND", 404],
+  ["ESIM_NOT_READY", 409], ["ESIM_NOT_INSTALLABLE", 409], ["ESIM_NOT_TOPUPABLE", 409],
+  ["ESIM_NOT_PROVISIONED", 400], ["ESIM_TOPUP_UNSUPPORTED", 400], ["EARLY_CANCEL_LOCKED", 400],
+]);
+function classifyRefusal(payload: unknown, status: number): never {
+  const row = asRecord(payload);
+  const codes = [row.error_code, row.code];
+  if (codes.includes("ESIM_CONFIRMATION_PENDING")) {
+    const error = new FleexaError("Confirmation pending; do not reorder or refund", 503, "ESIM_CONFIRMATION_PENDING");
+    const id = row.order_id ?? asRecord(row.data).order_id;
+    if (typeof id === "string" && /^[a-zA-Z0-9_-]{1,100}$/.test(id)) {
+      Object.defineProperty(error, "pendingOrderId", { value: id, enumerable: false });
+    }
+    throw error;
+  }
+  for (const code of codes) {
+    if (typeof code !== "string") continue;
+    const expected = refusalStatuses.get(code);
+    if (expected && (status === expected || status === 200)) throw new FleexaError("Provider request declined", expected, code);
+  }
+  if (status === 402 || (status < 500 && (codes.includes("INSUFFICIENT_BALANCE") || looksLikeFundingRefusal(refusalText(payload))))) {
+    throw new FleexaError("Provider balance is insufficient", 402, "INSUFFICIENT_BALANCE");
+  }
+  throw new FleexaError("Provider request failed", 502, "UPSTREAM_ERROR");
+}
+
 async function fleexaFetch(
   path: string,
   init: { method?: "GET" | "POST"; body?: Record<string, unknown>; idempotencyKey?: string } = {},
@@ -104,7 +135,6 @@ async function fleexaFetch(
       redirect: "error",
       headers: {
         Authorization: `Bearer ${key}`,
-        "X-API-Key": key,
         Accept: "application/json",
         ...(init.body !== undefined ? { "Content-Type": "application/json" } : {}),
         ...(init.idempotencyKey ? { "Idempotency-Key": init.idempotencyKey } : {}),
@@ -123,6 +153,10 @@ async function fleexaFetch(
   }
 
   if (!response.ok) {
+    if (response.status === 401 || response.status === 403) {
+      await response.body?.cancel().catch(() => {});
+      throw new FleexaError("Provider access denied", 502, response.status === 401 ? "INVALID_API_KEY" : "API_ACCESS_DISABLED");
+    }
     if (response.status === 429) {
       await response.body?.cancel().catch(() => {});
       throw new FleexaError("Provider request failed", 429, "RATE_LIMITED");
@@ -131,10 +165,7 @@ async function fleexaFetch(
     // a 4xx and a sentence, and that sentence is the difference between "retry
     // later" and "top the account up". The text is classified, never forwarded.
     const detail = await readJsonWithLimit(response, 16_384).catch(() => null);
-    if (response.status === 402 || looksLikeFundingRefusal(refusalText(detail))) {
-      throw new FleexaError("Provider balance is insufficient", 402, "INSUFFICIENT_BALANCE");
-    }
-    throw new FleexaError("Provider request failed", 502, "UPSTREAM_ERROR");
+    classifyRefusal(detail, response.status);
   }
   let payload: unknown;
   try {
@@ -145,13 +176,7 @@ async function fleexaFetch(
   if (!payload || typeof payload !== "object") throw new FleexaError("Invalid provider response", 502, "INVALID_RESPONSE");
   const envelope = payload as Envelope;
   // Never expose arbitrary upstream error text, keys, or account details.
-  if (envelope.success === false) {
-    // ...but do read it far enough to tell a refusal from an outage.
-    if (looksLikeFundingRefusal(refusalText(envelope))) {
-      throw new FleexaError("Provider balance is insufficient", 402, "INSUFFICIENT_BALANCE");
-    }
-    throw new FleexaError("Provider request failed", 502, "UPSTREAM_ERROR");
-  }
+  if (envelope.success === false) classifyRefusal(envelope, response.status);
 
   return payload as Record<string, unknown>;
 }
@@ -235,14 +260,39 @@ export async function getFleexaProfile(): Promise<FleexaProfile> {
   };
 }
 
-export type FleexaBalance = { balance: number | null; currency: string };
+export type FleexaBalance = { balance: number | null; bonusBalance?: number | null; currency: string };
 
 export async function getFleexaBalance(): Promise<FleexaBalance> {
-  const res = await fleexaFetch("/balance");
-  const data = res.data ? asRecord(res.data) : res;
+  return parseWallet(await fleexaFetch("/balance"), false);
+}
+
+function parseWallet(res: Envelope, profile: boolean): FleexaBalance {
+  // Some envelopes carry metadata alongside a nested wallet. Never let a
+  // placeholder zero or a restricted bonus override a conflicting main amount.
+  const sources = [res, asRecord(res.data)];
+  const currencies = sources.filter(row => row.currency != null).map(row =>
+    typeof row.currency === "string" ? row.currency.trim().toUpperCase() : "");
+  const currency = currencies.every(code => code === "NGN") ? "NGN" : "";
+  function amount(keys: string[]) {
+    const values = sources.flatMap(data => {
+        const money = (key: string) => {
+          const raw = data[key];
+          if (typeof raw !== "string" && typeof raw !== "number") return null;
+          const text = String(raw).trim();
+          if (!/^(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d{1,2}0*)?$/.test(text)) return null;
+          const [whole, fraction = ""] = text.replaceAll(",", "").split(".");
+          const kobo = Number(whole + fraction.padEnd(2, "0").slice(0, 2));
+          return Number.isSafeInteger(kobo) ? kobo / 100 : null;
+        };
+      return keys.filter(key => key in data).map(money);
+    });
+    return values.length && new Set(values).size === 1 ? values[0] : null;
+  }
   return {
-    balance: pickNumber(data, [["balance"], ["balance_ngn"], ["amount"], ["wallet_balance"]]),
-    currency: pickString(data, [["currency"]]) ?? "NGN",
+    balance: currency ? amount(["balance", "balance_ngn", "wallet_balance"]) : null,
+    currency,
+    ...(!profile && sources.some(row => "bonus_balance" in row)
+      ? { bonusBalance: currency ? amount(["bonus_balance"]) : null } : {}),
   };
 }
 
@@ -263,21 +313,20 @@ export async function listFleexaSmsServices(): Promise<FleexaSmsService[]> {
   return listFrom(res, undefined, true).map((item) => ({
     id: pickString(item, [["id"], ["app_id"], ["service_id"], ["code"], ["slug"], ["serviceName"]]),
     name: pickString(item, [["name"], ["app_name"], ["service"], ["title"], ["serviceName"]]),
-    country: pickString(item, [["country"], ["country_code"]]),
+    country: pickString(item, [["country"], ["country_code"]]) ?? "US",
     priceNgn: pickNumber(item, [["price_ngn"], ["price"], ["rate"], ["amount"]]),
     stock: pickNumber(item, [["stock"], ["available"], ["count"], ["quantity"]]),
   }));
 }
 
-export async function getFleexaSmsPrices(): Promise<FleexaSmsService[]> {
-  const res = await fleexaFetch("/sms4/prices");
-  return listFrom(res).map((item) => ({
-    id: pickString(item, [["id"], ["app_id"], ["service_id"], ["code"]]),
-    name: pickString(item, [["name"], ["app_name"], ["service"]]),
-    country: pickString(item, [["country"], ["country_code"]]),
-    priceNgn: pickNumber(item, [["price_ngn"], ["price"], ["rate"]]),
-    stock: pickNumber(item, [["stock"], ["available"], ["count"]]),
-  }));
+export async function getFleexaSms4Quote(serviceName: string, areaCode = false) {
+  if (!serviceName.trim()) throw new FleexaError("Missing service", 400, "INVALID_SERVICE");
+  const query = new URLSearchParams({ serviceName });
+  if (areaCode) query.set("areaCode", "true");
+  const data = asRecord((await fleexaFetch(`/sms4/prices?${query}`)).data);
+  const priceKobo = fleexaPriceKobo(data);
+  if (data.serviceName !== serviceName || priceKobo === null) throw new FleexaError("Unconfirmed service price", 502, "INVALID_RESPONSE");
+  return { country: "US", serviceName, priceKobo };
 }
 
 export type FleexaSmsOrder = {
@@ -332,6 +381,12 @@ export async function checkFleexaSms(requestId: string): Promise<FleexaSmsCode> 
   const res = await fleexaFetch(`/sms4/check/${encodeURIComponent(requestId)}`);
   const data = res.data ? asRecord(res.data) : (res.sms ?? res);
 
+  const state = pickString(data, [["code"]])?.trim().toUpperCase();
+  if (state && ["WAITING", "RECEIVED", "CANCELED", "EXPIRED"].includes(state)) {
+    const received = state === "RECEIVED";
+    return { status: state.toLowerCase(), code: received ? pickString(data, [["sms_code"]]) : null,
+      message: received ? pickString(data, [["sms_text"]]) : null, raw: asRecord(data) };
+  }
   const code = pickString(data, [
     ["code"], ["otp"], ["sms_code"], ["verification_code"], ["sms_body", "code"],
   ]);
@@ -344,7 +399,7 @@ export async function checkFleexaSms(requestId: string): Promise<FleexaSmsCode> 
 }
 
 export async function cancelFleexaSms(requestId: string): Promise<void> {
-  await fleexaFetch("/sms4/cancel", { method: "POST", body: { request_id: requestId } });
+  await fleexaFetch("/sms4/cancel", { method: "POST", body: /^\d+$/.test(requestId) ? { requestId } : { activation_id: requestId } });
 }
 
 /* ------------------------------------------------------------------ */
@@ -368,6 +423,21 @@ export async function listFleexaEmailProducts(): Promise<FleexaEmailProduct[]> {
     priceNgn: pickNumber(item, [["price_ngn"], ["price"], ["rate"]]),
     stock: pickNumber(item, [["stock"], ["available"], ["count"]]),
   }));
+}
+
+/** Site prices are indicative; each available domain has its own NGN quote. */
+export async function listFleexaEmailDomains(site: string) {
+  if (!site.trim()) throw new FleexaError("Missing email site", 400, "INVALID_SITE");
+  const res = await fleexaFetch(`/email/domains?${new URLSearchParams({ site })}`);
+  if (res.site !== site || !Array.isArray(res.data)) throw new FleexaError("Unconfirmed email site", 502, "INVALID_RESPONSE");
+  return res.data.flatMap(value => {
+    const row = asRecord(value);
+    const domain = pickString(row, [["name"]]);
+    const stock = pickNumber(row, [["count"]]);
+    const priceNgn = pickNumber(row, [["price_ngn"]]);
+    if (!domain || !/^@[a-z0-9.-]+\.[a-z]{2,}$/i.test(domain) || stock === null || !Number.isSafeInteger(stock) || stock < 0 || priceNgn === null || priceNgn <= 0) return [];
+    return [{ site, domain, stock, priceNgn }];
+  });
 }
 
 export type FleexaEmailOrder = {
@@ -406,12 +476,20 @@ export type FleexaEmailMessage = {
 };
 
 export async function checkFleexaEmail(emailId: string): Promise<{
+  activationStatus?: string;
   messages: FleexaEmailMessage[];
   code: string | null;
   raw: UnknownRecord;
 }> {
   const res = await fleexaFetch(`/email/check/${encodeURIComponent(emailId)}`);
   const data = res.data ? asRecord(res.data) : res;
+
+  // The current API puts the activation state in `code`, not the OTP.
+  const activationStatus = pickString(data, [["code"]])?.trim().toUpperCase();
+  if (activationStatus && ["WAITING", "RECEIVED", "CANCELED", "EXPIRED"].includes(activationStatus)) {
+    const code = activationStatus === "RECEIVED" ? pickString(data, [["code_received"], ["sms"]])?.trim() || null : null;
+    return { activationStatus, code, messages: code ? [{ from: null, subject: null, body: null, code, receivedAt: null }] : [], raw: data };
+  }
 
   const messages = listFrom(data, ["messages", "mails", "emails", "data", "items"]).map((item) => {
     const subject = pickString(item, [["subject"], ["title"]]);
@@ -440,7 +518,7 @@ export async function checkFleexaEmail(emailId: string): Promise<{
 export async function cancelFleexaEmail(emailId: string): Promise<void> {
   await fleexaFetch("/email/cancel", {
     method: "POST",
-    body: { email_id: emailId },
+    body: { requestId: emailId },
   });
 }
 
@@ -459,9 +537,10 @@ export async function listFleexaRentAreas(): Promise<FleexaRentArea[]> {
   const res = await fleexaFetch("/rent/sms4/areas");
   return listFrom(res, ["areas", "countries", "data", "items"], true).map((item) => ({
     id: pickString(item, [["id"], ["area_id"], ["code"], ["country_code"], ["country"]]),
-    country: pickString(item, [["country_code"], ["country"], ["country_name"], ["name"]]),
-    pricePerMonthNgn: pickNumber(item, [["price_ngn"], ["price"], ["rate"], ["monthly_price"]]),
-    stock: pickNumber(item, [["stock"], ["available"], ["count"]]),
+    country: pickString(item, [["area_code"], ["country_code"], ["country"], ["country_name"], ["name"]]),
+    // An area unit price is not a quote for an app or duration.
+    pricePerMonthNgn: "unit_price_ngn" in item ? null : pickNumber(item, [["price_ngn"], ["price"], ["rate"], ["monthly_price"]]),
+    stock: pickNumber(item, [["total"], ["stock"], ["available"], ["count"]]),
   }));
 }
 
@@ -488,7 +567,7 @@ export async function buyFleexaRental(params: {
     ["rental_id"], ["id"], ["rent_id"], ["request_id"], ["number_id"],
   ]);
   const number = pickString(data, [
-    ["phone_number"], ["phone"], ["number"], ["msisdn"], ["rental_number"],
+    ["phoneNumber"], ["phone_number"], ["phone"], ["number"], ["msisdn"], ["rental_number"],
   ]);
 
   // Preserve a returned reference before rejecting a partially populated
@@ -500,7 +579,7 @@ export async function buyFleexaRental(params: {
     rentalId,
     number,
     months: params.months ?? 1,
-    expiresAt: pickString(data, [["expires_at"], ["end_date"], ["valid_until"]]),
+    expiresAt: pickString(data, [["expiresAt"], ["expire_at"], ["expires_at"], ["end_date"], ["valid_until"]]),
     raw: data,
   };
 }
@@ -514,11 +593,11 @@ export type FleexaRentalNumber = {
 
 export async function listFleexaRentals(): Promise<FleexaRentalNumber[]> {
   const res = await fleexaFetch("/rent/sms4/numbers");
-  return listFrom(res, ["numbers", "rentals", "data", "items"]).map((item) => ({
+  return listFrom(res, ["list", "numbers", "rentals", "data", "items"]).map((item) => ({
     id: pickString(item, [["id"], ["rental_id"], ["rent_id"], ["number_id"]]),
-    number: pickString(item, [["phone_number"], ["phone"], ["number"], ["msisdn"]]),
-    area: pickString(item, [["area"], ["country"], ["country_name"]]),
-    expiresAt: pickString(item, [["expires_at"], ["end_date"], ["valid_until"]]),
+    number: pickString(item, [["mobile_number"], ["phone_number"], ["phone"], ["number"], ["msisdn"]]),
+    area: pickString(item, [["area_code"], ["area"], ["country"], ["country_name"]]),
+    expiresAt: pickString(item, [["expiresAt"], ["expire_at"], ["expires_at"], ["end_date"], ["valid_until"]]),
   }));
 }
 
@@ -527,15 +606,15 @@ export async function getFleexaRentalSms(rentalId: string): Promise<{
   raw: UnknownRecord;
 }> {
   const res = await fleexaFetch(
-    `/rent/sms4/sms?id=${encodeURIComponent(rentalId)}&request_id=${encodeURIComponent(rentalId)}`,
+    `/rent/sms4/sms?rentalId=${encodeURIComponent(rentalId)}`,
   );
   const data = res.data ? asRecord(res.data) : res;
 
-  const messages = listFrom(data, ["sms", "messages", "data", "items"]).map((item) => ({
+  const messages = listFrom(data, ["list", "sms", "messages", "data", "items"]).map((item) => ({
     from: pickString(item, [["from"], ["sender"]]),
-    body: pickString(item, [["message"], ["body"], ["text"], ["sms_text"]]),
+    body: pickString(item, [["message"], ["content"], ["body"], ["text"], ["sms_text"]]),
     code: pickString(item, [["code"], ["otp"], ["otp_code"]]),
-    at: pickString(item, [["received_at"], ["created_at"], ["date"]]),
+    at: pickString(item, [["timestamp"], ["received_at"], ["created_at"], ["date"]]),
   }));
 
   return { messages, raw: data };
@@ -647,6 +726,7 @@ function proxyInt(value: unknown, min = 0, max = 2_147_483_647): number {
 }
 function parseProxyPlan(value: unknown): FleexaProxyPlan {
   const row = asRecord(value);
+  if (row.currency !== "NGN") throw new FleexaError("Unconfirmed plan currency", 502, "INVALID_PROXY_RESPONSE");
   return {
     id: proxyString(row.id, 80), label: proxyString(row.label, 100),
     quantity: proxyInt(row.quantity, 1, 100), priceNgn: proxyInt(row.price_ngn, 1),
@@ -678,17 +758,19 @@ function parseProxySlot(value: unknown, defaults: { country?: string; amountPaid
     amountPaid: proxyInt(row.amount_paid ?? defaults.amountPaid ?? 0, 0), currency: proxyString(row.currency ?? defaults.currency ?? "NGN", 3).toUpperCase(),
     proxyType: proxyInt(row.proxy_type ?? defaults.proxyType ?? 2, 2, 3), extractRequired: row.extract_required === true,
     expiresAt: typeof expiresAt === "string" ? expiresAt : null,
-    credentials: parseProxyCredentials(row.credentials),
+    credentials: status === "active" && row.extract_required !== true &&
+      (typeof expiresAt !== "string" || Date.parse(expiresAt) > Date.now()) ? parseProxyCredentials(row.credentials) : null,
   };
 }
 
 export async function getFleexaProxyCatalogue(): Promise<FleexaProxyCatalogue> {
   const [statusPayload, plansPayload] = await Promise.all([fleexaFetch("/proxy/status"), fleexaFetch("/proxy/plans")]);
   const status = proxyData(statusPayload), plansData = proxyData(plansPayload);
-  if (status.enabled !== true || status.currency !== "NGN" || !Array.isArray(plansData.plans) || !Array.isArray(plansData.countries) || !Array.isArray(plansData.categories)) {
+  if (status.enabled !== true || status.currency !== "NGN" || plansData.currency !== "NGN" || !Array.isArray(plansData.plans) || !Array.isArray(plansData.countries) || !Array.isArray(plansData.categories)) {
     throw new FleexaError("Proxy catalogue is unavailable", 503, "PROXY_UNAVAILABLE");
   }
   const expiryHours = proxyInt(status.expiry_hours, 1, 6);
+  if (proxyInt(plansData.expiry_hours, 1, 6) !== expiryHours) throw new FleexaError("Inconsistent slot validity", 502, "INVALID_PROXY_RESPONSE");
   const plans = plansData.plans.map(parseProxyPlan);
   const countries = plansData.countries.map(parseProxyCountry);
   const categories = plansData.categories.map((value) => {
@@ -720,6 +802,7 @@ export async function extractFleexaProxy(slotId: string, defaults: { country?: s
   if (!/^[A-Za-z0-9_-]{1,100}$/.test(slotId)) throw new FleexaError("Invalid proxy identifier", 400, "INVALID_PROXY_ID");
   const payload = await fleexaFetch(`/proxy/orders/${encodeURIComponent(slotId)}/extract`, { method: "POST", body: {} });
   const data = proxyData(payload);
+  if (data.id !== slotId) throw new FleexaError("Unexpected proxy slot", 502, "INVALID_PROXY_RESPONSE");
   const parsed = parseProxySlot({ ...data, country: data.country ?? defaults.country, currency: data.currency ?? "NGN", amount_paid: data.amount_paid ?? 0, proxy_type: data.proxy_type ?? defaults.proxyType ?? 2 }, defaults);
   if (parsed.status !== "active" || !parsed.credentials) throw new FleexaError("Proxy credentials are not available", 502, "INVALID_PROXY_RESPONSE");
   return parsed;
@@ -729,6 +812,7 @@ export async function getFleexaProxySlot(slotId: string, defaults: { country?: s
   if (!/^[A-Za-z0-9_-]{1,100}$/.test(slotId)) throw new FleexaError("Invalid proxy identifier", 400, "INVALID_PROXY_ID");
   const payload = await fleexaFetch(`/proxy/orders/${encodeURIComponent(slotId)}`);
   const data = proxyData(payload);
+  if (data.id !== slotId) throw new FleexaError("Unexpected proxy slot", 502, "INVALID_PROXY_RESPONSE");
   return parseProxySlot({ ...data, country: data.country ?? defaults.country, currency: data.currency ?? "NGN", amount_paid: data.amount_paid ?? 0, proxy_type: data.proxy_type ?? defaults.proxyType ?? 2 }, defaults);
 }
 
@@ -736,7 +820,149 @@ export async function revealFleexaProxy(slotId: string, defaults: { country?: st
   if (!/^[A-Za-z0-9_-]{1,100}$/.test(slotId)) throw new FleexaError("Invalid proxy identifier", 400, "INVALID_PROXY_ID");
   const payload = await fleexaFetch(`/proxy/orders/${encodeURIComponent(slotId)}/reveal`, { method: "POST", body: {} });
   const data = proxyData(payload);
+  if (data.id !== slotId) throw new FleexaError("Unexpected proxy slot", 502, "INVALID_PROXY_RESPONSE");
   const parsed = parseProxySlot({ ...data, country: data.country ?? defaults.country, currency: data.currency ?? "NGN", amount_paid: data.amount_paid ?? 0, proxy_type: data.proxy_type ?? defaults.proxyType ?? 2 }, defaults);
   if (parsed.status !== "active" || !parsed.credentials) throw new FleexaError("Proxy credentials are not available", 409, "PROXY_CREDENTIALS_UNAVAILABLE");
   return parsed;
+}
+
+/** Admin-only, read-only. Neither raw response nor identity fields leave the client. */
+export async function checkFleexaWallet(): Promise<string> {
+  async function read(path: "/balance" | "/profile") {
+    try {
+      const result = parseWallet(await fleexaFetch(path), path === "/profile");
+      if (result.currency.trim().toUpperCase() !== "NGN") return { text: "Connected · currency not confirmed as NGN", value: null };
+      if (result.balance === null) return { text: "Connected · no unambiguous wallet amount", value: null };
+      const bonus = result.bonusBalance == null ? "" : ` · Bonus (restricted): ₦${result.bonusBalance.toLocaleString("en-NG", { minimumFractionDigits: 2 })}`;
+      return { text: `Connected · ₦${result.balance.toLocaleString("en-NG", { minimumFractionDigits: 2, maximumFractionDigits: 6 })}${bonus}`, value: result.balance };
+    } catch (error) {
+      const code = error instanceof FleexaError ? error.code : "";
+      const text = code === "INVALID_API_KEY" ? "401 · API token rejected" : code === "API_ACCESS_DISABLED" ? "403 · API access denied" :
+        code === "RATE_LIMITED" ? "Rate limited" : "Check unavailable";
+      return { text, value: null };
+    }
+  }
+  const balance = await read("/balance");
+  const profile = await read("/profile");
+  const comparison = balance.value === null || profile.value === null ? "Cannot compare wallet figures." :
+    balance.value === profile.value ? "Wallet figures agree." : "Wallet figures differ. Verify the connected account before funding.";
+  return `Balance: ${balance.text}\nProfile: ${profile.text}\n${comparison}`;
+}
+
+// Rental engine and period must travel together. Never use an area price or
+// the apps feed's monthly estimate as a checkout quote.
+const rentalPeriods = {
+  sms4: ["oneDay", "threeDay", "sevenDay", "fourteenDay", "thirtyDay", "ninetyDay", "oneYear"],
+  sms5: ["1d", "3d", "7d", "14d", "30d"],
+} as const;
+type RentalEngine = keyof typeof rentalPeriods;
+function fleexaPriceKobo(row: UnknownRecord) {
+  const value = String(row.price_ngn ?? "");
+  if (!/^\d+(?:\.\d{1,2})?$/.test(value)) return null;
+  const [whole, fraction = ""] = value.split(".");
+  const kobo = Number(whole + fraction.padEnd(2, "0"));
+  return Number.isSafeInteger(kobo) && kobo > 0 ? kobo : null;
+}
+
+export async function rentalPeriodsFor(engine: RentalEngine, appName: string) {
+  const params = new URLSearchParams({ appName });
+  const data = asRecord((await fleexaFetch(`/rent/${engine}/durations?${params}`)).data);
+  if (data.serviceName !== appName || !Array.isArray(data.durations)) throw new FleexaError("Invalid rental periods", 502, "INVALID_RESPONSE");
+  return rentalPeriods[engine].flatMap(period => {
+    const rows = data.durations as unknown[];
+    const matches = rows.map(asRecord).filter(row => row.duration === period);
+    const priceKobo = matches.length === 1 ? fleexaPriceKobo(matches[0]) : null;
+    return priceKobo === null ? [] : [{ engine, appName, period, priceKobo }];
+  });
+}
+
+export async function rentalQuoteKobo(engine: RentalEngine, appName: string, period: string) {
+  if (!appName.trim() || !rentalPeriods[engine].some(key => key === period)) throw new FleexaError("Invalid period", 400, "INVALID_PERIOD");
+  const params = new URLSearchParams({ appName, [engine === "sms5" ? "period" : "duration"]: period });
+  const data = asRecord((await fleexaFetch(`/rent/${engine}/pricing?${params}`)).data);
+  const price = fleexaPriceKobo(data);
+  if (data.duration !== period || price === null) throw new FleexaError("Unconfirmed quote", 502, "INVALID_RESPONSE");
+  return price;
+}
+
+export async function checkRentalEngine(engine: RentalEngine) {
+  const areas = listFrom(await fleexaFetch(`/rent/${engine}/areas`), ["data"], true);
+  const apps = listFrom(await fleexaFetch(`/rent/${engine}/apps`), ["data"], true);
+  const countries = [...new Set(areas.map(area => String(area.area_code ?? "").toUpperCase()).filter(code => /^[A-Z]{2}$/.test(code)))];
+  const summary = `${engine.toUpperCase()} · Areas: ${countries.join(", ") || "unconfirmed"} · ${apps.length} apps`;
+  const app = apps.find(row => row.service_name === (engine === "sms5" ? "telegram" : "WhatsApp"));
+  if (!app || typeof app.service_name !== "string") return summary;
+  const periods = await rentalPeriodsFor(engine, app.service_name);
+  if (!periods.length) return `${summary} · No verified periods`;
+  const first = periods[0];
+  const quote = await rentalQuoteKobo(engine, first.appName, first.period);
+  return `${summary}\n${first.appName} · ${periods.length} periods · ${first.period} quote: ₦${(quote / 100).toFixed(2)}${quote !== first.priceKobo ? " (price changed)" : ""}`;
+}
+
+/** Admin-only readiness check. Never read existing eSIM orders or activation material. */
+export async function checkFleexaTravelEsim(): Promise<string> {
+  const status = asRecord((await fleexaFetch("/esim/status")).data);
+  if (status.service !== "esim" || typeof status.enabled !== "boolean") return "Travel eSIM status unconfirmed.";
+  if (!status.enabled) return "Travel eSIM disabled for this account.";
+  if (status.currency !== "NGN") return "Travel eSIM currency unconfirmed.";
+  const synced = typeof status.catalog_last_synced_at === "string" ? Date.parse(status.catalog_last_synced_at) : NaN;
+  const summary = `Travel eSIM enabled · Last sync: ${Number.isFinite(synced) ? new Date(synced).toISOString() : "unknown"}`;
+  const destinations = await fleexaFetch("/esim/destinations?scope=country&type=data");
+  if (!Array.isArray(destinations.data)) return `${summary}\nDestination list unavailable.`;
+  const countries = new Set(destinations.data.map(asRecord).filter(row => row.scope === "country" && row.currency === "NGN" &&
+    typeof row.code === "string" && /^[A-Z]{2}$/.test(row.code) && Number(row.plan_count) > 0).map(row => row.code));
+  const coverage = `${summary}\n${countries.size} country destinations with data plans.`;
+  if (!countries.has("NG")) return `${coverage} Nigeria not listed.`;
+  const page = await fleexaFetch("/esim/catalog?scope=country&country=NG&type=data&sort=price&page=1&per_page=50");
+  const rows = Array.isArray(page.data) ? page.data.map(asRecord) : [];
+  const plan = rows.find(row => row.scope === "country" && row.country_code === "NG" && row.type === "data" &&
+    row.currency === "NGN" && typeof row.id === "string" && /^[a-zA-Z0-9_-]{1,100}$/.test(row.id) && fleexaPriceKobo(row) !== null);
+  if (!plan) return `${coverage} No verified Nigeria sample on page one.`;
+  const detail = asRecord((await fleexaFetch(`/esim/catalog/${plan.id}`)).data);
+  const cost = fleexaPriceKobo(detail);
+  if (detail.id !== plan.id || detail.currency !== "NGN" || cost === null || cost !== fleexaPriceKobo(plan)) {
+    return `${coverage} Nigeria sample price or identity changed. Recheck before selling.`;
+  }
+  return `${coverage}\nNigeria sample supplier price: ₦${(cost / 100).toFixed(2)} · Top-up: ${detail.supports_topup === true ? "supported" : "not confirmed"}`;
+}
+
+/** Read-only: /sms5 is a US activation feed, distinct from /rent/sms5. */
+export async function checkFleexaOtp5(): Promise<string> {
+  const products = await fleexaFetch("/sms5/products");
+  if (!Array.isArray(products.data)) return "SMS OTP 5 catalogue unavailable.";
+  const rows = products.data.map(asRecord);
+  const stocked = rows.filter(row => typeof row.id === "string" && row.id.trim() &&
+    typeof row.quantity === "number" && Number.isSafeInteger(row.quantity) && row.quantity > 0 && fleexaPriceKobo(row) !== null);
+  const summary = `US SMS OTP 5 · ${rows.length} rows · ${stocked.length} stocked with NGN prices`;
+  const access = await fleexaFetch("/sms5/access-status?service=whatsapp").then(res => asRecord(res.data)).catch(() => null);
+  const approval = access?.service === "whatsapp" && access.approved === true && access.status === "approved"
+    ? "approved" : "not confirmed";
+  return `${summary}\nWhatsApp OTP approval: ${approval}. Stock alone does not confirm checkout eligibility.`;
+}
+
+/** Admin-only availability check. Product quantity is country coverage, not stock. */
+export async function checkFleexaOtp6Nigeria(): Promise<string> {
+  const { data } = await fleexaFetch("/sms6/countries");
+  if (!data || typeof data !== "object" || Array.isArray(data)) return "SMS OTP 6 country list unreadable.";
+  const countries = Object.entries(data).filter(([key, value]) => {
+    const row = asRecord(value);
+    return /^\d+$/.test(key) && String(row.id) === key && typeof row.code === "string" && /^[a-z]{2}$/i.test(row.code);
+  });
+  const nigeria = countries.filter(([, row]) => String(asRecord(row).code).toLowerCase() === "ng");
+  const summary = `SMS OTP 6 · ${countries.length} country entries`;
+  if (nigeria.length !== 1) return `${summary} · Nigeria coverage unconfirmed.`;
+  const apps = await fleexaFetch(`/sms6/apps?countryId=${nigeria[0][0]}`);
+  if (!Array.isArray(apps.data)) return `${summary} · Nigeria catalogue unreadable.`;
+  const prices: number[] = [];
+  for (const item of apps.data) {
+    const row = asRecord(item);
+    const stock = row.available ?? row.quantity;
+    const price = fleexaPriceKobo(row);
+    if (typeof row.id !== "string" || !row.id.trim() || typeof stock !== "number" || !Number.isSafeInteger(stock) || stock <= 0 || price === null) continue;
+    if (row.quantity != null && row.quantity !== stock) continue;
+    prices.push(price);
+  }
+  return `${summary}\nNigeria: ${prices.length} of ${apps.data.length} rows with stock and NGN prices` +
+    (prices.length ? ` · Lowest listed supplier price: ₦${(Math.min(...prices) / 100).toFixed(2)}` : "") +
+    ". Catalogue only; checkout not tested.";
 }

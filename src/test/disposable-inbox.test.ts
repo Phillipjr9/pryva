@@ -137,6 +137,7 @@ function uniqueViolation(index: string) {
 }
 
 beforeEach(() => {
+  vi.stubEnv("INBOX_PROVIDER", "fleexa");
   vi.clearAllMocks();
   mocks.state.calls = [];
   mocks.state.selectRows = [];
@@ -166,12 +167,12 @@ beforeEach(() => {
 afterEach(() => { vi.resetAllMocks(); vi.unstubAllEnvs(); });
 
 describe("provider selection", () => {
-  it("uses Fleexa when its API is configured unless tempmail is explicitly selected", () => {
+  it("never opts into paid inboxes just because the SMS key is configured", () => {
     vi.stubEnv("VITEST", "");
     vi.stubEnv("NODE_ENV", "production");
     vi.stubEnv("INBOX_PROVIDER", "");
     mocks.configured.mockReturnValue(true);
-    expect(getInboxProvider()).toBe("fleexa");
+    expect(getInboxProvider()).toBe("tempmail");
 
     mocks.configured.mockReturnValue(false);
     expect(getInboxProvider()).toBe("tempmail");

@@ -1,3 +1,6 @@
+import { BrandIcon } from "@/components/BrandIcon";
+import { Search } from "@/components/icons";
+import { ServiceGlyph } from "@/components/ServiceGlyph";
 import { storefrontHidden } from "@/lib/services/storefront";
 import { applySalesControls } from "@/lib/services/sales-controls";
 import { SavedServices } from "@/components/dashboard/SavedServices";
@@ -66,15 +69,16 @@ export default async function DashboardOverviewPage() {
   const readiness = new Map((await applySalesControls(readServiceReadiness())).map((entry) => [entry.id, entry]));
   const accountReadiness = readiness.get("accounts");
   const accountState = accountReadiness?.state ?? "unavailable";
+  const otpShortcut = quickBuys.find((item) => item.category === "verification")!;
   const accountShortcut = quickBuys.find((item) => item.category === "accounts")!;
   const hidden = await storefrontHidden();
   const serviceTiles = orderByReadiness(
-    quickBuys.filter((item) => item.category !== "accounts" && !hidden.includes(item.category === "tools" ? "bulk" : item.category)).map((item) => ({
+    quickBuys.filter((item) => item.category !== "accounts" && !hidden.includes(item.category === "tools" ? "bulk" : item.category) && item.category !== "verification").map((item) => ({
       ...item,
       ...(item.category === "topups" && hidden.includes("stars") ? { label: "Digital top-ups" } : {}),
       state: readiness.get(item.category)?.state ?? ("unavailable" as const),
     })),
-  );
+  ).sort((a, b) => Number(b.category === "social") - Number(a.category === "social"));
 
   function renderServiceTile(item: (typeof serviceTiles)[number]) {
     return (
@@ -183,7 +187,7 @@ export default async function DashboardOverviewPage() {
       />
 
       {(current.length > 0 || liveCodes.length > 0) && <section aria-label="Active orders" className="grid min-w-0 gap-3">
-        <div className="flex flex-wrap justify-between gap-2"><h2 className="text-lg font-semibold">Active orders</h2>
+        <div className="flex flex-wrap justify-between gap-2"><h2 className="text-base sm:text-lg font-semibold">Active orders</h2>
           {activeNumbers > 0 && <Link prefetch={false} href="/dashboard/orders/rentals" className="text-meta font-semibold text-lav-700">Manage rentals</Link>}
         </div>
         {liveCodes.length > 0 && <LiveCodeCard codes={liveCodes} initialNow={now} />}
@@ -204,14 +208,81 @@ export default async function DashboardOverviewPage() {
           </article>;
         })}
       </section>}
-      <LoyaltyProgress progress={loyalty} />
+
 
       <div className="grid min-w-0 grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,0.75fr)]">
-        {/* Recent orders lead the overview because they reflect what the account is
-            already doing; the service browser stays as a quick action panel. */}
+        <section aria-labelledby="select-service-title" className="rounded-[1.5rem] border border-line bg-[#fffdfa] p-3.5 shadow-xs sm:p-5 lg:order-2">
+          <h2 id="select-service-title" className="sr-only">Select a service</h2>
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0">
+              <h3 className="text-[0.9375rem] sm:text-base font-semibold">Quick actions</h3>
+              <p className="mt-0.5 text-meta text-ink-3">Check listings for live stock.</p>
+            </div>
+            <Link prefetch={false}
+              href="/dashboard/services"
+              className="inline-flex shrink-0 items-center gap-1 text-meta font-semibold text-lav-700 hover:underline"
+            >
+               Marketplace
+            </Link>
+          </div>
+          {!hidden.includes("verification") && <Link prefetch={false}
+            href={otpShortcut.href}
+            className="group mt-3 flex min-h-[76px] min-w-0 items-center gap-3 rounded-2xl border border-lav-200 bg-gradient-to-br from-lav-50 to-white p-3 transition-colors hover:border-lav-400 hover:bg-lav-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-lav-500 sm:p-3.5"
+          >
+            <ServiceGlyph service="app-verification" size="sm" decorative />
+            <span className="min-w-0 flex-1">
+              <span className="block break-words text-[0.8125rem] sm:text-sm font-semibold leading-snug text-ink group-hover:text-lav-700">{otpShortcut.label}</span>
+              <span className="mt-0.5 block text-micro leading-snug text-ink-3">Get a one-time code to verify your account.</span>
+              <span className="mt-1.5 inline-flex items-center gap-1.5 rounded-full bg-cream px-2 py-0.5 text-micro font-semibold text-ink-2">
+                {SERVICE_STATE_LABEL[readiness.get("verification")?.state ?? "unavailable"]}
+              </span>
+            </span>
+
+          </Link>}
+          {!hidden.includes("accounts") && <Link prefetch={false}
+            href={accountShortcut.href}
+            className="group mt-3 flex min-h-[76px] min-w-0 items-center gap-3 rounded-2xl border border-line bg-white p-3 transition-colors hover:border-lav-400 hover:bg-lav-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-lav-500 sm:p-3.5"
+          >
+            <ServiceGlyph service="accounts" size="sm" decorative />
+            <span className="min-w-0 flex-1">
+              <span className="block break-words text-[0.8125rem] sm:text-sm font-semibold leading-snug text-ink group-hover:text-lav-700">{accountShortcut.label}</span>
+              <span className="mt-0.5 block text-micro leading-snug text-ink-3">Buy social or email accounts · separate from the free inbox</span>
+              <span className="mt-1.5 inline-flex items-center gap-1.5 rounded-full bg-cream px-2 py-0.5 text-micro font-semibold text-ink-2">
+                {SERVICE_STATE_LABEL[accountState]}
+              </span>
+            </span>
+
+          </Link>}
+          {!hidden.includes("verification") && <form action="/dashboard/services" role="search" aria-label="Find an OTP app" className="mt-4">
+            <input type="hidden" name="category" value="verification" />
+            <div className="flex items-center rounded-xl border border-line bg-white pl-3 focus-within:border-lav-400 focus-within:ring-2 focus-within:ring-lav-100">
+              <input type="search" name="app" maxLength={128} aria-label="Search OTP apps" placeholder="Search OTP apps" className="min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-[0.8125rem] sm:placeholder:text-sm" />
+              <button aria-label="Search" className="grid size-11 place-items-center rounded-xl text-lav-700 hover:bg-lav-50"><Search width={18} height={18} aria-hidden="true" /></button>
+            </div>
+            <div className="mt-2 grid grid-cols-4 gap-1">
+              {([['WhatsApp', 'whatsapp'], ['Facebook', 'facebook'], ['Telegram', 'telegram'], ['Gmail', 'gmail']] as const).map(([name, brand]) => (
+                <Link prefetch={false} key={brand} aria-label={`Find ${name} OTP`} href={`/dashboard/services?category=verification&app=${name}`}
+                  className="flex min-h-11 flex-col items-center justify-center gap-1 rounded-xl py-2 text-xs font-medium text-ink-2 hover:bg-lav-50">
+                  <BrandIcon brand={brand} size={26} decorative /><span className="max-[360px]:sr-only">{name}</span>
+                </Link>
+              ))}
+            </div>
+          </form>}
+          <SavedServices hidden={hidden} key={user.id} userId={user.id} />
+          <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-2 sm:gap-2.5 lg:grid-cols-1">
+            {serviceTiles.slice(0, 4).map(renderServiceTile)}
+          </div>
+          <details className="mt-3 rounded-xl border border-line bg-cream/30 p-3">
+            <summary className="cursor-pointer text-meta font-semibold text-lav-700">More services</summary>
+            <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-2 sm:gap-2.5 lg:grid-cols-1">
+              {serviceTiles.slice(4).map(renderServiceTile)}
+              {hidden.includes("topups") && !hidden.includes("stars") && <Link prefetch={false} href="/dashboard/telegram-stars" className="rounded-xl border border-line bg-white p-3 text-sm font-semibold">Telegram Stars</Link>}
+            </div>
+          </details>
+        </section>
         <section className="rounded-[1.5rem] border border-line bg-[#fffdfa] p-5 lg:order-1">
           <div className="flex items-center justify-between">
-            <h2 className="text-[1rem] font-semibold">Recent orders</h2>
+            <h2 className="text-[0.9375rem] sm:text-base font-semibold">Recent orders</h2>
             <Link prefetch={false}
               href="/dashboard/orders"
               className="inline-flex items-center gap-1 text-meta font-semibold text-lav-700 hover:underline"
@@ -222,7 +293,7 @@ export default async function DashboardOverviewPage() {
 
           {recentOrders.length === 0 ? (
             <p className="mt-3 rounded-xl border border-dashed border-line bg-cream/50 px-4 py-6 text-center text-[0.8125rem] text-ink-3">
-              Orders and their references will appear here.
+              No orders yet. <Link href="/dashboard/services" className="font-semibold text-lav-700 underline">Explore the marketplace</Link>
             </p>
           ) : (
             <div className="mt-2 divide-y divide-line/80">
@@ -230,10 +301,10 @@ export default async function DashboardOverviewPage() {
                 <Link prefetch={false}
                   key={order.id}
                   href={`/dashboard/orders/${order.id}`}
-                  className="flex items-center justify-between gap-3 py-3 transition-colors hover:bg-lav-50/40"
+                  className="flex flex-wrap items-center justify-between gap-3 py-3 transition-colors hover:bg-lav-50/40"
                 >
-                  <div className="min-w-0">
-                    <p className="[overflow-wrap:anywhere] text-[0.875rem] font-semibold text-ink">
+                  <div className="min-w-0 flex-[1_1_10rem]">
+                    <p className="[overflow-wrap:anywhere] text-[0.8125rem] sm:text-sm font-semibold text-ink">
                       {order.productName} · {order.planLabel}
                     </p>
                     <p className="[overflow-wrap:anywhere] text-meta text-ink-3">
@@ -259,52 +330,15 @@ export default async function DashboardOverviewPage() {
           )}
         </section>
 
-        <section aria-labelledby="select-service-title" className="rounded-[1.5rem] border border-line bg-[#fffdfa] p-4 sm:p-5 lg:order-2">
-          <h2 id="select-service-title" className="sr-only">Select a service</h2>
-          <div className="flex items-start justify-between gap-2">
-            <div className="min-w-0">
-              <h3 className="text-[1rem] font-semibold">Quick actions</h3>
-              <p className="mt-0.5 text-meta text-ink-3">Labels show setup; check each listing for availability.</p>
-            </div>
-            <Link prefetch={false}
-              href="/dashboard/services"
-              className="inline-flex shrink-0 items-center gap-1 text-meta font-semibold text-lav-700 hover:underline"
-            >
-               Marketplace
-            </Link>
-          </div>
-          <SavedServices hidden={hidden} key={user.id} userId={user.id} />
-          {!hidden.includes("accounts") && <Link prefetch={false}
-            href={accountShortcut.href}
-            className="group mt-3 flex min-h-[76px] min-w-0 items-center gap-3 rounded-2xl border border-lav-200 bg-lav-50/70 p-3 transition-colors hover:border-lav-400 hover:bg-lav-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-lav-500 sm:p-3.5"
-          >
-            <span className="min-w-0 flex-1">
-              <span className="block break-words text-[0.875rem] font-semibold leading-snug text-ink group-hover:text-lav-700">{accountShortcut.label}</span>
-              <span className="mt-0.5 block text-micro leading-snug text-ink-3">Social and email accounts · separate from the free inbox</span>
-              <span className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-white px-2 py-1 text-micro font-semibold text-ink-2">
-                {SERVICE_STATE_LABEL[accountState]}
-              </span>
-            </span>
-
-          </Link>}
-          <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-2 sm:gap-2.5 lg:grid-cols-1">
-            {serviceTiles.slice(0, 4).map(renderServiceTile)}
-          </div>
-          <details className="mt-3 rounded-xl border border-line bg-cream/30 p-3">
-            <summary className="cursor-pointer text-meta font-semibold text-lav-700">More services</summary>
-            <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-2 sm:gap-2.5 lg:grid-cols-1">
-              {serviceTiles.slice(4).map(renderServiceTile)}
-              {hidden.includes("topups") && !hidden.includes("stars") && <Link prefetch={false} href="/dashboard/telegram-stars" className="rounded-xl border border-line bg-white p-3 text-sm font-semibold">Telegram Stars</Link>}
-            </div>
-          </details>
-        </section>
       </div>
+
+      <LoyaltyProgress progress={loyalty} />
 
       {/* 5 — the ledger, and a way out if something is wrong */}
       <div className="grid min-w-0 grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,0.75fr)]">
         <section className="rounded-[1.5rem] border border-line bg-[#fffdfa] p-5">
           <div className="flex items-center justify-between">
-            <h2 className="text-[1rem] font-semibold">Wallet activity</h2>
+            <h2 className="text-[0.9375rem] sm:text-base font-semibold">Wallet activity</h2>
             <Link prefetch={false}
               href="/dashboard/wallet"
               className="text-meta font-semibold text-lav-700 hover:underline"
@@ -318,7 +352,7 @@ export default async function DashboardOverviewPage() {
             <div className="mt-2 divide-y divide-line/80">
               {recentTx.map((tx) => (
                 <div key={tx.id} className="flex items-start justify-between gap-2 py-2.5">
-                  <div className="min-w-0">
+                  <div className="min-w-0 flex-[1_1_10rem]">
                     <p className="[overflow-wrap:anywhere] text-[0.8125rem] font-medium text-ink">{tx.description}</p>
                     <p className="text-micro text-ink-3">
                       {tx.reference} · Bal. {formatNaira(tx.balanceAfter)}

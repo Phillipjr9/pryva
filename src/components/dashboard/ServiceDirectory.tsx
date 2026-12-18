@@ -11,14 +11,14 @@ const icons: Record<ServiceId, ServiceType> = {
 const shops: Partial<Record<ServiceId, string>> = {
   accounts: "/dashboard/accounts", proxies: "/dashboard/proxies", email: "/dashboard/inbox",
 };
-const featured: ServiceId[] = ["verification", "numbers", "social", "accounts", "data", "esim"];
+const featured: ServiceId[] = ["verification", "accounts", "social", "numbers", "data", "esim"];
 
 export function ServiceDirectory({ hidden = [], ranked, readiness, choose, browse }: {
   hidden?: string[]; ranked: ServiceId[]; readiness: ServiceReadinessEntry[]; choose: (id: ServiceId) => void; browse: () => void;
 }) {
   const visible = (id: ServiceId) => !hidden.includes(id);
   ranked = ranked.filter(visible);
-  const top = ranked.length ? ranked : featured.filter(visible);
+  const top = [...new Set([...featured.slice(0, 3), ...ranked, ...featured])].filter(visible).slice(0, 6);
   function tiles(ids: readonly ServiceId[]) {
     return <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3">
       {ids.map(id => {
@@ -28,6 +28,9 @@ export function ServiceDirectory({ hidden = [], ranked, readiness, choose, brows
         const content = <>
           <ServiceGlyph service={icons[id]} size="sm" decorative />
           <span className="text-sm font-semibold text-ink">{id === "topups" && hidden.includes("stars") ? "Digital top-ups" : service.label}</span>
+          {id === "verification" && <span aria-hidden="true" className="text-meta text-ink-2">Receive an SMS code</span>}
+          {id === "accounts" && <span aria-hidden="true" className="text-meta text-ink-2">Buy a social or email account</span>}
+          {id === "social" && <span aria-hidden="true" className="text-meta text-ink-2">Followers, likes & views</span>}
           {state && <span className="mt-auto text-micro text-ink-3">{SERVICE_STATE_LABEL[state]}</span>}
         </>;
         const href = shops[id];
@@ -37,8 +40,8 @@ export function ServiceDirectory({ hidden = [], ranked, readiness, choose, brows
     </div>;
   }
   return <section className="mt-4 border-t border-line pt-4">
-    <h2 className="font-semibold text-ink">{ranked.length ? "Most ordered" : "Featured services"}</h2>
-    <p className="mt-1 text-meta text-ink-3">{ranked.length ? "Based on orders in the last 30 days. " : ""}Choose a service to load current listings.</p>
+    <h2 className="font-semibold text-ink">Featured services</h2>
+    <p className="mt-1 text-meta text-ink-3">Choose a service to load current listings.</p>
     {tiles(top)}
     <h2 className="mt-5 font-semibold text-ink">More services</h2>
     {tiles(SERVICE_IDS.filter(id => visible(id) && !top.includes(id)))}

@@ -141,12 +141,12 @@ export function AccountsBrowser({ purchaseEnabled, wallet }: { purchaseEnabled: 
       .then((data: unknown) => {
         if (cancelled) return;
         if (data && typeof data === "object" && "configured" in data && data.configured === false) {
-          setConfigured(false);
+          // Only the listings response controls the storefront; filters may arrive late.
+          setCategoryError("Category filters are unavailable. Search all accounts instead.");
           return;
         }
         const parsed = readAccountCategories(data);
         if (!parsed) throw new Error("Invalid categories");
-        setConfigured(true);
         setCategoryError(parsed.incomplete ? "Some categories could not be shown. Refresh the page to retry." : null);
         setCategories(parsed.categories);
         // The root response may contain hundreds of product lines. They are
@@ -633,7 +633,7 @@ export function AccountsBrowser({ purchaseEnabled, wallet }: { purchaseEnabled: 
         )}
 
         {isLoading && visibleListings.length === 0 && (
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {Array.from({ length: 6 }).map((_, index) => (
               <div key={index} className="h-36 animate-pulse rounded-2xl border border-line bg-cream" />
             ))}
@@ -650,9 +650,9 @@ export function AccountsBrowser({ purchaseEnabled, wallet }: { purchaseEnabled: 
         )}
 
         {visibleListings.length > 0 && (
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {visibleListings.map((listing) => (
-              <article key={listing.id} className="flex flex-col rounded-2xl border border-line bg-white p-4">
+              <article key={listing.id} className="flex min-w-0 flex-col rounded-2xl border border-line bg-white p-3.5 [overflow-wrap:anywhere] sm:p-4">
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex min-w-0 items-center gap-2.5">
                     <PlatformBadge
@@ -680,7 +680,7 @@ export function AccountsBrowser({ purchaseEnabled, wallet }: { purchaseEnabled: 
                   )}
                 </div>
 
-                <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                <div className="mb-3 mt-2 flex flex-wrap items-center gap-1.5">
                   {listing.warrantyDays !== null && listing.warrantyDays > 0 && (
                     <span className="rounded-full bg-lav-50 px-2 py-0.5 text-micro font-semibold text-lav-800">
                       {warrantyBadge(listing.warrantyDays)}
@@ -693,9 +693,9 @@ export function AccountsBrowser({ purchaseEnabled, wallet }: { purchaseEnabled: 
                   )}
                 </div>
 
-                <div className="mt-4 flex items-end justify-between gap-3">
+                <div className="mt-auto flex flex-wrap items-center justify-between gap-3 border-t border-line pt-3 max-sm:[&_button]:min-h-11">
                   <div>
-                    <p className="text-[1rem] font-semibold text-ink">{formatNaira(listing.priceNgn)}</p>
+                    <p className="text-[0.9375rem] font-semibold tabular-nums text-ink sm:text-base">{formatNaira(listing.priceNgn)}</p>
                     <p className="text-meta text-ink-3">per account</p>
                   </div>
                   <Button

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
+import { useBalanceMasked } from "./BalanceDisplay";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import dynamic from "next/dynamic";
 import { CommandPaletteTrigger } from "@/components/command/CommandPaletteTrigger";
@@ -48,17 +49,17 @@ const navGroups: Array<{ label: string; items: NavItem[] }> = [
     label: "Buy",
     items: [
       { href: "/dashboard/services", label: "Marketplace", nav: "services" },
+      { href: "/dashboard/services", label: "SMS OTP verification", nav: "app-verification", category: "verification" },
+      { href: "/dashboard/accounts", label: "Social & Digital Accounts", nav: "accounts" },
+      { href: "/dashboard/services", label: "Social media boosts", nav: "social-promotion", category: "social" },
       { href: "/dashboard/services", label: "Virtual numbers & rentals", nav: "numbers", category: "numbers" },
       { href: "/dashboard/services", label: "eSIM data plans", nav: "esim", category: "esim" },
       { href: "/dashboard/services", label: "Mobile data & airtime", nav: "data", category: "data" },
-      { href: "/dashboard/accounts", label: "Social & Digital Accounts", nav: "accounts" },
       { href: "/dashboard/services", label: "Digital subscriptions", nav: "subscriptions", category: "subscriptions" },
       { href: "/dashboard/services", label: "Game keys & credits", nav: "games", category: "games" },
       { href: "/dashboard/services", label: "Top-ups & Telegram Stars", nav: "topups", category: "topups" },
       { href: "/dashboard/services", label: "Gift cards & vouchers", nav: "gift-cards", category: "gift-cards" },
       { href: "/dashboard/services", label: "Prepaid cards", nav: "prepaid", category: "prepaid" },
-      { href: "/dashboard/services", label: "SMS OTP verification", nav: "app-verification", category: "verification" },
-      { href: "/dashboard/services", label: "Social media boosts", nav: "social-promotion", category: "social" },
       { href: "/dashboard/proxies", label: "Residential proxies", nav: "proxies" },
       { href: "/dashboard/bulk-orders", label: "Bulk Orders", nav: "bulk" },
       { href: "/dashboard/scheduled", label: "Scheduled", nav: "scheduled" },
@@ -145,6 +146,7 @@ export function DashboardShell({
   buildId: string;
 }) {
   const pathname = usePathname();
+  const maskBalance = useBalanceMasked();
   const searchParams = useSearchParams();
   const selectedCountry = EXPLORER_COUNTRIES.some((country) => country.code === searchParams.get("country")) ? searchParams.get("country") : null;
   const selectedCategory = searchParams.get("category");
@@ -334,10 +336,10 @@ export function DashboardShell({
               <CommandPaletteTrigger onClick={() => setCommandPaletteOpen(true)} />
               <Link prefetch={false}
                 href="/dashboard/wallet"
-                aria-label={`Wallet balance ${formatNaira(user.walletBalance)} — open wallet`}
+                aria-label={maskBalance ? "Open wallet" : `Wallet balance ${formatNaira(user.walletBalance)} — open wallet`}
                 className="hidden items-center gap-1.5 rounded-full border border-lav-200 bg-lav-50 px-3 py-1.5 text-meta font-semibold text-lav-800 transition-colors hover:border-lav-300 hover:bg-lav-100 lg:inline-flex"
               >
-                {formatNaira(user.walletBalance)}
+                {maskBalance ? "••••••" : formatNaira(user.walletBalance)}
               </Link>
               <NotificationBell initialUnread={unreadNotifications} textOnly compactOnMobile alignToHeader viewAllHref="/dashboard/notifications" />
               <Link prefetch={false}

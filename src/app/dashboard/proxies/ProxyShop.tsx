@@ -140,12 +140,12 @@ export function ProxyShop({ manageOnly = false, wallet }: { manageOnly?: boolean
 
   return <div className="space-y-6">
     {!manageOnly && <><ServiceHeader icon={<ServiceIcon service="proxies" size="sm" decorative />} title="Residential proxies">
-      Choose a live plan, country and proxy format. Each purchased IP is a slot; extract it to activate and receive its credentials. Slots last up to {catalogue?.expiryHours ?? 6} hours.
+      Choose a live plan, country and proxy format. Each purchased IP is a slot; extract it to activate and receive its credentials. Access lasts up to {catalogue?.expiryHours ?? 6} hours after extraction. Your wallet is charged at purchase, not extraction. Stopping a slot does not refund it.
     </ServiceHeader>
     <section className="rounded-2xl border border-line bg-white p-5 sm:p-7">
       {error && <p role="alert" className="mt-4 rounded-xl bg-rose-50 p-3 text-meta text-rose-800">{error}</p>}
       {message && <p role="status" className="mt-4 rounded-xl bg-emerald-50 p-3 text-meta text-emerald-800">{message}</p>}
-      {!catalogue ? <p role="status" className="mt-5">Loading current plans…</p> : <div className="mt-6 grid gap-4 sm:grid-cols-2">
+      {!catalogue ? <p role="status" className="mt-5">Loading current plans…</p> : <div className="mt-6 grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2">
         <label className="text-meta font-medium">Plan<select className="mt-1 block w-full rounded-xl border border-line bg-white p-3" value={planId} onChange={(event) => setPlanId(event.target.value)}>{!planId && <option value="">Choose a plan</option>}{catalogue.plans.map((plan) => <option key={plan.id} value={plan.id}>{plan.label} · {plan.quantity} IP{plan.quantity === 1 ? "" : "s"} · {money.format(plan.priceNgn)}</option>)}</select></label>
         <label className="text-meta font-medium">Country<select className="mt-1 block w-full rounded-xl border border-line bg-white p-3" value={countryCode} onChange={(event) => { const nextCode = event.target.value; const nextCountry = catalogue.countries.find((entry) => entry.code === nextCode); setCountryCode(nextCode); setState(nextCountry?.states.includes("Random") ? "Random" : nextCountry?.states[0] ?? ""); }}>{!countryCode && <option value="">Choose a country</option>}{catalogue.countries.map((country) => <option key={country.code} value={country.code}>{country.name} ({country.code})</option>)}</select></label>
         <label className="text-meta font-medium">State / region<select className="mt-1 block w-full rounded-xl border border-line bg-white p-3" value={state} onChange={(event) => setState(event.target.value)}>{states.map((option) => <option key={option} value={option}>{option}</option>)}</select></label>
@@ -153,7 +153,7 @@ export function ProxyShop({ manageOnly = false, wallet }: { manageOnly?: boolean
         {wallet && selectedPlan && selectedCountry && <div className="sm:col-span-2">
           <WalletSummary amount={selectedPlan.priceNgn} balance={wallet.balance} resume={{ userId: wallet.userId, path: "/dashboard/proxies", selection: { product: planId, country: countryCode, region: state, format: proxyType } }} />
         </div>}
-        <div className="sm:col-span-2 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-cream p-4"><div><p className="font-semibold">{selectedPlan ? money.format(selectedPlan.priceNgn) : "—"}</p><p className="text-meta text-ink-2">Final price shown before checkout; each IP slot activates only when extracted.</p></div><button type="button" disabled={busy || !selectedPlan || !selectedCountry || (!!wallet && wallet.balance < selectedPlan.priceNgn)} onClick={purchase} className="rounded-xl bg-lav-700 px-5 py-3 font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50">{busy ? "Working…" : "Buy proxy"}</button></div>
+        <div className="sm:col-span-2 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-cream p-4"><div><p className="font-semibold">{selectedPlan ? money.format(selectedPlan.priceNgn) : "—"}</p><p className="text-meta text-ink-2">Final price shown before checkout; each IP slot activates only when extracted.</p></div><button type="button" disabled={busy || !selectedPlan || !selectedCountry || (!!wallet && wallet.balance < selectedPlan.priceNgn)} onClick={purchase} className="w-full rounded-xl bg-lav-700 px-5 py-3 text-sm sm:w-auto font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50">{busy ? "Working…" : "Buy proxy"}</button></div>
       </div>}
     </section></>}
     <section id="slots" className="scroll-mt-24 space-y-3">
@@ -166,7 +166,7 @@ export function ProxyShop({ manageOnly = false, wallet }: { manageOnly?: boolean
         const status = expired ? "expired" : slot.status;
         const credential = status === "active" && credentials[slot.id];
         return <article key={slot.id} className="rounded-2xl border border-line bg-white p-4 sm:p-5">
-          <div className="flex flex-wrap items-center justify-between gap-3"><div><p className="font-semibold">{slot.country}{slot.state ? ` · ${slot.state}` : ""} · {status}</p><p className="text-meta text-ink-2">Order {slot.reference}{slot.expiresAt ? ` · expires ${new Date(slot.expiresAt).toLocaleString()}` : ""}</p></div>
+          <div className="flex flex-wrap items-center justify-between gap-3"><div><p className="font-semibold">{slot.country}{slot.state ? ` · ${slot.state}` : ""} · {status}</p><p className="text-meta text-ink-2 [overflow-wrap:anywhere]">Order {slot.reference}{slot.expiresAt ? ` · expires ${new Date(slot.expiresAt).toLocaleString()}` : ""}</p></div>
             {status === "purchased" ? <button type="button" disabled={busy} onClick={() => extract(slot.id)} className="rounded-lg bg-lav-700 px-4 py-2 text-meta font-semibold text-white disabled:opacity-50">Extract credentials</button> : credential ? <button className="btn btn-ghost" onClick={() => setCredentials({})}>Hide credentials</button> : status === "active" ? <button type="button" disabled={busy} onClick={() => reveal(slot.id)} className="rounded-lg border border-line px-4 py-2 text-meta font-semibold disabled:opacity-50">Reveal credentials</button> : null}
           </div>
           <Link prefetch={false} href={`/dashboard/orders/${slot.orderId}#order-help`} className="text-meta font-semibold text-lav-700">Get order help</Link>

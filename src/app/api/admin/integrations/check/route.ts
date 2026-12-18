@@ -17,7 +17,17 @@ export async function POST(request: Request) {
   const params = new URL(request.url).searchParams;
   const feed = monitoredFeeds().find(item => item.id === params.get("feed"));
   const action = params.get("action");
-  const run = action === "offers" && feed?.id === "otp"
+  const run = action === "otp6" && feed?.id === "rentals"
+    ? async () => (await import("@/lib/providers/fleexa")).checkFleexaOtp6Nigeria()
+    : action === "otp5" && feed?.id === "rentals"
+    ? async () => (await import("@/lib/providers/fleexa")).checkFleexaOtp5()
+    : action === "travel" && feed?.id === "rentals"
+    ? async () => (await import("@/lib/providers/fleexa")).checkFleexaTravelEsim()
+    : (action === "sms4" || action === "sms5") && feed?.id === "rentals"
+    ? async () => (await import("@/lib/providers/fleexa")).checkRentalEngine(action)
+    : action === "wallet" && feed?.id === "rentals"
+    ? async () => (await import("@/lib/providers/fleexa")).checkFleexaWallet()
+    : action === "offers" && feed?.id === "otp"
     ? async () => (await import("@/lib/admin/otp-check")).checkNigeriaOtp()
     : action === "balance" ? feed?.balance : action === "refresh" ? feed?.refresh : null;
   if (!feed?.configured || !run) return reply("Check unavailable.", 400);
@@ -33,6 +43,10 @@ export async function POST(request: Request) {
     return reply("Catalogue read complete. Background refreshes may still be running.");
   } catch (error) {
     if (action === "balance") await recordBalance(feed.id, balanceFailure).catch(() => undefined);
+    if (feed.id === "otp" && action === "balance" && error instanceof Error && "code" in error) {
+      if (error.code === "NOT_FOUND") return reply("No wallet for this key. Use a Bitcall account key, not a tenant-owner key.", 404);
+      if (error.code === "SERVICE_UNAVAILABLE") return reply("Ledger unavailable. Balance unknown; try again shortly.", 503);
+    }
     if ((feed.id === "otp" || feed.id === "esim") && error instanceof Error && "code" in error && error.code === "INVALID_API_KEY") {
       return reply("Access rejected. Verify the live key pair, revocation status and IP restrictions.", 502);
     }

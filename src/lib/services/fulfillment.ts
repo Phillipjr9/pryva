@@ -1,3 +1,4 @@
+import { otpRetail } from "./numbers/otp-pricing";
 import { BitcallError, cancelBitcallOtpActivation, getBitcallOtpOffer, isBitcallConfigured } from "@/lib/providers/bitcall";
 import { plans, type Plan } from "@/lib/services/catalog";
 import {
@@ -16,7 +17,7 @@ import {
   readOtpOffersForSupplier,
   type OtpOffer,
 } from "@/lib/services/numbers/otp-suppliers";
-import { supplierAmountToNgn } from "@/lib/payments/supplier-currency";
+import { otpAmountToNgn } from "@/lib/payments/supplier-currency";
 import { checkMargin, MARGIN_BLOCKED_MESSAGE } from "@/lib/services/margin-guard";
 import { deliveryWindowMs } from "@/lib/services/registry";
 import { FLEEXA_PROVIDER, type OrderProvider } from "@/lib/services/order-providers";
@@ -206,7 +207,7 @@ async function confirmBitcallOffer(offer: OtpOffer, country: string, regionName:
   if (typeof detail.availableCount !== "number" || !Number.isSafeInteger(detail.availableCount) || detail.availableCount <= 0) {
     throw new FleexaError("That destination's stock could not be confirmed", 503, "SERVICE_UNAVAILABLE");
   }
-  const costNgn = detail.currency ? await supplierAmountToNgn(detail.price, detail.currency) : null;
+  const costNgn = detail.currency ? await otpAmountToNgn(detail.price, detail.currency) : null;
   if (costNgn === null) throw new FleexaError("That destination has no usable price", 503, "COST_UNKNOWN");
   return { ...offer, costNgn, stock: detail.availableCount };
 }
@@ -297,6 +298,9 @@ async function fulfillNumber(plan: Plan, intent: SmsIntent, options: FulfillPlan
     // current price and stock, before marking or starting the paid request.
     const confirmed = await confirmBitcallOffer(offer, intent.country, plan.region);
     guardMargin(plan, confirmed.costNgn);
+    if (selectedOffer && otpRetail(plan.price, confirmed.costNgn) !== plan.price) {
+      throw new FleexaError("The verified cost exceeds this quote", 409, "OTP_OFFER_STALE");
+    }
 
     let providerAccepted = false;
     try {

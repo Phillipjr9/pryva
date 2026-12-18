@@ -1,6 +1,6 @@
 import "server-only";
 import { otpOfferPublicId, readOtpOffersForSupplier } from "@/lib/services/numbers/otp-suppliers";
-import { bitcallOtpItemsForCountry } from "@/lib/services/numbers/otp-catalog";
+import { bitcallOtpItemsForCountry, otpPlanDiagnostics } from "@/lib/services/numbers/otp-catalog";
 import { salesPaused } from "@/lib/services/sales-controls";
 
 // Read inventory only. Bypass stale snapshots without reserving a number.
@@ -9,6 +9,7 @@ export async function checkNigeriaOtp() {
   if (read.errorCode === "INVALID_API_KEY") return "Access rejected. Check the key pair and IP restrictions.";
   if (read.errorCode === "RATE_LIMITED" || read.errorCode === "LOCAL_RATE_BUDGET") return "Rate limited. Retry later.";
   if (read.degraded === "funding") return "Funding issue reported. Check balance.";
+  if (read.errorCode === "SERVICE_RESPONSE_INVALID") return "Conflicting or invalid catalogue data. Country and offer details cannot be confirmed.";
   if (read.stale) return "Stale catalogue. Availability unconfirmed.";
   if (read.errorCode || read.partial || read.degraded) return "Incomplete catalogue. Availability unconfirmed.";
   if (!read.offers.length) return "No Nigeria offers returned. Stock and checkout unconfirmed.";
@@ -19,6 +20,13 @@ export async function checkNigeriaOtp() {
   const stocked = selectable.filter(item => item.stock != null && item.stock > 0);
   const unknown = selectable.filter(item => item.stock == null).length;
   const summary = `Nigeria: ${items.length} listings · ${eligible} selectable.`;
+  const candidates = read.offers.filter(offer => offer.stock == null || offer.stock > 0);
+  const count = (reason: "amount" | "currency" | "conversion") => candidates.filter(offer => offer.pricingIssue === reason).length;
+  const diagnostics = [
+    otpPlanDiagnostics("ng", read.offers),
+    `Sold out: ${read.offers.length - candidates.length}.`,
+    `Unusable price: ${count("amount")} · Missing currency: ${count("currency")} · Conversion unavailable: ${count("conversion")}.`,
+  ];
   if (eligible) {
     const lines = [summary + " Balance and fulfilment not verified.",
       `Selectable listings: ${stocked.length} with reported stock · ${unknown} with unknown stock.`];
@@ -40,7 +48,8 @@ export async function checkNigeriaOtp() {
       const money = (amount: number) => `₦${amount.toLocaleString("en-NG", { maximumFractionDigits: 2 })}`;
       lines.push(`Lowest comparable stocked offer: estimated cost ${money(lowest.cost)} · retail ${money(lowest.retail)} · difference before fees ${money(lowest.retail - lowest.cost)}.`);
     }
-    return lines.join("\n");
+    return [...lines, ...diagnostics].join("\n");
   }
-  return `${summary} ${paused ? "Sales paused or controls unavailable." : "Check plan, stock, exchange rates and margins."}`;
+  if (paused) return `${summary} Sales paused or controls unavailable.`;
+  return [summary, ...diagnostics].join("\n");
 }

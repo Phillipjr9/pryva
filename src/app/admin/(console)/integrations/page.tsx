@@ -6,7 +6,7 @@ import Link from "next/link";
 import { requireAdmin } from "@/lib/identity/auth";
 import { readMonitor } from "@/lib/admin/supplier-monitor";
 import { financialActionsUnavailable } from "@/lib/platform/financial-environment";
-import { FeedMonitor } from "./FeedMonitor";
+import { FeedMonitor, LiveBalanceCheck } from "./FeedMonitor";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Integrations" };
@@ -47,9 +47,10 @@ export default async function IntegrationsPage() {
         {!balances.length && <p className="text-sm text-ink-3">No balance checks configured.</p>}
         <div className="grid gap-2 sm:grid-cols-2">{balances.map(feed => {
           const check = checks.find(row => row.feed === feed.id);
-          return <div key={feed.id} className={`rounded-xl border p-3 text-sm ${check?.warning ? "border-amber-200 bg-amber-50 text-amber-900" : "border-line"}`}>
-            <strong>{feed.name}</strong> · {check?.message ?? "Not checked"}
+          return <div key={feed.id} className={`rounded-xl border p-3 text-sm ${check?.warning ? "border-amber-500 text-ink" : "border-line"}`}>
+            <strong>{feed.name}</strong> · Last saved: {check?.message ?? "Not checked"}
             {check && <p className="mt-1 text-meta">{check.checkedAt.toUTCString()}</p>}
+            {!financialActionsUnavailable() && <LiveBalanceCheck id={feed.id} />}
           </div>;
         })}</div>
       </section>

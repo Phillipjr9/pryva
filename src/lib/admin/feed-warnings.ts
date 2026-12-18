@@ -13,11 +13,16 @@ export function balanceWarning(message: string) {
   return /^(Low balance|Account inactive|Balance unavailable|Currency unconfirmed|Balance check failed|USD funds: unknown)/.test(message);
 }
 
-// Store only the safe, formatted monitor response. Never persist the thrown error.
+// Bitcall and Fleexa wallet figures are live only, including on reads of legacy checks.
+function savedMessage(feed: string, message: string) {
+  if ((feed !== "otp" && feed !== "rentals") || message === balanceFailure) return message;
+  if (message.startsWith("Low balance")) return "Low balance at last check · Check live balance";
+  return balanceWarning(message) ? "Balance unavailable" : "Check live balance for current funds";
+}
 export async function recordBalance(feed: string, message: string) {
   const warning = balanceWarning(message);
   if (warning) logger.warn("Integration needs attention", { feed, reason: message === balanceFailure ? "check_failed" : "funding" });
-  const data = { message, warning, checkedAt: new Date() };
+  const data = { message: savedMessage(feed, message), warning, checkedAt: new Date() };
   await db.insert(feedChecks).values({ feed, ...data }).onConflictDoUpdate({ target: feedChecks.feed, set: data });
 }
 
@@ -34,5 +39,5 @@ export async function checkFunding() {
 
 export async function savedChecks() {
   if (!persistentDatabaseConfigured()) return [];
-  try { return await db.select().from(feedChecks); } catch { return []; }
+  try { return (await db.select().from(feedChecks)).map(row => ({ ...row, message: savedMessage(row.feed, row.message) })); } catch { return []; }
 }

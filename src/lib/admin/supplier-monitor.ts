@@ -36,11 +36,22 @@ export function monitoredFeeds() {
     { id: "otp", name: "Bitcall", scope: "OTP country directory", configured: isBitcallConfigured(), ttl: 300,
       key: key("bitcall-otp-countries", bitcall),
       refresh: async () => (await import("@/lib/services/numbers/otp-suppliers")).bitcallCountries(false),
-      balance: async () => fundingMessage(await getBitcallBalance()) },
+      balance: async () => {
+        const wallet = await getBitcallBalance();
+        const main = fundingMessage(wallet);
+        if (wallet.balance === null || !wallet.currency) return main;
+        const held = wallet.reserved == null ? "unknown" : `${wallet.reserved.toLocaleString("en-NG", { maximumFractionDigits: 8 })} ${wallet.currency}`;
+        return `${main} available · On hold: ${held}`;
+      } },
     { id: "esim", name: "Bitcall", scope: "Travel eSIMs", configured: isBitcallConfigured(), ttl: 30,
       key: key("bitcall-esim", bitcall), refresh: async () => (await import("@/lib/services/esim/esim-catalog")).readEsimCatalog(true) },
     { id: "rentals", name: "Fleexa", scope: "Number rentals", configured: isFleexaConfigured(), ttl: 30,
-      key: key("fleexa-rentals", fleexa), balance: async () => fundingMessage(await getFleexaBalance()),
+      key: key("fleexa-rentals", fleexa), balance: async () => {
+        const wallet = await getFleexaBalance();
+        const main = fundingMessage(wallet);
+        if (wallet.currency !== "NGN" || wallet.bonusBalance == null) return main;
+        return `${main} (main) · Bonus: ₦${wallet.bonusBalance.toLocaleString("en-NG", { minimumFractionDigits: 2 })} (restricted)`;
+      },
       refresh: async () => (await import("@/lib/services/numbers/fleexa-catalog")).readSupplierSnapshot(true) },
     { id: "email", name: "Fleexa", scope: "Email listings", configured: isFleexaConfigured(), ttl: 30,
       key: key("fleexa-email", fleexa) },

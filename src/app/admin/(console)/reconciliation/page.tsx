@@ -2,8 +2,8 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { requireAdmin } from "@/lib/identity/auth";
 import { db } from "@/db";
-import { orders, paymentTopups, withdrawals } from "@/db/schema";
-import { asc, eq, inArray, isNotNull } from "drizzle-orm";
+import { orders, paymentTopups, withdrawals, walletReservations, walletTransactions } from "@/db/schema";
+import { and, asc, eq, inArray, isNotNull, lte, or } from "drizzle-orm";
 import { ageHours, ageSeverity, formatAge, type AgeSeverity } from "@/lib/admin/reconciliation-queue";
 import { ledgerBreaks, recentReconciliationRuns } from "@/lib/payments/daily-reconciliation";
 
@@ -110,7 +110,7 @@ function Section({
 export default async function AdminReconciliationPage() {
   await requireAdmin("/admin/reconciliation");
 
-  const [processingWithdrawals, pendingWithdrawals, unresolvedOrders, flaggedOrders, pendingTopups, dailyRuns, breaks] =
+  const [processingWithdrawals, pendingWithdrawals, unresolvedOrders, flaggedOrders, pendingTopups, dailyRuns, breaks, holds] =
     await Promise.all([
       db
         .select({
@@ -139,6 +139,7 @@ export default async function AdminReconciliationPage() {
           productName: orders.productName,
           amount: orders.amount,
           status: orders.status,
+          userId: orders.userId,
           providerRequestId: orders.providerRequestId,
           createdAt: orders.createdAt,
         })
@@ -172,7 +173,34 @@ export default async function AdminReconciliationPage() {
         .limit(LIST_LIMIT * 4),
       recentReconciliationRuns(14),
       ledgerBreaks(25),
+      db.select({ id: walletReservations.id, orderId: walletReservations.orderId,
+        amount: walletReservations.amount, status: walletReservations.status, createdAt: walletReservations.createdAt })
+        .from(walletReservations).where(or(eq(walletReservations.status, "review"),
+          and(eq(walletReservations.status, "held"), lte(walletReservations.expiresAt, new Date()))))
+        .orderBy(asc(walletReservations.createdAt)).limit(LIST_LIMIT + 1),
     ]);
+
+  // Fetch evidence for this page only. Never match by product, amount or time alone.
+  const ids = unresolvedOrders.map(row => row.id);
+  const [entries, reservations] = ids.length ? await Promise.all([
+    db.select({ orderId: walletTransactions.orderId, userId: walletTransactions.userId,
+      type: walletTransactions.type, amount: walletTransactions.amount }).from(walletTransactions)
+      .where(and(inArray(walletTransactions.orderId, ids), inArray(walletTransactions.type, ["debit", "refund"]))),
+    db.select({ orderId: walletReservations.orderId, userId: walletReservations.userId,
+      amount: walletReservations.amount }).from(walletReservations)
+      .where(and(inArray(walletReservations.orderId, ids), inArray(walletReservations.status, ["held", "review"]))),
+  ]) : [[], []];
+  function evidence(row: (typeof unresolvedOrders)[number]) {
+    const ledger = entries.filter(item => item.orderId === row.id && item.userId === row.userId);
+    const held = reservations.filter(item => item.orderId === row.id && item.userId === row.userId);
+    const debits = ledger.filter(item => item.type === "debit");
+    const refunds = ledger.filter(item => item.type === "refund");
+    const labels = [held.length && "Funds reserved", debits.length && "Debit recorded", refunds.length && "Refund recorded"].filter(Boolean);
+    if (held.length + debits.length > 1 || refunds.length > debits.length || [...ledger, ...held].some(item => item.amount !== row.amount)) {
+      labels.push("Check conflicting wallet records");
+    }
+    return labels.join(" · ") || "No linked debit, refund or open hold found";
+  }
 
   // A deposit that has been pending for a few minutes is an ordinary checkout in
   // progress. One that has been pending for an hour is either an abandoned
@@ -227,9 +255,25 @@ export default async function AdminReconciliationPage() {
         <span>{pendingWithdrawals.length >= 1_000 ? "1,000+" : pendingWithdrawals.length} still queued from before payouts became instant (not listed here)</span>
       </div>
 
+      {holds.length > 0 && <section className="space-y-3">
+        <h2 className="font-semibold">Wallet holds needing review</h2>
+        <p className="text-meta text-ink-2">Review holds and overdue reservations, oldest first. A hold reduces available funds but is not a debit. Verify delivery before releasing or settling it.</p>
+        <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          {holds.slice(0, LIST_LIMIT).map(hold => {
+            const linked = unresolvedOrders.find(row => row.id === hold.orderId);
+            return <li key={hold.id} className="rounded-xl border border-line bg-white p-4 text-meta [overflow-wrap:anywhere]">
+              <div className="flex flex-wrap items-center justify-between gap-2"><strong>{formatNaira(hold.amount)} · {hold.status === "review" ? "Under review" : "Overdue"}</strong><AgeBadge since={hold.createdAt} /></div>
+              <p className="mt-2">{linked ? <Link className="text-lav-700 underline" href={`/admin/orders?q=${encodeURIComponent(linked.reference)}`}>{linked.reference}</Link> : hold.orderId ? `Order ID: ${hold.orderId}` : "No linked order — trace the reservation before taking action"}</p>
+              <p className="mt-1 font-mono text-ink-3">Hold: {hold.id}</p>
+            </li>;
+          })}
+        </ul>
+        {holds.length > LIST_LIMIT && <p>Showing the oldest {LIST_LIMIT} holds. Additional holds are waiting.</p>}
+      </section>}
+
       <Section
         title="Orders with an unknown supplier outcome"
-        description="Fulfilment was attempted and the result could not be confirmed. Reconcile by the provider reference before refunding or retrying; a blind retry can buy the same item twice. Review orders are unsourceable and still need a refund decision."
+        description="Check delivery and wallet records before refunding or retrying. A supplier reference alone does not confirm delivery."
         count={unresolvedOrders.length}
       >
         {unresolvedOrders.map((row) => (
@@ -238,9 +282,10 @@ export default async function AdminReconciliationPage() {
             <td className="px-4 py-3">
               <p className="text-ink">{row.productName}</p>
               <p className="text-meta text-ink-3">
-                {row.status === "review" ? "Unsourceable — refund decision pending" : "Outcome unknown — provider reference recorded"}
+                {row.status === "review" ? "Under review" : "Processing"} · {row.providerRequestId ? "Provider reference recorded" : "No provider reference recorded"}
                 {row.providerRequestId ? ` · ${row.providerRequestId}` : ""}
               </p>
+              <p className="text-meta font-medium">{evidence(row)}</p>
             </td>
             <td className="px-4 py-3 whitespace-nowrap">{formatNaira(row.amount)}</td>
             <td className="px-4 py-3"><AgeBadge since={row.createdAt} /></td>

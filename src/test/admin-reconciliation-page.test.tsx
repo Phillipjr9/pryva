@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { db } from "@/db";
-import { orders, paymentTopups, withdrawals } from "@/db/schema";
+import { orders, paymentTopups, withdrawals, walletReservations, walletTransactions } from "@/db/schema";
 
 /**
  * The reconciliation page is read-only, and its job is to stop an ambiguous
@@ -49,6 +49,7 @@ describe("admin reconciliation page", () => {
     });
 
     await db.insert(orders).values({
+      id: "11111111-1111-4111-8111-111111111112",
       reference: "PV-RECON-2",
       userId: "e6601368-4eef-45e7-a562-f8621c4239f2",
       service: "numbers",
@@ -88,9 +89,17 @@ describe("admin reconciliation page", () => {
       createdAt: hoursAgo(3),
     });
 
+    const identity = { orderId: "11111111-1111-4111-8111-111111111112", userId: "e6601368-4eef-45e7-a562-f8621c4239f2", amount: 1500 };
+    await db.insert(walletReservations).values({ ...identity, id: crypto.randomUUID(), requestId: crypto.randomUUID(),
+      status: "review", fingerprint: "private-basket", service: "numbers", createdAt: hoursAgo(2) });
+    await db.insert(walletTransactions).values({ ...identity, type: "debit", reference: "RECON-D", balanceAfter: 0, description: "Fixture" });
     const { default: ReconciliationPage } = await import("@/app/admin/(console)/reconciliation/page");
     const html = renderToStaticMarkup(await ReconciliationPage());
 
+    expect(html).toContain("Wallet holds needing review");
+    expect(html).toContain("Funds reserved · Debit recorded · Check conflicting wallet records");
+    expect(html).not.toContain("private-basket");
+    expect(html).not.toContain("Unsourceable");
     // Every class is present, by reference.
     expect(html).toContain("WD-RECON-1");
     expect(html).toContain("PV-RECON-2");

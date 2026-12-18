@@ -63,6 +63,7 @@ function request() {
 }
 
 beforeEach(() => {
+  vi.stubEnv("INBOX_PROVIDER", "fleexa");
   state.preview = false;
   state.configured = true;
   state.limit = { allowed: true, unavailable: false };
@@ -74,6 +75,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.clearAllMocks();
+  vi.unstubAllEnvs();
 });
 
 describe("POST /api/inbox", () => {

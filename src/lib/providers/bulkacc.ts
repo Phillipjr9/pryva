@@ -352,7 +352,7 @@ export async function listProducts(pageIndex = 1, pageSize = CATALOG_PAGE_SIZE):
  * The marketplace's PostgreSQL snapshot coordinates crawls across instances;
  * this local cache only avoids duplicate work inside the refreshing instance.
  */
-export async function readBulkaccCatalog(): Promise<BulkaccCatalog> {
+export async function readBulkaccCatalog(onFirstPage?: (items: BulkaccProduct[], checkedAt: string) => void): Promise<BulkaccCatalog> {
   if (catalogCache && Date.now() < catalogCache.expiresAt) return catalogCache.value;
   if (catalogPending) return catalogPending;
   if (catalogRetryAt > Date.now()) {
@@ -381,6 +381,7 @@ export async function readBulkaccCatalog(): Promise<BulkaccCatalog> {
         products.push(product);
         added++;
       }
+      if (page === 1 && result.totalPages > 1 && added) onFirstPage?.([...products], checkedAt);
       if (page >= result.totalPages) {
         // Raw row count only proves pagination was not short. A skipped row is
         // still an incomplete catalogue and must never replace a good snapshot.

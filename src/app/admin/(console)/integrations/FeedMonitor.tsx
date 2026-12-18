@@ -11,7 +11,7 @@ export function FeedMonitor({ feeds, disabled }: { feeds: Feeds; disabled: boole
   const [pending, setPending] = useState("");
   const [results, setResults] = useState<Record<string, string>>({});
   const reload = () => startTransition(() => router.refresh());
-  async function check(id: string, action: "balance" | "refresh" | "offers") {
+  async function check(id: string, action: "balance" | "refresh" | "offers" | "wallet" | "sms4" | "sms5" | "travel" | "otp5" | "otp6") {
     const key = `${id}:${action}`;
     setPending(key);
     let message = "Check unavailable. Try again later.";
@@ -45,6 +45,22 @@ export function FeedMonitor({ feeds, disabled }: { feeds: Feeds; disabled: boole
           </div>
           <p className="text-meta text-ink-2">Last published: {feed.published ? <time dateTime={feed.published}>{new Date(feed.published).toUTCString()}</time> : "—"}</p>
           {feed.configured && !disabled && <div className="flex flex-wrap gap-2">
+            {feed.id === "rentals" && <button disabled={!!pending || updating} onClick={() => check(feed.id, "otp5")} className="btn btn-ghost">
+              {pending === "rentals:otp5" ? "Checking…" : "Check US SMS OTP 5"}
+            </button>}
+            {feed.id === "rentals" && <button disabled={!!pending || updating} onClick={() => check(feed.id, "otp6")} className="btn btn-ghost">
+              {pending === "rentals:otp6" ? "Checking…" : "Check Nigeria SMS OTP 6"}
+            </button>}
+            {feed.id === "rentals" && <button disabled={!!pending || updating} onClick={() => check(feed.id, "travel")} className="btn btn-ghost">
+              {pending === "rentals:travel" ? "Checking…" : "Check Travel eSIM"}
+            </button>}
+            {feed.id === "rentals" && (["sms4", "sms5"] as const).map(engine =>
+              <button key={engine} disabled={!!pending || updating} onClick={() => check(feed.id, engine)} className="btn btn-ghost">
+                {pending === `rentals:${engine}` ? "Checking…" : `Check ${engine.toUpperCase()} rentals`}
+              </button>)}
+            {feed.id === "rentals" && <button disabled={!!pending || updating} onClick={() => check(feed.id, "wallet")} className="btn btn-ghost">
+              {pending === "rentals:wallet" ? "Checking…" : "Compare wallet balances"}
+            </button>}
             {feed.id === "otp" && <button disabled={!!pending || updating} onClick={() => check(feed.id, "offers")} className="btn btn-ghost">
               {pending === "otp:offers" ? "Checking…" : "Check Nigeria SMS offers"}
             </button>}
@@ -55,6 +71,12 @@ export function FeedMonitor({ feeds, disabled }: { feeds: Feeds; disabled: boole
             ))}
           </div>}
           <div role="status" className="text-meta text-ink-2">
+            <p className="whitespace-pre-line">{results[`${feed.id}:otp5`]}</p>
+            <p className="whitespace-pre-line">{results[`${feed.id}:otp6`]}</p>
+            <p className="whitespace-pre-line">{results[`${feed.id}:travel`]}</p>
+            <p className="whitespace-pre-line">{results[`${feed.id}:sms4`]}</p>
+            <p className="whitespace-pre-line">{results[`${feed.id}:sms5`]}</p>
+            <p className="whitespace-pre-line">{results[`${feed.id}:wallet`]}</p>
             <p className="whitespace-pre-line" aria-live="polite">{results[`${feed.id}:offers`]}</p>
             <p className="font-semibold">{results[`${feed.id}:balance`]}</p>
             <p>{results[`${feed.id}:refresh`]}</p>
@@ -63,4 +85,25 @@ export function FeedMonitor({ feeds, disabled }: { feeds: Feeds; disabled: boole
       ))}
     </div>
   </section>;
+}
+
+export function LiveBalanceCheck({ id }: { id: string }) {
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState("");
+  async function check() {
+    setBusy(true);
+    setResult("");
+    try {
+      const response = await fetch(`/api/admin/integrations/check?feed=${encodeURIComponent(id)}&action=balance`, { method: "POST", redirect: "error" });
+      const data = await response.json();
+      setResult(typeof data.message === "string" ? data.message : "Check unavailable");
+      if (response.ok || response.status === 502) router.refresh();
+    } catch { setResult("Live check failed"); }
+    finally { setBusy(false); }
+  }
+  return <div className="mt-2">
+    <button type="button" disabled={busy} className="btn btn-ghost" onClick={check}>{busy ? "Checking…" : "Check live balance"}</button>
+    <p role="status">{result}</p>
+  </div>;
 }

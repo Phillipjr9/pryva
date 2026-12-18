@@ -81,7 +81,10 @@ export function PlanPurchase({ groups, signedIn, userId, walletBalance, nextPath
   }
 
   function clearAttempt(slug: string) {
-    window.localStorage.removeItem(attemptKey(slug));
+    const key = attemptKey(slug);
+    if (attempt.current?.key === key && window.localStorage.getItem(key) === attempt.current.requestId) {
+      window.localStorage.removeItem(key);
+    }
     attempt.current = null;
   }
 
@@ -94,8 +97,10 @@ export function PlanPurchase({ groups, signedIn, userId, walletBalance, nextPath
     setNeedsFunds(false);
   }
 
+  const submitting = useRef(false);
   async function buy() {
-    if (!selected || unavailable || reviewRequired) return;
+    if (!selected || unavailable || reviewRequired || submitting.current || success) return;
+    submitting.current = true;
     setPending(true);
     setError(null);
     setNeedsFunds(false);
@@ -109,6 +114,7 @@ export function PlanPurchase({ groups, signedIn, userId, walletBalance, nextPath
       } else {
         setError("Order recovery storage is unavailable. Enable browser storage before ordering; nothing was purchased.");
       }
+      submitting.current = false;
       setPending(false);
       return;
     }
@@ -116,7 +122,7 @@ export function PlanPurchase({ groups, signedIn, userId, walletBalance, nextPath
       const response = await fetch("/api/orders", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ planSlug: selected.slug, requestId, ...(otpOfferId ? { otpOfferId } : {}) }),
+        body: JSON.stringify({ planSlug: selected.slug, requestId, ...(otpOfferId ? { otpOfferId, expectedPriceNgn: selected.price } : {}) }),
       });
       const data = (await response.json()) as {
         ok?: boolean;
@@ -142,7 +148,7 @@ export function PlanPurchase({ groups, signedIn, userId, walletBalance, nextPath
         reference: data.order.reference,
         name: data.order.productName,
         guide: orderGuide({ service: selected.service, productSlug: selected.slug, status: data.order.status ?? "", refundedAt: null }),
-        review: data.order.status === "review",
+        review: data.order.status === "review" || data.order.status === "processing",
         reviewMessage: data.message ?? "This order needs review. Check the order status and wallet balance before retrying.",
       });
       // A reviewed order is not settled: preserve its key across reloads.
@@ -154,6 +160,7 @@ export function PlanPurchase({ groups, signedIn, userId, walletBalance, nextPath
       setReviewRequired(true);
       setError("The purchase outcome is uncertain. Check your order history and contact support before trying again.");
     } finally {
+      submitting.current = false;
       setPending(false);
     }
   }

@@ -86,17 +86,17 @@ export function ServiceCard({ item, countryName, demo = false }: { item: Explore
     : action ? "See details" : "Price unavailable";
 
   return (
-    <article className="flex min-w-0 flex-col gap-3 rounded-2xl border border-line bg-white p-4 shadow-xs">
+    <article className="offer-card flex min-w-0 flex-col gap-3 rounded-2xl border border-line bg-white p-3 shadow-xs [overflow-wrap:anywhere] sm:p-4">
       <div className="min-w-0 flex-1 break-words">
         <div className="flex flex-wrap items-center justify-between gap-1 text-micro font-medium">
           <span className="text-lav-700">{kind}</span>
           <span className="text-ink-3">{sourceLabel}</span>
         </div>
-        <h3 className="mt-1 text-base font-semibold leading-snug text-ink">{item.name}</h3>
+        <h3 className="mt-1 text-sm font-semibold leading-snug text-ink sm:text-base">{item.name}</h3>
         {item.description !== item.name && item.description !== kind && <p className="mt-1 text-meta text-ink-2">{item.description}</p>}
         <p className="mt-1 text-meta text-ink-3">{item.detail ?? coverage}</p>
       </div>
-      <div className="w-full border-t border-line pt-3">
+      <div className="w-full border-t border-line pt-3 tabular-nums">
         <p className="break-words text-sm font-semibold text-ink">{priceLine}</p>
         {item.source !== "tool" && <p className="mt-1 text-meta text-ink-2">
           <span>Stock: </span><span>{formatUnitCount(item.stock, "Not reported")}</span>
@@ -204,7 +204,7 @@ function NumberAppOffers({
         {feed?.fetchedAt && <p>Apps checked: <time dateTime={feed.fetchedAt}>{new Date(feed.fetchedAt).toISOString().replace("T", " ").replace(/\.\d{3}Z$/, " UTC")}</time></p>}
         {!pending && retryable && <button type="button" onClick={onRetry} disabled={retryBlocked} className="mt-1 font-semibold text-lav-700 underline disabled:opacity-50">Retry apps</button>}
       </div>
-      <div className="mt-3 grid gap-2">
+      <div className="mt-3 grid grid-cols-1 gap-2">
         {groups.slice(0, visible).map((group, index) => {
           const open = openGroups.get(group.key) ?? (index === 0 || !!search.trim());
           const limit = visibleOffers.get(group.key) ?? PAGE_SIZE;
@@ -214,7 +214,7 @@ function NumberAppOffers({
               <h4 className="m-0">
                 <button type="button" aria-expanded={open} aria-controls={open ? panelId : undefined}
                   onClick={() => setOpenGroups((current) => new Map(current).set(group.key, !open))}
-                  className="flex w-full items-center gap-2.5 px-3 py-2.5 text-left hover:bg-cream/60 focus:outline-none focus-visible:ring-2 focus-visible:ring-lav-400">
+                  className="offer-toggle flex w-full items-center gap-2.5 px-3 py-2.5 text-left hover:bg-cream/60 focus:outline-none focus-visible:ring-2 focus-visible:ring-lav-400">
                   <span className="min-w-0 flex-1 break-words font-semibold text-ink">{group.name}</span>
                   <span className="shrink-0 text-micro text-ink-3">{group.items.length} {group.items.length === 1 ? "option" : "options"}</span>
                   <span className="shrink-0 text-micro font-semibold text-lav-700">{open ? "Hide" : "Show"}</span>
@@ -305,6 +305,7 @@ function resolveExplorerCountry(initialCountry: string | null) {
 }
 
 export function ServiceExplorer({
+  initialSearch = "",
   initialBrowseAll = false,
   topCategories,
   userId,
@@ -319,6 +320,7 @@ export function ServiceExplorer({
   reviewedItems = [],
   enableDigitalCatalogue = false,
 }: {
+  initialSearch?: string;
   initialBrowseAll?: boolean;
   topCategories?: ExplorerCategory[];
   userId?: string;
@@ -345,7 +347,7 @@ export function ServiceExplorer({
   const [country, setCountry] = useState(() => explorerCountry(initialCountry)?.code ?? "ng");
   const [countryReady, setCountryReady] = useState(() => !!explorerCountry(initialCountry));
   const [category, setCategory] = useState<ExplorerFilter>(() => explorerCategory(initialCategory));
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useState(initialSearch);
   // Keep the catalogue's current query while a shortcut filters loaded items.
   // This avoids restarting paginated reads or losing an existing search page.
   const [quickSelection, setQuickSelection] = useState<(QuickShortcut & { catalogueSearch: string }) | null>(null);
@@ -353,7 +355,7 @@ export function ServiceExplorer({
   const [visible, setVisible] = useState(PAGE_SIZE);
   const [platformOpen, setPlatformOpen] = useState<Record<string, boolean>>({});
   const [groupVisible, setGroupVisible] = useState<Record<string, number>>({});
-  const [submittedSearch, setSubmittedSearch] = useState("");
+  const [submittedSearch, setSubmittedSearch] = useState(initialSearch);
   const liveQuery = submittedSearch && search.trim() === submittedSearch ? submittedSearch : "";
   const [browseAll, setBrowseAll] = useState(initialBrowseAll);
   const directory = category === "all" && topCategories !== undefined && !browseAll;
@@ -573,7 +575,7 @@ export function ServiceExplorer({
   if (category === "data") return <div className="grid gap-5">
     {rejectedNotice}
     <div>
-      <h1 className="text-[1.6rem] font-semibold text-ink">Mobile data &amp; airtime</h1>
+      <h1 className="text-[1.375rem] font-semibold text-ink">Mobile data &amp; airtime</h1>
       <p className="mt-2 text-meta text-ink-2">Browse current Nigerian data bundles by network, lowest published price first. Airtime listings are not connected yet. Purchases are not available from this catalogue yet.</p>
     </div>
     <button type="button" onClick={() => chooseCategory("all")} className="w-fit text-meta font-semibold text-lav-700 underline">Back to all services</button>
@@ -588,10 +590,10 @@ export function ServiceExplorer({
   </div>;
 
   return (
-    <div className="grid gap-4">
+    <div className="grid min-w-0 grid-cols-1 gap-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="mt-1 text-[1.6rem] font-semibold leading-tight text-ink sm:text-[1.9rem]">{category === "topups" && hidden.includes("stars") ? "Digital top-ups" : selectedCategory?.label ?? "Marketplace"}</h1>
+          <h1 className="mt-1 text-[1.375rem] font-semibold leading-tight text-ink sm:text-[1.9rem]">{category === "topups" && hidden.includes("stars") ? "Digital top-ups" : selectedCategory?.label ?? "Marketplace"}</h1>
           <p className="mt-1 text-meta text-ink-2">{phone ? category === "verification" ? "Receive one SMS code for the app you choose." : "Choose a number plan or rental duration." : selectedCategory?.description ?? "Choose a service to see available offers."}</p>
         </div>
         <Link prefetch={false} href="/dashboard/orders" className="inline-flex items-center gap-1 text-meta font-semibold text-lav-700 hover:underline">My orders </Link>
@@ -675,7 +677,7 @@ export function ServiceExplorer({
               : liveState?.country === country && liveState.live && liveState.reason !== "funding" && !liveState.partial && !liveState.failed && !numberAppsUnconfirmed ? <p><strong>Live listings loaded.</strong> Available listings, catalog plans and tools are labelled separately. Prices and coverage can change. {!hidden.includes("esim") && <><Link href="/dashboard/esim" className="font-semibold underline underline-offset-2">Check current eSIM plans</Link> or </>}<Link prefetch={false} href="/dashboard/orders" className="font-semibold underline underline-offset-2">view existing orders</Link>.</p> : <p><strong>{liveUnavailableCopy(liveState?.country === country ? liveState.reason : null).lead}</strong>{" "}{liveUnavailableCopy(liveState?.country === country ? liveState.reason : null).rest} <Link prefetch={false} href="/dashboard/orders" className="font-semibold underline underline-offset-2">View existing orders</Link>.</p>}
           </div>}
 
-          <section aria-labelledby="services-title" aria-busy={verificationPending || numberAppsPending || undefined} className="rounded-[1.5rem] border border-line bg-[#fffdfa] p-3.5 sm:p-6">
+          <section aria-labelledby="services-title" aria-busy={verificationPending || numberAppsPending || undefined} className="min-w-0 rounded-[1.5rem] sm:border sm:border-line sm:bg-[#fffdfa] sm:p-6">
             {(phone || (shop && category === "esim")) && <div className="grid items-end gap-3 sm:grid-cols-2">
               <CountrySelector compact id="service-country" value={country} onChange={chooseCountry} />
               <label className="text-meta font-semibold text-ink-2">{category === "verification" ? "App" : "Search"}
@@ -769,7 +771,7 @@ export function ServiceExplorer({
             )}
             {category === "numbers" && filtered.length > 0 && <h3 className="mt-5 text-[0.9375rem] font-semibold text-ink">{tag === "Rental" ? "Number rentals" : tag === "Single use" ? "Single-use plans" : "General plans & rentals"}</h3>}
             {platformGroups ? (
-              <div className="mt-3 grid gap-2.5 sm:mt-4 sm:gap-3">
+              <div className="mt-3 grid grid-cols-1 gap-2.5 sm:mt-4 sm:gap-3">
                 {platformGroups.map((group, index) => {
                   // Browsing opens the first platform only; the rest stay as
                   // headers so 300 offers do not arrive as 300 cards at once.
@@ -786,7 +788,7 @@ export function ServiceExplorer({
                           onClick={() => setPlatformOpen((current) => ({ ...current, [group.platform]: !open }))}
                           aria-expanded={open}
                           aria-controls={open ? panelId : undefined}
-                          className="flex w-full items-center gap-2.5 px-3 py-2.5 text-left transition-colors hover:bg-cream/60 focus:outline-none focus-visible:ring-2 focus-visible:ring-lav-400"
+                          className="offer-toggle flex w-full items-center gap-2.5 px-3 py-2.5 text-left transition-colors hover:bg-cream/60 focus:outline-none focus-visible:ring-2 focus-visible:ring-lav-400"
                         >
                           <span className="min-w-0 flex-1 break-words text-[0.9375rem] font-semibold text-ink">{group.platform}</span>
                           <span className="shrink-0 rounded-full bg-cream px-2 py-0.5 text-micro font-semibold text-ink-2">

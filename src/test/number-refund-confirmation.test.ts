@@ -39,6 +39,24 @@ async function order(overrides: Partial<typeof schema.orders.$inferInsert> = {})
 const activation = (status: string, code: string | null = null) => ({ status, code });
 
 describe("final number delivery confirmation", () => {
+  it("does not pay again when a refund exists but order status is stale", async () => {
+    const row = await order();
+    await database.insert(schema.walletTransactions).values({ userId: USER, orderId: row.id, type: "refund", amount: 1000, balanceAfter: 10000, description: "Prior credit", reference: "PRIOR" });
+    mocks.activation.mockResolvedValue(activation("expired"));
+    expect(await processAutoRefunds()).toEqual({ refunded: 0, cancelled: 0 });
+    expect((await database.select().from(schema.users))[0].walletBalance).toBe(10000);
+    expect(mocks.cancel).not.toHaveBeenCalled();
+  });
+  it("preserves a code saved while checking an expired activation", async () => {
+    const row = await order();
+    mocks.activation.mockImplementationOnce(async () => {
+      await database.update(schema.orders).set({ otpCode: "012345", status: "delivered" }).where(eq(schema.orders.id, row.id));
+      return activation("expired");
+    });
+    expect(await processAutoRefunds()).toEqual({ refunded: 0, cancelled: 0 });
+    expect((await database.select().from(schema.orders))[0].otpCode).toBe("012345");
+    expect(mocks.cancel).not.toHaveBeenCalled();
+  });
   it("saves a code found after the window and does not refund", async () => {
     await order(); mocks.activation.mockResolvedValue(activation("received", "123456"));
     expect(await processAutoRefunds()).toEqual({ refunded: 0, cancelled: 0 });

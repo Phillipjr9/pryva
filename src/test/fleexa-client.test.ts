@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const runtime = vi.hoisted(() => ({ limit: vi.fn() }));
 vi.mock("@/lib/platform/rate-limit", () => ({ createRateLimiter: () => runtime.limit }));
 
-import { buyFleexaEmail, buyFleexaRental, buyFleexaSmsNumber, checkFleexaEmail, listFleexaRentAreas, listFleexaSmsServices } from "@/lib/providers/fleexa";
+import { checkFleexaWallet, getFleexaBalance, buyFleexaEmail, buyFleexaRental, buyFleexaSmsNumber, checkFleexaEmail, listFleexaRentAreas, listFleexaSmsServices } from "@/lib/providers/fleexa";
 
 beforeEach(() => {
   vi.stubEnv("FLEEXA_API_KEY", "provider-secret");
@@ -43,7 +43,7 @@ describe("supplier client safety", () => {
       expect(init.method).toBe("POST");
       expect(init.redirect).toBe("error");
       expect(init.headers.Authorization).toBe("Bearer provider-secret");
-      expect(init.headers["X-API-Key"]).toBe("provider-secret");
+      expect(init.headers["X-API-Key"]).toBeUndefined();
     });
   });
 
@@ -135,4 +135,158 @@ describe("supplier client safety", () => {
     await expect(listFleexaSmsServices()).rejects.toMatchObject({ code: "INVALID_RESPONSE" });
     await expect(listFleexaSmsServices()).rejects.toMatchObject({ code: "INVALID_CATALOG" });
   });
+});
+
+it.each([
+  [{ amount: 0, wallet_balance: "4,500.00" }, 4500],
+  [{ balance: 0, wallet_balance: 4500 }, null],
+  [{ balance: "0.00" }, 0],
+  [{ balance: "unknown", amount: 0 }, null],
+] as const)("checks wallet fields without inventing a zero: %j", async (data, balance) => {
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json({ data })));
+  expect(await getFleexaBalance()).toEqual({ balance, currency: "NGN" });
+});
+
+it("compares wallet figures without disclosing profile data", async () => {
+  const fetcher = vi.fn().mockResolvedValueOnce(Response.json({ balance: 0 }))
+    .mockResolvedValueOnce(Response.json({ data: { wallet_balance: "4,500.00", email: "private" } }));
+  vi.stubGlobal("fetch", fetcher);
+  const message = await checkFleexaWallet();
+  expect(message).toContain("₦4,500.00");
+  expect(message).toContain("figures differ");
+  expect(message).not.toContain("private");
+  for (const [, init] of fetcher.mock.calls) {
+    expect(init.method).toBe("GET");
+    expect(init.headers.Authorization).toBe("Bearer provider-secret");
+    expect(init.headers["X-API-Key"]).toBeUndefined();
+  }
+});
+it("distinguishes denied access from zero funds", async () => {
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(new Response("private", { status: 401 })).mockResolvedValueOnce(new Response("private", { status: 403 })));
+  const message = await checkFleexaWallet();
+  expect(message).toMatch(/401.*\n.*403/);
+  expect(message).not.toMatch(/private|₦/);
+});
+
+it.each([["4500.75", "0.00", 4500.75, 0], ["0.00", "4500.00", 0, 4500], ["bad", "4500", null, 4500]] as const)("separates main %s and restricted bonus %s", async (balance, bonus_balance, main, bonus) => {
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json({ balance, bonus_balance, currency: "NGN" })));
+  expect(await getFleexaBalance()).toEqual({ balance: main, bonusBalance: bonus, currency: "NGN" });
+});
+
+it("reads nested rental history and SMS using the supplier rental ID", async () => {
+  const { listFleexaRentals, getFleexaRentalSms } = await import("@/lib/providers/fleexa");
+  const fetcher = vi.fn().mockResolvedValueOnce(Response.json({ data: { list: [
+    { id: 42, mobile_number: "+12025550199", expire_at: "2027-01-04", area_code: "US" },
+  ] } })).mockResolvedValueOnce(Response.json({ data: { list: [{ sender: "Example", content: "test", timestamp: "2026-12-01" }] } }));
+  vi.stubGlobal("fetch", fetcher);
+  expect(await listFleexaRentals()).toEqual([{ id: "42", number: "+12025550199", expiresAt: "2027-01-04", area: "US" }]);
+  expect((await getFleexaRentalSms("42")).messages).toMatchObject([{ from: "Example", body: "test", at: "2026-12-01" }]);
+  expect(fetcher.mock.calls[1][0]).toMatch(/sms4\/sms\?rentalId=42$/);
+});
+it("checks SMS5 using the explicit period and final NGN quote without spending", async () => {
+  const { checkRentalEngine, rentalQuoteKobo } = await import("@/lib/providers/fleexa");
+  const responses = [[{ area_code: "US" }], [{ service_name: "telegram", price_ngn: "30880.00" }],
+    { serviceName: "telegram", durations: [{ duration: "1d", price_ngn: "2360.50" }] }, { duration: "1d", price_ngn: "2360.50" }];
+  const fetcher = vi.fn(async (_url: string, _init: RequestInit) => Response.json({ data: responses.shift(), exchange_rate: 1600 }));
+  vi.stubGlobal("fetch", fetcher);
+  expect(await checkRentalEngine("sms5")).toContain("₦2360.50");
+  expect(fetcher.mock.calls[3][0]).toContain("/rent/sms5/pricing?appName=telegram&period=1d");
+  await expect(rentalQuoteKobo("sms5", "telegram", "sevenDay")).rejects.toMatchObject({ code: "INVALID_PERIOD" });
+  expect(fetcher.mock.calls.map(([, init]) => init.method)).toEqual(Array(4).fill("GET"));
+});
+it.each(["WAITING", "RECEIVED", "CANCELED", "EXPIRED"])("separates %s from the email code", async code => {
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json({ data: { code, code_received: "001234", sms: "001234" } })));
+  const result = await checkFleexaEmail("em_1");
+  expect(result.activationStatus).toBe(code);
+  expect(result.code).toBe(code === "RECEIVED" ? "001234" : null);
+  expect(result.messages).toHaveLength(code === "RECEIVED" ? 1 : 0);
+});
+it("reads the domain price without converting again and cancels by requestId", async () => {
+  const { listFleexaEmailDomains, cancelFleexaEmail } = await import("@/lib/providers/fleexa");
+  const send = vi.fn().mockResolvedValueOnce(Response.json({ site: "telegram", exchange_rate: 1600, data: [{ name: "@example.com", count: 3, cost: 0.5, price_ngn: "880.00" }] }))
+    .mockResolvedValueOnce(Response.json({ success: true }));
+  vi.stubGlobal("fetch", send);
+  expect(await listFleexaEmailDomains("telegram")).toEqual([{ site: "telegram", domain: "@example.com", stock: 3, priceNgn: 880 }]);
+  await cancelFleexaEmail("em_1");
+  expect(JSON.parse(send.mock.calls[1][1].body)).toEqual({ requestId: "em_1" });
+});
+it.each([true, false])("checks Travel eSIM readiness using only catalogue reads (enabled: %s)", async enabled => {
+  const { checkFleexaTravelEsim } = await import("@/lib/providers/fleexa");
+  const plan = { id: "ng-1", scope: "country", country_code: "NG", type: "data", currency: "NGN", price_ngn: 1700 };
+  const rows = [{ service: "esim", enabled, currency: "NGN" }, [{ scope: "country", code: "NG", plan_count: 12, currency: "NGN" }], [plan], { ...plan, supports_topup: true }];
+  const fetcher = vi.fn(async (_url: string, _init: RequestInit) => Response.json({ success: true, data: rows.shift() }));
+  vi.stubGlobal("fetch", fetcher);
+  expect(await checkFleexaTravelEsim()).toContain(enabled ? "₦1700.00" : "disabled");
+  expect(fetcher).toHaveBeenCalledTimes(enabled ? 4 : 1);
+  for (const [url, init] of fetcher.mock.calls) {
+    expect(init.method).toBe("GET");
+    expect(url).toMatch(/\/esim\/(status|destinations|catalog)/);
+  }
+});
+it("uses the US service-specific NGN quote rather than converting the apps USD rate", async () => {
+  const { getFleexaSms4Quote } = await import("@/lib/providers/fleexa");
+  const send = vi.fn().mockResolvedValueOnce(Response.json({ data: [{ name: "telegram", quantity: 50, api_rate_usd: "0.35" }] }))
+    .mockResolvedValueOnce(Response.json({ data: { serviceName: "telegram", price_ngn: "672.00", exchange_rate: 1600 } }));
+  vi.stubGlobal("fetch", send);
+  expect(await listFleexaSmsServices()).toMatchObject([{ country: "US", stock: 50, priceNgn: null }]);
+  expect(await getFleexaSms4Quote("telegram")).toMatchObject({ priceKobo: 67200 });
+  expect(send.mock.calls[1][0]).toContain("/sms4/prices?serviceName=telegram");
+});
+it.each(["WAITING", "RECEIVED", "CANCELED", "EXPIRED"])("never presents SMS4 state %s as a code", async code => {
+  const { checkFleexaSms } = await import("@/lib/providers/fleexa");
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json({ data: { code, sms_code: "012-345" } })));
+  expect((await checkFleexaSms("42")).code).toBe(code === "RECEIVED" ? "012-345" : null);
+});
+it.each([true, false])("reports US OTP 5 stock separately from approval (%s)", async approved => {
+  const { checkFleexaOtp5 } = await import("@/lib/providers/fleexa");
+  const send = vi.fn().mockResolvedValueOnce(Response.json({ data: [
+    { id: "whatsapp", quantity: 120, price_ngn: "806.40" }, { id: "telegram", quantity: 0, price_ngn: "672.00" },
+  ] })).mockResolvedValueOnce(Response.json({ data: { service: "whatsapp", approved, status: approved ? "approved" : "pending", request: "private" } }));
+  vi.stubGlobal("fetch", send);
+  const report = await checkFleexaOtp5();
+  expect(report).toContain("2 rows · 1 stocked");
+  expect(report).toContain(approved ? "approval: approved" : "approval: not confirmed");
+  expect(report).not.toContain("private");
+  expect(send.mock.calls.map(([, options]) => options.method)).toEqual(["GET", "GET"]);
+});
+it("checks Nigeria via the SMS6 country map, not global starting prices", async () => {
+  const { checkFleexaOtp6Nigeria } = await import("@/lib/providers/fleexa");
+  const send = vi.fn().mockResolvedValueOnce(Response.json({ data: { "901": { id: "901", code: "ng" } } }))
+    .mockResolvedValueOnce(Response.json({ data: [{ id: "a", available: 2, price_ngn: "268.80" }, { id: "b", quantity: 0, price_ngn: 1 }] }));
+  vi.stubGlobal("fetch", send);
+  expect(await checkFleexaOtp6Nigeria()).toContain("1 of 2 rows with stock and NGN prices · Lowest listed supplier price: ₦268.80");
+  expect(send.mock.calls[1][0]).toContain("/sms6/apps?countryId=901");
+  expect(send.mock.calls.map(([, init]) => init.method)).toEqual(["GET", "GET"]);
+});
+it("does not substitute US inventory if Nigeria is missing", async () => {
+  const { checkFleexaOtp6Nigeria } = await import("@/lib/providers/fleexa");
+  const send = vi.fn().mockResolvedValueOnce(Response.json({ data: { "187": { id: "187", code: "us" } } }));
+  vi.stubGlobal("fetch", send);
+  expect(await checkFleexaOtp6Nigeria()).toContain("Nigeria coverage unconfirmed");
+  expect(send).toHaveBeenCalledTimes(1);
+});
+it("retains the pending order reference for reconciliation without exposing it in JSON or retrying", async () => {
+  const { checkFleexaTravelEsim } = await import("@/lib/providers/fleexa");
+  const send = vi.fn(async () => Response.json({ success: false, error_code: "ESIM_CONFIRMATION_PENDING", order_id: "private-id", message: "insufficient balance private" }, { status: 503 }));
+  vi.stubGlobal("fetch", send);
+  const error = await checkFleexaTravelEsim().catch(e => e);
+  expect(error).toMatchObject({ code: "ESIM_CONFIRMATION_PENDING", pendingOrderId: "private-id" });
+  expect(JSON.stringify(error)).not.toContain("private");
+  expect(send).toHaveBeenCalledTimes(1);
+});
+it.each([[400,"EARLY_CANCEL_LOCKED"],[404,"ESIM_PLAN_NOT_FOUND"],[409,"ESIM_NOT_READY"],[503,"ESIM_SERVICE_UNAVAILABLE"]] as const)("recognises %s %s without exposing provider messages", async (status, code) => {
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json({ success: false, code, message: "private" }, { status })));
+  await expect(listFleexaSmsServices()).rejects.toMatchObject({ code, status, message: "Provider request declined" });
+});
+
+it.each([
+  [{ balance: 0, data: { balance: "4500.00" } }, null],
+  [{ balance: 0, bonus_balance: 0, wallet_balance: 4500 }, null],
+  [{ bonus_balance: 0, data: { balance: "4500.00" } }, 4500],
+  [{ wallet_balance: "4.5e3" }, null],
+  [{ currency: "USD", data: { currency: "NGN", balance: 4500 } }, null],
+  [{ balance: "4,500.00", data: { wallet_balance: 4500 } }, 4500],
+] as const)("checks for inconsistent wallet envelopes: %j", async (response, balance) => {
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json(response)));
+  expect((await getFleexaBalance()).balance).toBe(balance);
 });

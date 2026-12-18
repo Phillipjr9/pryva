@@ -20,7 +20,11 @@ it("lists the most ordered services before other categories without fetching inv
     expect(screen.getByRole("link", { name }).getAttribute("href")).toBe(`/dashboard/${path}`);
   }
   const first = screen.getByRole("button", { name: "Social media boosts" });
-  expect(screen.getByRole("heading", { name: "Most ordered" })).toBeTruthy();
+  expect(screen.getByRole("heading", { name: "Featured services" })).toBeTruthy();
+  const otp = screen.getByRole("button", { name: "SMS OTP verification" });
+  const accounts = screen.getByRole("link", { name: /Social & Digital Accounts/i });
+  expect(otp.compareDocumentPosition(accounts) & 4).toBeTruthy();
+  expect(accounts.compareDocumentPosition(first) & 4).toBeTruthy();
   expect(first.compareDocumentPosition(screen.getByRole("button", { name: "eSIM data plans" })) & 4).toBeTruthy();
   expect(fetcher).not.toHaveBeenCalled();
   fireEvent.click(first);

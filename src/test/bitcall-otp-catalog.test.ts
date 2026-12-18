@@ -9,6 +9,7 @@ vi.mock("@/lib/services/numbers/otp-suppliers", async (importOriginal) => {
 import {
   bitcallOtpItemsForCountry,
   findOtpCheckoutOffer,
+  otpPlanDiagnostics,
 } from "@/lib/services/numbers/otp-catalog";
 import { otpOfferPublicId } from "@/lib/services/numbers/otp-suppliers";
 import type { OtpOffer } from "@/lib/services/numbers/otp-suppliers";
@@ -129,4 +130,27 @@ describe("Bitcall app-specific OTP catalogue", () => {
     const result = await findOtpCheckoutOffer("ng", "otp-000000000000000000000000");
     expect(result).toEqual({ listing: null, errorCode: null });
   });
+});
+
+it("explains margin locks separately from missing plans without counting sold-out pools", () => {
+  const sample = [offers[0], { ...offers[1], costNgn: 2000 }, { ...offers[2], costNgn: 2000 }];
+  expect(otpPlanDiagnostics("ng", sample)).toContain("Below margin: 1");
+  expect(otpPlanDiagnostics("zz", sample)).toContain("No checkout plan");
+  expect(bitcallOtpItemsForCountry(sample, "ng", "Nigeria").filter(item => item.action)).toHaveLength(1);
+});
+
+it("quotes one selected pool without changing the base country plan", async () => {
+  vi.stubEnv("OTP_MARKUP_PERCENT", "30");
+  vi.stubEnv("OTP_MIN_PROFIT_NGN", "100");
+  vi.stubEnv("OTP_ROUND_NGN", "10");
+  try {
+    const pool = { ...offers[0], costNgn: 1201 };
+    state.read.mockResolvedValue({ offers: [pool], errorCode: null });
+    const [card] = bitcallOtpItemsForCountry([pool], "ng", "Nigeria");
+    expect(card.price).toBe(1570);
+    expect((await findOtpCheckoutOffer("ng", card.id)).listing).toMatchObject({ priceNgn: 1570, plan: { price: 1570 }, purchasable: true });
+    vi.stubEnv("OTP_ROUND_NGN", "0");
+    expect(bitcallOtpItemsForCountry([pool], "ng", "Nigeria")[0].action).toBeNull();
+  } finally { vi.unstubAllEnvs(); }
+  expect(bitcallOtpItemsForCountry([offers[0]], "ng", "Nigeria")[0].price).toBe(1058);
 });

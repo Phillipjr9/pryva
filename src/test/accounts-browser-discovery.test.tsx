@@ -156,3 +156,15 @@ it("offers featured searches even while both account feeds are loading", async (
   fireEvent.click(within(shortcuts).getByRole("button", { name: "Search X / Twitter" }));
   await waitFor(() => expect(mock.mock.calls.some(([url]) => url.includes("search=Twitter"))).toBe(true));
 });
+
+it("does not hide loaded inventory when category configuration arrives late", async () => {
+  let finish!: (value: ReturnType<typeof response>) => void;
+  const categories = new Promise<ReturnType<typeof response>>(resolve => { finish = resolve; });
+  vi.stubGlobal("fetch", async (url: string) => url.includes("categories") ? categories :
+    response({ configured: true, listings: [account("Instagram account")], meta: meta(1) }));
+  render(<AccountsBrowser purchaseEnabled />);
+  expect(await screen.findByText("Instagram account")).toBeTruthy();
+  finish(response({ configured: false }));
+  expect(await screen.findByText(/Category filters are unavailable/)).toBeTruthy();
+  expect(screen.getByText("Instagram account")).toBeTruthy();
+});

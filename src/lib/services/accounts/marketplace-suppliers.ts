@@ -333,10 +333,19 @@ function fromAccsZone(listing: {
 }
 
 /** BulkAcc backup catalogue. Keep the historical cache key order. */
-async function bulkaccListings(): Promise<{ listings: MarketplaceListing[]; partial: boolean; skipped: number; stale: boolean; checkedAt: string } | null> {
+async function bulkaccListings(backup: PageProgress): Promise<{ listings: MarketplaceListing[]; partial: boolean; skipped: number; stale: boolean; checkedAt: string } | null> {
   if (!isBulkaccConfigured()) return null;
   try {
-    const snapshot = await readBulkaccCatalog();
+    const snapshot = await readBulkaccCatalog((items, checkedAt) => {
+      backup.checkedAt = checkedAt;
+      backup.page = 1;
+      for (const product of items) {
+        try {
+          const listing = toListing(product);
+          backup.listings.push({ ...listing, browseGroup: browseGroupFor(listing) });
+        } catch { /* Ignore an unusable row in the emergency page. */ }
+      }
+    });
     const listings = snapshot.products.map((product) => {
       const listing = toListing(product);
       return { ...listing, browseGroup: browseGroupFor(listing) };
@@ -394,7 +403,9 @@ export async function accountFundingMicros(): Promise<number | null> {
   } catch { return null; }
 }
 
-async function secondaryListings(): Promise<{ listings: MarketplaceListing[]; checkedAt: string | null }> {
+type PageProgress = { listings: MarketplaceListing[]; checkedAt: string; page: number };
+
+async function secondaryListings(progress: PageProgress): Promise<{ listings: MarketplaceListing[]; checkedAt: string | null }> {
   if (!isAccsZoneConfigured()) return { listings: [], checkedAt: null };
   const checkedAt = new Date().toISOString();
   let oldestPage = checkedAt;
@@ -432,6 +443,9 @@ async function secondaryListings(): Promise<{ listings: MarketplaceListing[]; ch
       listings.push({ ...listing, browseGroup: browseGroupFor(listing) });
       added++;
     }
+    progress.page = page;
+    progress.checkedAt = oldestPage;
+    progress.listings = listings;
     if (page >= result.meta.last_page) {
       if (listings.length !== result.meta.total) throw new Error("Incomplete catalogue");
       const balance = await funding;
@@ -448,11 +462,13 @@ async function secondaryListings(): Promise<{ listings: MarketplaceListing[]; ch
 type BrowseConfiguration = { primary: boolean; secondary: boolean };
 type Candidate = { catalog: BrowseCatalog | null };
 
-/** A candidate contains only complete per-source walks, even when one is down. */
+/** Validated pages can rescue a cold outage only in the partial candidate. */
 async function buildCandidateCatalog(config: BrowseConfiguration): Promise<BrowseCatalog | null> {
+  const backup: PageProgress = { listings: [], checkedAt: "", page: 0 };
+  const progress: PageProgress = { listings: [], checkedAt: "", page: 0 };
   const [primaryResult, secondaryResult] = await Promise.allSettled([
-    config.primary ? withCatalogueReadTimeout(bulkaccListings, BROWSE_SOURCE_TIMEOUT_MS) : Promise.resolve(null),
-    config.secondary ? withCatalogueReadTimeout(secondaryListings, BROWSE_SOURCE_TIMEOUT_MS) : Promise.resolve(null),
+    config.primary ? withCatalogueReadTimeout(() => bulkaccListings(backup), BROWSE_SOURCE_TIMEOUT_MS) : Promise.resolve(null),
+    config.secondary ? withCatalogueReadTimeout(() => secondaryListings(progress), BROWSE_SOURCE_TIMEOUT_MS) : Promise.resolve(null),
   ]);
   const primary = primaryResult.status === "fulfilled" ? primaryResult.value : null;
   const secondary = secondaryResult.status === "fulfilled" ? secondaryResult.value : null;
@@ -468,9 +484,18 @@ async function buildCandidateCatalog(config: BrowseConfiguration): Promise<Brows
       ? "timeout" : primary?.partial ? "incomplete" : "unavailable",
   });
   if (config.secondary && !usableSecondary) logger.warn("Account catalogue source unavailable", {
-    source: "p2", reason: secondaryResult.status === "rejected" && secondaryResult.reason instanceof CatalogueReadTimeout ? "timeout" : "unavailable",
+    source: "p2", pagesRead: progress.page,
+    reason: secondaryResult.status === "rejected" && secondaryResult.reason instanceof CatalogueReadTimeout ? "timeout" :
+      secondaryResult.status === "rejected" && secondaryResult.reason instanceof SnapshotUnavailableError ? "page_snapshot" : "unavailable",
   });
-  if ((config.primary || config.secondary) && !usablePrimary && !usableSecondary) return null;
+  if ((config.primary || config.secondary) && !usablePrimary && !usableSecondary) {
+    // Copy before returning: the outer timeout does not cancel an in-flight read.
+    const listings = [...progress.listings, ...backup.listings].filter(item => item.sourceId && parseListingSlug(item.slug) &&
+      item.title?.trim() && usdMicros(item.priceUsd) > 0);
+    if (!listings.length) return null;
+    return { listings, checkedAt: [progress.checkedAt, backup.checkedAt].filter(Boolean).sort()[0],
+      source: progress.page ? "primary" : "fallback", partial: true, stale: true };
+  }
 
   const partial = (config.primary && (!usablePrimary || usablePrimary.partial)) || (config.secondary && !usableSecondary);
   return {
@@ -498,9 +523,12 @@ async function candidateCatalog(config: BrowseConfiguration): Promise<BrowseCata
     key: `accounts:candidate:v1:${config.primary}:${config.secondary}`,
     requireStoreRead: true,
     ttlMs: CANDIDATE_TTL_MS,
+    coolColdFailure: true,
     refresh: async () => {
       const catalog = await buildCandidateCatalog(config);
-      return { value: { catalog }, checkedAt: catalog?.checkedAt ?? new Date().toISOString() };
+      // A failed crawl must not publish null over a usable partial snapshot.
+      if (!validBrowseCatalog(catalog)) throw new SnapshotUnavailableError();
+      return { value: { catalog }, checkedAt: catalog.checkedAt };
     },
   });
   const catalog = snapshot.value?.catalog;
@@ -516,6 +544,9 @@ async function candidateCatalog(config: BrowseConfiguration): Promise<BrowseCata
  */
 async function combinedCatalog(): Promise<BrowseCatalog> {
   const config = { primary: isBulkaccConfigured(), secondary: isAccsZoneConfigured() };
+  // Reuse the same read if the complete snapshot rejects this candidate.
+  let attempt: Promise<BrowseCatalog> | undefined;
+  const candidate = () => attempt ??= candidateCatalog(config);
   try {
     const snapshot = await readSharedSnapshot<BrowseCatalog>({
       key: `accounts:v2:${config.primary}:${config.secondary}`,
@@ -526,7 +557,7 @@ async function combinedCatalog(): Promise<BrowseCatalog> {
       // full publication that cannot happen until the missing source recovers.
       skipColdWait: true,
       refresh: async () => {
-        const value = await candidateCatalog(config);
+        const value = await candidate();
         if (value.partial || value.stale) throw new Error("Account catalogue refresh incomplete");
         return { value, checkedAt: value.checkedAt };
       },
@@ -535,7 +566,7 @@ async function combinedCatalog(): Promise<BrowseCatalog> {
     return { ...snapshot.value, stale: snapshot.stale || snapshot.value.stale === true };
   } catch (error) {
     if (!(error instanceof SnapshotUnavailableError)) throw error;
-    return candidateCatalog(config);
+    return candidate();
   }
 }
 

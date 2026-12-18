@@ -313,7 +313,7 @@ describe("feed probes: configured is not the same as working", () => {
 
     // A key that merely exists says nothing; a balance read proves it authenticates.
     expect(body.gateway.configured).toBe(true);
-    expect(body.gateway.balance).toEqual({ ok: true, value: { balance: 12.5, currency: "EUR" } });
+    expect(body.gateway.balance).toEqual({ ok: true, value: { balance: 12.5, currency: "EUR", reserved: null } });
 
     const text = JSON.stringify(body);
     expect(text).not.toContain(FLEEXA_KEY);

@@ -24,12 +24,13 @@ export const dynamic = "force-dynamic";
 export default async function DashboardServicesPage({
   searchParams,
 }: {
-  searchParams: Promise<{ rentals?: string; browse?: string; country?: string | string[]; category?: string | string[]; allDestinations?: string | string[] }>;
+  searchParams: Promise<{ app?: string; rentals?: string; browse?: string; country?: string | string[]; category?: string | string[]; allDestinations?: string | string[] }>;
 }) {
   const params = await searchParams;
   const country = typeof params.country === "string" ? params.country : null;
   const category = typeof params.category === "string" ? params.category : null;
   const next = new URLSearchParams();
+  const app = category === "verification" && typeof params.app === "string" ? params.app.trim().slice(0, 128) : "";
   const rentals = category === "numbers" && params.rentals === "1";
   if (rentals) next.set("rentals", "1");
   if (country && explorerCountry(country)) next.set("country", country);
@@ -64,7 +65,8 @@ export default async function DashboardServicesPage({
   // A new key resets local filters when the server delivers a new selection.
   return (
     <MarketplaceListings
-      key={`${rentals}:${country ?? ""}:${category ?? ""}:${params.allDestinations === "1"}`}
+      initialSearch={app}
+      key={`${app}:${rentals}:${country ?? ""}:${category ?? ""}:${params.allDestinations === "1"}`}
       initialBrowseAll={browse}
       hidden={hidden}
       initialRentals={rentals}
