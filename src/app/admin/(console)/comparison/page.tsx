@@ -1,3 +1,4 @@
+import { accountStockStatus } from "@/lib/services/accounts/stock";
 import { checkMargin, configuredFloor } from "@/lib/services/margin-guard";
 import { requireAdmin } from "@/lib/identity/auth";
 import { combinedCatalog } from "@/lib/services/accounts/marketplace-suppliers";
@@ -26,6 +27,12 @@ export default async function Comparison() {
       <h2 className="text-lg font-semibold">Digital accounts</h2>
       <p>{accounts ? `${accounts.stale ? "Stale · " : ""}${accounts.partial ? "Partial · " : ""}${accounts.checkedAt}` : "Catalogue unavailable"}</p>
       <p>Listings in snapshot: AccsZone {rows.filter(r => r.slug.startsWith("p2:")).length} · BulkAcc {rows.filter(r => r.slug.startsWith("p1:")).length}</p>
+      {(["p2:", "p1:"] as const).map(prefix => {
+        const statuses = rows.filter(row => row.slug.startsWith(prefix)).map(accountStockStatus);
+        if (!statuses.length) return null;
+        const count = (status: ReturnType<typeof accountStockStatus>) => statuses.filter(item => item === status).length;
+        return <p key={prefix}><strong>{prefix === "p2:" ? "AccsZone" : "BulkAcc"}</strong> · {count("ready")} stocked · {count("lastBasket")} only one minimum order left · {count("insufficient")} below minimum · {count("unknown")} unknown stock · {count("invalidLimits")} invalid limits · {count("unavailable")} unavailable</p>;
+      })}
       <p>{pairs.length} potential matches. Showing up to 30 largest gaps for one in-stock unit with matching title, warranty and delivery type. Verify country, age and included credentials before choosing.</p>
     </section>
     {await Promise.all(pairs.slice(0,30).map(async ({a,b,difference}) => {

@@ -1,3 +1,5 @@
+import { MAX_ACCOUNT_QUANTITY as MAX_QUANTITY } from "@/lib/services/accounts/stock";
+import { safeUnitCount } from "@/lib/services/service-units";
 import { checkMargin, MARGIN_BLOCKED_MESSAGE } from "@/lib/services/margin-guard";
 import { salesPaused, pausedResponse } from "@/lib/services/sales-controls";
 import { afterPurchase, beginPurchase } from "@/lib/checkout/purchase";
@@ -28,7 +30,7 @@ import { formatNaira } from "@/lib/services/catalog";
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
-const MAX_QUANTITY = 50;
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 type Order = typeof orders.$inferSelect;
 
@@ -179,13 +181,16 @@ export async function POST(request: NextRequest) {
     if (!listing.available) {
       return NextResponse.json({ error: "This item is not available right now." }, { status: 409 });
     }
+    if (!safeUnitCount(listing.maxQuantity) || listing.maxQuantity < listing.minQuantity) {
+      return NextResponse.json({ error: "Order limits could not be confirmed. No payment was taken." }, { status: 409 });
+    }
     if (quantity > listing.maxQuantity) {
       return NextResponse.json({
         error: `The most you can order at once is ${listing.maxQuantity}.`,
         maxQuantity: listing.maxQuantity,
       }, { status: 400 });
     }
-    if (listing.stock === null) {
+    if (safeUnitCount(listing.stock) === null) {
       return NextResponse.json({ error: "Stock could not be confirmed. Please try again later. No payment was taken." }, { status: 409 });
     }
     // A confirmed supplier count must cover the requested basket.

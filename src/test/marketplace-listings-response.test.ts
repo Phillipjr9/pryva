@@ -173,3 +173,10 @@ it("keeps estimates visible but disables buying when FX falls back", async () =>
     expect(listings[0]).toMatchObject({ priceNgn: 2500, purchasable: fx === "live" });
   }
 });
+
+it("offers the last minimum basket but rejects unreliable stock and impossible limits", async () => {
+  runtime.listings = [{stock: 2}, {stock: 1}, {stock: 2.5}, {stock: null}, {maxQuantity: 1}, {minQuantity: 51, maxQuantity: 60}]
+    .map((change, i) => ({ ...API_LISTING, minQuantity: 2, slug: `p1:${i}`, ...change }));
+  const { listings } = await (await GET(request())).json();
+  expect(listings.map((row: { purchasable: boolean }) => row.purchasable)).toEqual([true, false, false, false, false, false]);
+});

@@ -1,3 +1,4 @@
+import { accountStockStatus } from "@/lib/services/accounts/stock";
 import { guardCatalogue } from "@/lib/platform/catalogue-guard";
 import { hiddenResponse, storefrontHidden } from "@/lib/services/storefront";
 import { NextRequest, NextResponse } from "next/server";
@@ -74,6 +75,7 @@ export async function GET(request: NextRequest) {
     const priced = await Promise.all(
       listings.map(async (listing) => {
         const breakdown = await priceFor(listing);
+        const inventory = accountStockStatus(listing);
 
         return {
           id: labelId(listing.slug),
@@ -91,7 +93,7 @@ export async function GET(request: NextRequest) {
           available: listing.available,
           fulfilment: listing.fulfilment,
           // API stock must cover the minimum basket; unknown is not buyable.
-          purchasable: checkoutEnabled && breakdown.fxSource !== "fallback" && listing.available && listing.stock !== null && listing.stock >= listing.minQuantity,
+          purchasable: checkoutEnabled && breakdown.fxSource !== "fallback" && (inventory === "ready" || inventory === "lastBasket"),
         };
       }),
     );
