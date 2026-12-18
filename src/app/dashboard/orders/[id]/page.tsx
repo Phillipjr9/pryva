@@ -120,6 +120,7 @@ export default async function OrderDetailsPage({ params }: { params: Promise<{ i
   const custom = guide ? await readInstructions(guide, order.provider, order.productSlug, quote?.productId) : undefined;
   const progress = progressLine(boostSync, order.quantity ?? null);
 
+  const awaitingNumber = order.service === "numbers" && status === "review";
   const statusColors = {
     active: "info",
     processing: "info",
@@ -227,7 +228,7 @@ export default async function OrderDetailsPage({ params }: { params: Promise<{ i
                   <div>
                     <p className="text-[0.8125rem] text-ink-3 mb-1">Status</p>
                     <Badge variant={statusColors[status as keyof typeof statusColors] || "default"}>
-                      {status}
+                      {awaitingNumber ? "Awaiting confirmation" : status}
                     </Badge>
                   </div>
                   {order.codeReceivedAt && (
@@ -297,11 +298,11 @@ export default async function OrderDetailsPage({ params }: { params: Promise<{ i
             {(status === "processing" || status === "review" || status === "active") && (
               <Card>
                 <CardHeader>
-                  <CardTitle>{status === "review" ? "Order needs review" : "Delivery in progress"}</CardTitle>
+                  <CardTitle>{awaitingNumber ? "Awaiting number confirmation" : status === "review" ? "Order needs review" : "Delivery in progress"}</CardTitle>
                 </CardHeader>
                 <CardContent>
                   <p className="text-[0.875rem] text-ink-2">
-                    {getOrderProgressMessage(status)}
+                    {awaitingNumber ? "Your number has not been confirmed. Funds may be reserved. Do not purchase again. If this persists, use the order help option and include your reference." : getOrderProgressMessage(status)}
                   </p>
                   {progress && <p className="mt-2 text-[0.875rem] font-medium text-ink">{progress}</p>}
                   {order.provider === FOXRELOAD_PROVIDER && order.service === "subscriptions" && order.productSlug === "telegram-stars" && <StarsOrderSync orderId={order.id} />}

@@ -149,7 +149,7 @@ export function PlanPurchase({ groups, signedIn, userId, walletBalance, nextPath
         name: data.order.productName,
         guide: orderGuide({ service: selected.service, productSlug: selected.slug, status: data.order.status ?? "", refundedAt: null }),
         review: data.order.status === "review" || data.order.status === "processing",
-        reviewMessage: data.message ?? "This order needs review. Check the order status and wallet balance before retrying.",
+        reviewMessage: otpOfferId ? "Your number is not confirmed yet. Funds may be reserved. Do not buy again. Open this order for updates or contact support with its reference." : data.message ?? "This order needs review. Check the order status and wallet balance before retrying.",
       });
       // A reviewed order is not settled: preserve its key across reloads.
       if (data.order.status !== "review" && data.order.status !== "processing") {
@@ -171,10 +171,10 @@ export function PlanPurchase({ groups, signedIn, userId, walletBalance, nextPath
       <PaymentSuccess
         textOnly={textOnly}
         show={!!success}
-        title={success?.review ? "Order under review" : "Order Complete"}
+        title={success?.review ? (otpOfferId ? "Awaiting confirmation" : "Order under review") : "Order Complete"}
         message={success?.review ? success.reviewMessage : `${success?.name} is now in your dashboard.`}
         redirectUrl={`/dashboard/orders/${success?.id}`}
-        redirectDelay={2500}
+        redirectDelay={otpOfferId && !success?.review ? 0 : 2500}
       />
 
       {success && (
@@ -183,7 +183,7 @@ export function PlanPurchase({ groups, signedIn, userId, walletBalance, nextPath
           {!textOnly && <span className="grid h-12 w-12 place-items-center rounded-full bg-lav-100 text-lav-700">
             <Check className="h-6 w-6" />
           </span>}
-          <h3 className="mt-5 text-2xl font-medium">{success.review ? "Order needs review." : "Order complete."}</h3>
+          <h3 className="mt-5 text-2xl font-medium">{success.review ? (otpOfferId ? "Awaiting confirmation" : "Order needs review.") : "Order complete."}</h3>
           <p className="mt-2 max-w-md text-[0.9375rem] leading-relaxed text-ink-2">
             {success.review ? <>{success.reviewMessage} </> : <><span className="font-semibold text-ink">{success.name}</span> is now in your dashboard. Open your order for delivery details and instructions. </>}
             Order reference{" "}

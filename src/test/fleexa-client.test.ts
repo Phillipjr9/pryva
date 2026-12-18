@@ -322,3 +322,21 @@ it("uses only SMS6 for the selected Nigerian OTP from discovery to delivery and 
   expect(send.mock.calls.filter(([url]) => url.endsWith("/buy"))).toHaveLength(1);
   expect(send.mock.calls.every(([url]) => url.includes("/sms6/"))).toBe(true);
 });
+
+it.each([
+  ["same activation", { requestId: 123, code: "RECEIVED", sms_code: "001234" }, true],
+  ["different activation", { requestId: 124, code: "WAITING" }, false],
+  ["cancelled", { requestId: 123, status: "active", code: "CANCELLED" }, false],
+  ["expired", { requestId: 123, code: "WAITING", expires_at: "2000-01-01" }, false],
+] as const)("SMS6 delayed number: %s", async (_, detail, valid) => {
+  const { buyFleexaSms6 } = await import("@/lib/providers/fleexa");
+  const events: string[] = [];
+  vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+    events.push(`${init.method} ${new URL(url).pathname.split("/sms6/")[1]}`);
+    return Response.json({ data: init.method === "POST" ? { requestId: 123 } : { ...detail, phoneNumber: "+2348000000000" } });
+  });
+  const purchase = buyFleexaSms6("sms6:901:wa", id => { events.push(id); });
+  if (valid) await expect(purchase).resolves.toMatchObject({ number: "+2348000000000", code: "001234" });
+  else await expect(purchase).rejects.toMatchObject({ code: "AMBIGUOUS_PURCHASE" });
+  expect(events).toEqual(["POST buy", "sms6:123", "GET check/123"]);
+});

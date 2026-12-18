@@ -657,7 +657,7 @@ export async function buyOtpNumber(
   if (offer.supplier === "fleexa" && offer.ref.startsWith("sms6:")) {
     const order = await buyFleexaSms6(offer.ref, onAccepted);
     return { supplier: "fleexa", providerCostNgn: order.priceNgn ?? offer.costNgn, providerRequestId: order.requestId,
-      number: order.number, app: offer.app, expiresAt: order.expiresAt };
+      number: order.number, code: order.code, app: offer.app, expiresAt: order.expiresAt };
   }
   if (offer.supplier === "fleexa") throw new FleexaError("Invalid SMS6 offer", 409, "INVALID_OTP_SELECTION");
 

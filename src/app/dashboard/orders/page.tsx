@@ -207,7 +207,7 @@ export default async function OrdersPage({
                           <span
                             className={`inline-flex w-fit items-center whitespace-nowrap rounded-full px-2.5 py-1 text-micro font-semibold capitalize ${statusStyle(order.status)}`}
                           >
-                            {order.status}
+                            {order.service === "numbers" && order.status === "review" ? "Awaiting confirmation" : order.status}
                           </span>
                           {live && (
                             <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-lav-50 px-2 py-1 text-micro font-semibold text-lav-700">

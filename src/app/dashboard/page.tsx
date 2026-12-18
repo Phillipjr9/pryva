@@ -197,7 +197,7 @@ export default async function DashboardOverviewPage() {
           return <article key={order.id} className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-white p-4">
             <div className="min-w-0 break-words">
               <h3 className="font-semibold">{order.productName}</h3>
-              <p className="text-meta text-ink-2">{order.status === "review" ? "Under review" : proxy ? "Check slot availability" : order.status} · {formatNaira(order.amount)}</p>
+              <p className="text-meta text-ink-2">{order.status === "review" ? (order.service === "numbers" ? "Awaiting confirmation" : "Under review") : proxy ? "Check slot availability" : order.status} · {formatNaira(order.amount)}</p>
               {order.service === "social" && order.quantity && <p className="text-meta">{order.quantity.toLocaleString("en-NG")} units ordered</p>}
               {order.status !== "active" && <p className="text-meta text-ink-3">Check this order before purchasing again.</p>}
             </div>
@@ -320,7 +320,7 @@ export default async function DashboardOverviewPage() {
                     <span
                       className={`rounded-full px-2 py-0.5 text-micro font-semibold capitalize ${statusStyle(order.status)}`}
                     >
-                      {order.status}
+                      {order.service === "numbers" && order.status === "review" ? "Awaiting confirmation" : order.status}
                     </span>
                   </div>
                 </Link>

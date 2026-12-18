@@ -97,6 +97,7 @@ async function placeClaimedNumberOrder(
   requestId: string,
   otpOfferId?: string,
   expectedPriceNgn?: unknown,
+  timing?: { sent?: number; acknowledged?: number; allocated?: number },
 ): Promise<Response> {
   const intent = fulfilmentIntent(plan.slug);
   if (!intent || (otpOfferId && intent.kind !== "sms")) {
@@ -130,7 +131,9 @@ async function placeClaimedNumberOrder(
   if (otpOfferId) {
     let resolved: Awaited<ReturnType<typeof findOtpCheckoutOffer>>;
     try {
-      resolved = await findOtpCheckoutOffer(intent.country, otpOfferId, { refresh: true });
+      // Reuse the displayed SMS6 quote only for preflight. Fulfilment always
+      // fetches fresh stock, exact offer identity and price before supplier spend.
+      resolved = await findOtpCheckoutOffer(intent.country, otpOfferId, { refresh: otpRoute() !== "fleexa" });
     } catch {
       return Response.json({ ok: false, error: "The live service could not be confirmed. No order was created or charged.", safeToRetry: true }, { status: 503 });
     }
@@ -229,12 +232,14 @@ async function placeClaimedNumberOrder(
       if (!updated) throw new Error("Order claim is no longer available");
     });
     providerCallStarted = true;
+    if (timing) timing.sent = performance.now();
   };
   let acceptedRef: string | undefined;
   const recordAccepted = async (providerRequestId: string) => {
     // Acceptance outranks a later error, even if persisting the receipt fails.
     if (acceptedRef !== undefined && acceptedRef !== providerRequestId) throw new Error("Conflicting purchase references");
     acceptedRef = providerRequestId;
+    if (timing) timing.acknowledged = performance.now();
     const [updated] = await db.update(orders).set({
       providerRequestId,
       reconciliationNote: "Provider accepted the number; delivery and charge are pending review. Nothing has been charged.",
@@ -246,6 +251,7 @@ async function placeClaimedNumberOrder(
       otpOfferId, onOtpAttempt: markAttempt, onOtpAccepted: recordAccepted,
       onRentalAttempt: markAttempt, onRentalAccepted: recordAccepted,
     });
+    if (timing && fulfilled.referenceCode) timing.allocated = performance.now();
     if (acceptedRef !== undefined && acceptedRef !== fulfilled.providerRequestId) throw new Error("Inconsistent purchase receipt");
     if (acceptedRef === undefined && fulfilled.providerRequestId) await recordAccepted(fulfilled.providerRequestId);
   } catch (error) {
@@ -391,6 +397,7 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
+  const started = performance.now();
   const begun = await beginPurchase<Record<string, unknown>>(request, {
     bucket: "order-create",
     maxBodyBytes: 2_048,
@@ -430,7 +437,21 @@ export async function POST(request: Request) {
       if (!fulfilmentIntent(plan.slug) || fulfilmentIntent(plan.slug)?.kind !== "sms") {
         return Response.json({ ok: false, error: "App-specific offers are only available for single-use numbers." }, { status: 400 });
       }
-      return await placeClaimedNumberOrder(user.id, plan, requestId, rawOtpOfferId, (body as { expectedPriceNgn?: unknown }).expectedPriceNgn);
+      const timing: { sent?: number; acknowledged?: number; allocated?: number } = {};
+      const response = await placeClaimedNumberOrder(user.id, plan, requestId, rawOtpOfferId, (body as { expectedPriceNgn?: unknown }).expectedPriceNgn, timing);
+      // Relative durations only. Acknowledgement can precede number delivery.
+      const end = performance.now();
+      const metrics = [`checkout;dur=${Math.round(end - started)}`];
+      if (timing.sent !== undefined) {
+        metrics.push(`preflight;dur=${Math.round(timing.sent - started)}`);
+        if (timing.acknowledged !== undefined) metrics.push(`ack;dur=${Math.round(timing.acknowledged - timing.sent)}`);
+        if (timing.allocated !== undefined) {
+          metrics.push(`allocation;dur=${Math.round(timing.allocated - timing.sent)}`);
+          metrics.push(`finalize;dur=${Math.round(end - timing.allocated)}`);
+        }
+      }
+      response.headers.set("Server-Timing", metrics.join(", "));
+      return response;
     }
 
     // Single numbers and rentals both claim before any supplier spend.

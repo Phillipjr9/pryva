@@ -115,7 +115,7 @@ function classifyRefusal(payload: unknown, status: number): never {
 
 async function fleexaFetch(
   path: string,
-  init: { method?: "GET" | "POST"; body?: Record<string, unknown>; idempotencyKey?: string } = {},
+  init: { method?: "GET" | "POST"; body?: Record<string, unknown>; idempotencyKey?: string; timeoutMs?: number } = {},
 ): Promise<Record<string, unknown>> {
   // Purchase and cancellation are enabled. The request/response field names
   // are still parsed defensively (see the pickString alias lists) because the
@@ -140,7 +140,7 @@ async function fleexaFetch(
         ...(init.idempotencyKey ? { "Idempotency-Key": init.idempotencyKey } : {}),
       },
       body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      signal: AbortSignal.timeout(init.timeoutMs ?? REQUEST_TIMEOUT_MS),
       cache: "no-store",
     });
   } catch (error) {
@@ -1016,11 +1016,31 @@ export async function buyFleexaSms6(ref: string, accepted?: (id: string) => void
   if (!id || !/^[\w-]{1,140}$/.test(id)) throw new FleexaError("Missing activation", 502, "AMBIGUOUS_PURCHASE");
   const requestId = `sms6:${id}`;
   await accepted?.(requestId);
-  const number = pickString(row, [["phoneNumber"], ["phone_number"], ["number"], ["phone"], ["mobile_number"]]);
+  const phone = (data: UnknownRecord) => pickString(data, [["phoneNumber"], ["phone_number"], ["number"], ["phone"], ["mobile_number"]]);
+  const expiry = (data: UnknownRecord) => pickString(data, [["expiresAt"], ["expires_at"], ["expire_at"]]);
+  const fallbackExpiry = new Date(Date.now() + 1200000).toISOString();
+  let receipt = row;
+  let number = phone(row);
+  // An acknowledgement is not delivery. Only read the already persisted ID;
+  // never resubmit the purchase or accept a different activation on timeout.
+  for (const delay of [500, 1000]) {
+    if (number) break;
+    await new Promise(resolve => setTimeout(resolve, delay));
+    const check = await fleexaFetch(`/sms6/check/${id}`, { timeoutMs: 2000 });
+    receipt = check.data ? asRecord(check.data) : check;
+    const ids = [receipt.requestId, receipt.request_id, receipt.activation_id].filter(v => v != null);
+    const states = [receipt.status, receipt.code].filter(v => v != null).map(v => String(v).trim().toLowerCase());
+    if (ids.some(value => String(value) !== id) || states.some(v => !["pending", "waiting", "active", "received"].includes(v))) break;
+    if (!ids.length || !states.length || states.includes("pending")) continue;
+    if ([expiry(row), expiry(receipt)].some(v => v && !(Date.parse(v) > Date.now()))) break;
+    if (states.includes("received") && !pickString(receipt, [["sms_code"]])?.trim()) continue;
+    number = phone(receipt);
+  }
   if (!number || !/^\+?\d{6,15}$/.test(number)) throw new FleexaError("Missing number", 502, "AMBIGUOUS_PURCHASE");
-  const paid = fleexaPriceKobo({ price_ngn: row.amount_paid ?? result.amount_paid });
+  const paid = fleexaPriceKobo({ price_ngn: row.amount_paid ?? result.amount_paid ?? receipt.amount_paid });
   return { requestId, number, priceNgn: paid ? Math.ceil(paid / 100) : null,
-    expiresAt: pickString(row, [["expiresAt"], ["expires_at"], ["expire_at"]]) ?? new Date(Date.now() + 1200000).toISOString() };
+    code: pickString(receipt, [["sms_code"]])?.trim() || null,
+    expiresAt: expiry(row) ?? expiry(receipt) ?? fallbackExpiry };
 }
 
 /** Admin comparison only. Never treat a catalogue price as a purchase quote. */
