@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { salesPeriods, servicePerformance } from "@/lib/admin/sales-periods";
+import { dailySales, salesCsv, salesPeriods, servicePerformance } from "@/lib/admin/sales-periods";
 const now = new Date("2026-12-06T23:10Z"); // Monday in Lagos
 const sale = { createdAt: new Date("2026-12-06T23:00Z"), status:"active", refunded:null, amount:1000, cost:600, reward:50, service:"numbers" };
 it("uses Lagos midnight and Monday, retains refunded costs and ignores reviews", () => {
@@ -19,4 +19,12 @@ it("ranks complete services, retaining refund losses and unknown-cost refund cou
     {service:"accounts", contribution:-650, refundRate:1},
     {service:"boosts", contribution:null, missing:1, refundRate:0.5},
   ]);
+});
+it("exports 30 Lagos days without counting midnight twice or claiming incomplete earnings", () => {
+  const days = dailySales([sale, {...sale,status:"refunded",createdAt:new Date("2026-12-06T22:59:59.999Z")}],now,2);
+  expect(days[29]).toMatchObject({label:"2026-12-07",count:1,refunds:0,contribution:350});
+  expect(days[28]).toMatchObject({label:"2026-12-06",count:1,refunds:1000,partial:true,contribution:null});
+  const lines = salesCsv(days).split("\r\n");
+  expect(lines).toHaveLength(31);
+  expect(lines[29]).toBe("2026-12-06,Partial,1,1000,1000,600,50,0,");
 });

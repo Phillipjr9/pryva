@@ -5,14 +5,34 @@ export function salesPeriods(rows: Sale[], now: Date, limit: number) {
   const hour = 3600000, day = 24 * hour;
   const local = new Date(now.getTime() + hour);
   const today = Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate()) - hour;
-  return [
+  const periods = [
     { label: "Today", start: today },
     { label: "Week to date", start: today - ((local.getUTCDay() + 6) % 7) * day },
     { label: "Month to date", start: today - (local.getUTCDate() - 1) * day },
-  ].map(({ label, start }) => {
+  ];
+  return periods.map(({ label, start }) => summarize(rows, limit, label, start, now.getTime()));
+}
+
+export function dailySales(rows: Sale[], now: Date, limit: number) {
+  const day = 86400000;
+  const today = Math.floor((now.getTime() + 3600000) / day) * day - 3600000;
+  return Array.from({ length: 30 }, (_, i) => {
+    const start = today - (29 - i) * day;
+    const label = new Date(start + 3600000).toISOString().slice(0, 10);
+    return summarize(rows, limit, label, start, Math.min(start + day - 1, now.getTime()));
+  });
+}
+
+export function salesCsv(days: ReturnType<typeof dailySales>) {
+  return ["Lagos order date,Coverage,Orders,Sales NGN,Refunds NGN,Recorded costs NGN,Referral credits NGN,Missing costs,Estimated contribution NGN before fees and overhead",
+    ...days.map(d => [d.label, d.partial ? "Partial" : "Through report time", d.count, d.sales, d.refunds, d.costs, d.rewards, d.missing, d.contribution ?? ""].join(","))
+  ].join("\r\n");
+}
+
+function summarize(rows: Sale[], limit: number, label: string, start: number, end: number) {
     let sales = 0, refunds = 0, costs = 0, rewards = 0, missing = 0, count = 0;
     for (const row of rows) {
-      if (!row.createdAt || row.createdAt.getTime() < start || row.createdAt > now) continue;
+      if (!row.createdAt || row.createdAt.getTime() < start || row.createdAt.getTime() > end) continue;
       const refunded = !!row.refunded || row.status === "refunded";
       if (!refunded && !["active", "delivered", "expired"].includes(row.status)) continue;
       count++;
@@ -25,7 +45,6 @@ export function salesPeriods(rows: Sale[], now: Date, limit: number) {
     const partial = rows.length >= limit && rows[rows.length - 1].createdAt.getTime() >= start;
     return { label, partial, count, sales, refunds, costs, rewards, missing,
       contribution: missing || partial || !count ? null : sales - refunds - costs - rewards };
-  });
 }
 
 /** Keep unknown-cost orders in refund rates, but never rank partial earnings. */

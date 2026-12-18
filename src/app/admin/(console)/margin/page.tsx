@@ -1,4 +1,4 @@
-import { salesPeriods, servicePerformance } from "@/lib/admin/sales-periods";
+import { dailySales, salesCsv, salesPeriods, servicePerformance } from "@/lib/admin/sales-periods";
 import { otpCostChanges } from "@/lib/admin/otp-cost-changes";
 import { requireAdmin } from "@/lib/identity/auth";
 import { db } from "@/db";
@@ -66,6 +66,10 @@ export default async function AdminMarginPage() {
     .orderBy(desc(orders.createdAt))
     .limit(WINDOW);
 
+  const now = new Date();
+  const days = dailySales(recent, now, WINDOW);
+  const week = days.slice(-7);
+  const peak = Math.max(1, ...week.map(day => day.sales));
   const performance = servicePerformance(recent);
   const changes = otpCostChanges(recent);
   const bySlug = new Map<string, Row>();
@@ -142,7 +146,7 @@ export default async function AdminMarginPage() {
       <section className="space-y-3">
         <h2 className="font-semibold">Sales by order date · Lagos time</h2>
         <div className="grid gap-3 lg:grid-cols-3">
-          {salesPeriods(recent, new Date(), WINDOW).map(period => (
+          {salesPeriods(recent, now, WINDOW).map(period => (
             <article key={period.label} className="rounded-xl border border-line bg-white p-4 text-sm">
               <h3 className="font-semibold">{period.label} · {period.count} orders</h3>
               {period.partial && <p className="text-amber-900">Partial · latest {WINDOW} orders only</p>}
@@ -157,6 +161,26 @@ export default async function AdminMarginPage() {
           ))}
         </div>
         <p className="text-meta text-ink-2">Weeks start Monday. Full refunds reduce the original sale period. Recorded costs stay included because supplier reimbursements are not verified. These figures exclude processing fees and overhead. They are not net profit.</p>
+      </section>
+
+      <section className="space-y-3 rounded-xl border border-line bg-white p-4 text-sm">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="font-semibold">Daily sales · last 7 days</h2>
+          <a className="btn btn-ghost" download={`PryvaLogs-sales-${days[29].label}.csv`}
+            href={`data:text/csv;charset=utf-8,${encodeURIComponent(salesCsv(days))}`}>Download 30-day CSV</a>
+        </div>
+        <p className="text-meta text-ink-2">Lagos dates · today so far. Bar length shows sales before refunds. Orange marks the refunded portion. Partial days reflect only the latest {WINDOW} orders.</p>
+        {week.map(day => <div key={day.label} className="space-y-1">
+          <div className="flex flex-wrap justify-between gap-2 text-meta">
+            <span>{day.label}{day.partial && " · Partial"}</span>
+            <span>{day.partial && !day.count ? "Outside report window" : `${naira(day.sales)} sales · ${naira(day.refunds)} refunded`}</span>
+          </div>
+          <div aria-hidden="true" className="h-2 overflow-hidden rounded-full bg-lav-100">
+            <div className="relative h-full bg-lav-700" style={{ width: `${100 * day.sales / peak}%` }}>
+              <div className="absolute right-0 h-full bg-orange-500" style={{ width: `${day.sales ? 100 * day.refunds / day.sales : 0}%` }}/>
+            </div>
+          </div>
+        </div>)}
       </section>
 
       {performance.length > 0 && <section className="space-y-2">
