@@ -1,3 +1,4 @@
+import { otpCostChanges } from "@/lib/admin/otp-cost-changes";
 import { requireAdmin } from "@/lib/identity/auth";
 import { db } from "@/db";
 import { orders, referrals } from "@/db/schema";
@@ -45,6 +46,9 @@ export default async function AdminMarginPage() {
 
   const recent = await db
     .select({
+      intent: orders.requestIntent,
+      region: orders.region,
+      sms6: sql<boolean>`(${orders.provider} = 'fleexa' and ${orders.providerRequestId} like 'sms6:%' and ${orders.service} = 'numbers')`,
       slug: orders.productSlug,
       service: orders.service,
       name: orders.productName,
@@ -59,6 +63,7 @@ export default async function AdminMarginPage() {
     .orderBy(desc(orders.createdAt))
     .limit(WINDOW);
 
+  const changes = otpCostChanges(recent);
   const bySlug = new Map<string, Row>();
   let unresolved = 0;
   let excludedRewards = 0;
@@ -164,6 +169,14 @@ export default async function AdminMarginPage() {
             ))}
           </div>
 
+          {changes.length > 0 && <section className="space-y-2 rounded-xl border border-amber-300 bg-white p-4 text-sm">
+            <h2 className="font-semibold">Fleexa OTP · {changes.length} cost alerts</h2>
+            <p>Up to 20 alerts from the last two priced, non-refunded purchases per offer in this report. Recorded costs may be quotes, not live prices. Gross excludes fees and rewards.</p>
+            {changes.slice(0, 20).map(item => <p key={item.intent}>
+              <strong>{item.name} · {item.region}</strong> · Cost {naira(item.previous)} → {naira(item.cost)} · Retail {naira(item.amount)} · Gross {naira(item.amount - item.cost)}
+              {item.belowFloor && <strong className="text-rose-700"> · Below current floor</strong>}
+            </p>)}
+          </section>}
           <div className="overflow-x-auto rounded-xl border border-line bg-white/70">
             <table className="w-full min-w-[44rem] text-sm">
               <thead>
