@@ -1,3 +1,4 @@
+import { salesPeriods } from "@/lib/admin/sales-periods";
 import { otpCostChanges } from "@/lib/admin/otp-cost-changes";
 import { requireAdmin } from "@/lib/identity/auth";
 import { db } from "@/db";
@@ -46,6 +47,7 @@ export default async function AdminMarginPage() {
 
   const recent = await db
     .select({
+      createdAt: orders.createdAt,
       intent: orders.requestIntent,
       region: orders.region,
       sms6: sql<boolean>`(${orders.provider} = 'fleexa' and ${orders.providerRequestId} like 'sms6:%' and ${orders.service} = 'numbers')`,
@@ -133,6 +135,26 @@ export default async function AdminMarginPage() {
           can be verified. After credited referrals, before fees and overhead. Review threshold: {(floor * 100).toFixed(0)}%.
         </p>
       </div>
+
+      <section className="space-y-3">
+        <h2 className="font-semibold">Sales by order date · Lagos time</h2>
+        <div className="grid gap-3 lg:grid-cols-3">
+          {salesPeriods(recent, new Date(), WINDOW).map(period => (
+            <article key={period.label} className="rounded-xl border border-line bg-white p-4 text-sm">
+              <h3 className="font-semibold">{period.label} · {period.count} orders</h3>
+              {period.partial && <p className="text-amber-900">Partial · latest {WINDOW} orders only</p>}
+              <dl className="mt-3 space-y-2">
+                {Object.entries({ Sales: period.sales, Refunds: period.refunds, "Recorded costs": period.costs,
+                  "Referral credits": period.rewards, "Estimated contribution": period.contribution }).map(([label, value]) => (
+                  <div key={label} className="flex flex-wrap justify-between gap-1"><dt>{label}</dt><dd className="font-semibold">{value === null ? "—" : naira(value)}</dd></div>
+                ))}
+              </dl>
+              {period.missing > 0 && <p className="mt-2 text-amber-900">Missing usable costs: {period.missing}</p>}
+            </article>
+          ))}
+        </div>
+        <p className="text-meta text-ink-2">Weeks start Monday. Full refunds reduce the original sale period. Recorded costs stay included because supplier reimbursements are not verified. These figures exclude processing fees and overhead. They are not net profit.</p>
+      </section>
 
       <p className="text-sm text-ink-2">Excluded: {unresolved} unsettled or unsuccessful orders, {rows.reduce((n, r) => n + r.unknownCost, 0)} without usable costs. Referral credits on excluded orders: {naira(excludedRewards)}.</p>
       {measurable.length === 0 ? (
