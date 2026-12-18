@@ -1,4 +1,4 @@
-import { salesPeriods } from "@/lib/admin/sales-periods";
+import { salesPeriods, servicePerformance } from "@/lib/admin/sales-periods";
 import { otpCostChanges } from "@/lib/admin/otp-cost-changes";
 import { requireAdmin } from "@/lib/identity/auth";
 import { db } from "@/db";
@@ -65,6 +65,7 @@ export default async function AdminMarginPage() {
     .orderBy(desc(orders.createdAt))
     .limit(WINDOW);
 
+  const performance = servicePerformance(recent);
   const changes = otpCostChanges(recent);
   const bySlug = new Map<string, Row>();
   let unresolved = 0;
@@ -155,6 +156,21 @@ export default async function AdminMarginPage() {
         </div>
         <p className="text-meta text-ink-2">Weeks start Monday. Full refunds reduce the original sale period. Recorded costs stay included because supplier reimbursements are not verified. These figures exclude processing fees and overhead. They are not net profit.</p>
       </section>
+
+      {performance.length > 0 && <section className="space-y-2">
+        <h2 className="font-semibold">Service earnings and refunds</h2>
+        <p className="text-meta text-ink-2">Latest {recent.length.toLocaleString("en-NG")} orders reviewed. Ranked by estimated contribution, highest first. Refund rates include orders without usable costs; those services are unranked.</p>
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {performance.map(row => (
+            <article key={row.service} className="rounded-xl border border-line bg-white p-4 text-sm">
+              <h3 className="font-semibold capitalize">{row.service.replaceAll("-", " ")}</h3>
+              {row.contribution === null ? <p>Unranked · {row.missing} missing costs</p> :
+                <p className={row.contribution < 0 ? "font-semibold text-rose-700" : "font-semibold text-ink"}>{naira(row.contribution)}</p>}
+              <p>{row.refunds} of {row.orders} refunded ({(100 * row.refundRate).toFixed(1)}%)</p>
+            </article>
+          ))}
+        </div>
+      </section>}
 
       <p className="text-sm text-ink-2">Excluded: {unresolved} unsettled or unsuccessful orders, {rows.reduce((n, r) => n + r.unknownCost, 0)} without usable costs. Referral credits on excluded orders: {naira(excludedRewards)}.</p>
       {measurable.length === 0 ? (

@@ -27,3 +27,23 @@ export function salesPeriods(rows: Sale[], now: Date, limit: number) {
       contribution: missing || partial || !count ? null : sales - refunds - costs - rewards };
   });
 }
+
+/** Keep unknown-cost orders in refund rates, but never rank partial earnings. */
+export function servicePerformance(rows: Sale[]) {
+  const groups = new Map<string, { orders: number; refunds: number; missing: number; contribution: number }>();
+  for (const row of rows) {
+    const refunded = !!row.refunded || row.status === "refunded";
+    if (!refunded && !["active", "delivered", "expired"].includes(row.status)) continue;
+    const group = groups.get(row.service) ?? { orders: 0, refunds: 0, missing: 0, contribution: 0 };
+    group.orders++;
+    if (refunded) group.refunds++;
+    if (!row.cost || row.cost < 0 || row.service === "esim") group.missing++;
+    else group.contribution += (refunded ? 0 : row.amount) - row.cost - (row.reward ?? 0);
+    groups.set(row.service, group);
+  }
+  return [...groups].map(([service, group]) => ({ ...group, service,
+    contribution: group.missing ? null : group.contribution,
+    refundRate: group.refunds / group.orders,
+  })).sort((a, b) => Number(a.contribution === null) - Number(b.contribution === null) ||
+    (b.contribution ?? 0) - (a.contribution ?? 0) || a.service.localeCompare(b.service));
+}
