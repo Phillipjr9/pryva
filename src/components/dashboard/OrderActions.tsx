@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { DeliveryCopy } from "./DeliveryCopy";
+import { useEffect, useState, useRef } from "react";
 import Link from "next/link";
 
 import { formatNaira } from "@/lib/services/catalog";
@@ -54,7 +55,9 @@ export function OrderActions({
   canResendCode = false,
   initialNow,
 }: Props) {
-  const [copied, setCopied] = useState<string | null>(null);
+  const checkNow = useRef<() => void>(() => {});
+  const [cooldown, setCooldown] = useState(0);
+  const [checking, setChecking] = useState(false);
   const [refunding, setRefunding] = useState(false);
   const [refundError, setRefundError] = useState<string | null>(null);
   const [refundedNow, setRefundedNow] = useState(false);
@@ -63,8 +66,7 @@ export function OrderActions({
   const [remaining, setRemaining] = useState<string | null>(() => timeLeft(expiresAt, initialNow));
   const [settledStatus, setSettledStatus] = useState(status);
   const [liveOtp, setLiveOtp] = useState<string | null>(otpCode);
-  const [synced, setSynced] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [unavailable, setUnavailable] = useState(false);
   const [resending, setResending] = useState(false);
   const [resendNotice, setResendNotice] = useState<string | null>(null);
   const [revealed, setRevealed] = useState(service === "numbers" || service === "email-otp");
@@ -83,38 +85,49 @@ export function OrderActions({
     let cancelled = false;
 
     let syncing = false;
+    let next = 0;
+    let auto = 0;
+    const controller = new AbortController();
     async function sync() {
-      if (syncing || cancelled) return;
+      const now = Date.now();
+      if (syncing || cancelled || document.hidden || now < next || (expiresAt && now >= Date.parse(expiresAt))) return;
       syncing = true;
+      setChecking(true);
+      next = now + 20_500;
+      auto = now + 22_000;
       try {
-        const response = await fetch(`/api/orders/${orderId}/sync`, { cache: "no-store" });
-        const data = (await response.json()) as {
-          ok?: boolean;
-          otpCode?: string | null;
-          status?: string;
-        };
-        if (!response.ok || !data.ok || cancelled) return;
-        setSynced(true);
+        const response = await fetch(`/api/orders/${orderId}/sync`, { cache: "no-store", signal: controller.signal });
+        if (!response.ok) throw new Error();
+        const data = await response.json();
+        if (cancelled) return;
+        if (!data.ok) throw new Error();
+        setUnavailable(data.synced === false && !data.otpCode);
         if (data.otpCode) setLiveOtp(data.otpCode);
         if (data.status && data.status !== settledStatus) setSettledStatus(data.status);
       } catch {
-        /* keep polling on next tick */
+        if (!cancelled) setUnavailable(true);
       } finally {
         syncing = false;
+        if (!cancelled) setChecking(false);
       }
     }
-
-    sync();
-    // The supplier recommends polling every 20–30 seconds, not continuously.
-    const poll = () => { if (!document.hidden) void sync(); };
-    document.addEventListener("visibilitychange", poll);
-    const interval = setInterval(poll, 25_000);
+    function tick() {
+      if (document.hidden) return;
+      if (Date.now() >= auto) void sync();
+      setCooldown(Math.max(0, Math.ceil((next - Date.now()) / 1000)));
+    }
+    checkNow.current = () => { void sync(); tick(); };
+    const resume = checkNow.current;
+    tick();
+    document.addEventListener("visibilitychange", resume);
+    const interval = setInterval(tick, 1000);
     return () => {
       cancelled = true;
-      document.removeEventListener("visibilitychange", poll);
+      controller.abort();
+      document.removeEventListener("visibilitychange", resume);
       clearInterval(interval);
     };
-  }, [orderId, isLiveProvider, settledStatus, liveWindowOpen]);
+  }, [orderId, isLiveProvider, settledStatus, liveWindowOpen, expiresAt]);
 
   async function requestRefund() {
     if (refunding) return;
@@ -159,16 +172,6 @@ export function OrderActions({
       setResendNotice("The code couldn't be sent again just now.");
     } finally {
       setResending(false);
-    }
-  }
-
-  async function copy(value: string, label: string) {
-    try {
-      await navigator.clipboard.writeText(value);
-      setCopied(label);
-      setTimeout(() => setCopied(null), 1800);
-    } catch {
-      setError("Copying isn't available in this browser. Select the text instead.");
     }
   }
 
@@ -223,18 +226,11 @@ export function OrderActions({
 
         {referenceCode ? (
           <div className="mt-3.5 rounded-2xl border border-line bg-cream/60 p-4">
-            <div className="flex items-start justify-between gap-3">
-              <pre className="whitespace-pre-wrap break-words font-sans text-[0.875rem] leading-relaxed text-ink">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <pre className="min-w-0 select-all whitespace-pre-wrap break-all font-sans text-[0.875rem] leading-relaxed text-ink">
                 {referenceCode}
               </pre>
-              <button
-                type="button"
-                onClick={() => copy(referenceCode, "reference")}
-                className="inline-flex shrink-0 items-center gap-1 rounded-full border border-line bg-white px-2.5 py-1.5 text-micro font-semibold text-ink-2 hover:border-lav-300"
-              >
-
-                {copied === "reference" ? "Copied" : "Copy"}
-              </button>
+              <DeliveryCopy value={referenceCode} label={service === "numbers" ? "Copy number" : "Copy"} />
             </div>
           </div>
         ) : (
@@ -244,10 +240,13 @@ export function OrderActions({
         )}
 
         {isLiveProvider && settledStatus === "active" && liveWindowOpen && !liveOtp && (
-          <p className="mt-3 flex items-center gap-2 rounded-xl bg-lav-50 px-3.5 py-3 text-meta font-medium text-lav-800">
-            <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-lav-600" />
-            Waiting for the code — this page checks roughly every 25 seconds.
-          </p>
+          <div className="mt-3 rounded-xl bg-lav-50 p-3 text-meta text-lav-800">
+            <p role="status">{unavailable ? "Couldn’t confirm delivery. Retrying automatically." : "Waiting for your code · Checking automatically"}</p>
+            <button type="button" disabled={checking || cooldown > 0} onClick={() => checkNow.current()}
+              className="mt-2 min-h-11 w-full rounded-xl border border-lav-200 bg-white px-3 font-semibold disabled:text-ink-3">
+              {checking ? "Checking…" : cooldown ? `Check again in ${cooldown}s` : "Check now"}
+            </button>
+          </div>
         )}
 
         {liveOtp && (
@@ -256,16 +255,14 @@ export function OrderActions({
               <p className="text-micro font-semibold uppercase tracking-[0.14em] text-lav-700">
                 Verification code
               </p>
-              <button type="button" onClick={() => copy(liveOtp, "otp")} className="inline-flex items-center gap-1 text-micro font-semibold text-lav-700">
-
-                {copied === "otp" ? "Copied" : "Copy code"}
-              </button>
+              <DeliveryCopy key={liveOtp} value={liveOtp} label="Copy code" />
             </div>
-            <button type="button" onClick={() => setRevealed(true)} aria-label={revealed ? `Verification code ${liveOtp}` : "Reveal verification code"} className="mt-3 flex w-full gap-1.5 text-left">
+            <button type="button" onClick={() => setRevealed(true)} aria-label={revealed ? `Verification code ${liveOtp}` : "Reveal verification code"} className="mt-3 flex w-full select-all gap-1.5 text-left">
               {(revealed ? liveOtp : "••••••").split("").map((digit, index) => (
                 <span key={index} aria-hidden="true" className="otp-arrive grid h-11 min-w-0 flex-1 place-items-center rounded-lg border border-lav-200 bg-white font-mono text-[1.125rem] font-semibold text-lav-800" style={{ animationDelay: `${index * 70}ms` }}>{digit}</span>
               ))}
             </button>
+            {revealed && <button type="button" className="mt-1 min-h-11 text-meta font-semibold text-lav-700" onClick={() => setRevealed(false)}>Hide code</button>}
             {!revealed && <p className="mt-2 text-meta text-ink-3">Tap the code to reveal it.</p>}
           </div>
         )}
@@ -288,7 +285,7 @@ export function OrderActions({
           </div>
         )}
 
-        {error && <p role="alert" className="mt-3 text-meta font-medium text-rose-600">{error}</p>}
+
       </div>
 
       <div className="rounded-[1.5rem] border border-lav-200 bg-gradient-to-br from-lav-50 to-white p-5">

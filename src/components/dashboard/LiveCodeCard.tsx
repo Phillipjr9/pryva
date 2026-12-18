@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { DeliveryCopy } from "./DeliveryCopy";
 import Link from "next/link";
 
 import { formatNaira } from "@/lib/services/catalog";
@@ -62,15 +63,11 @@ function PrivateDelivery({ id }: { id: string }) {
     } catch { setMessage("Delivery unavailable. Open the order for updates."); }
     finally { setBusy(false); }
   }
-  async function copy(value: string) {
-    try { await navigator.clipboard.writeText(value); setMessage("Copied"); }
-    catch { setMessage("Select and copy the text manually."); }
-  }
   return <div className="mt-3 space-y-2 text-meta">
     <button type="button" className="btn btn-ghost" disabled={busy} aria-expanded={!!delivery} onClick={reveal}>{delivery ? "Hide details" : busy ? "Checking…" : "Reveal details"}</button>
     {delivery && <>
-      {delivery.address && <p className="break-all font-semibold">{delivery.address} <button className="text-lav-700 underline" onClick={() => copy(delivery.address!)}>Copy address</button></p>}
-      {delivery.code ? <p className="font-semibold tabular-nums">{delivery.code} <button className="text-lav-700 underline" onClick={() => copy(delivery.code!)}>Copy code</button></p> : <p>Open the order to check for new messages.</p>}
+      {delivery.address && <div className="flex flex-wrap items-center justify-between gap-2"><span className="select-all break-all font-semibold">{delivery.address}</span><DeliveryCopy value={delivery.address} label={/^\+?\d+$/.test(delivery.address) ? "Copy number" : "Copy address"} /></div>}
+      {delivery.code ? <div className="flex flex-wrap items-center justify-between gap-2"><span className="select-all break-all text-base font-semibold tabular-nums">{delivery.code}</span><DeliveryCopy value={delivery.code} label="Copy code" /></div> : <p>Open the order to check for new messages.</p>}
       <p className="text-ink-3">Details hide after 30 seconds.</p>
     </>}
     {message && <p role="status">{message}</p>}
