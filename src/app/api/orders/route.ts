@@ -1,3 +1,4 @@
+import { accountReadRateLimiter, rateLimitRefusal } from "@/lib/platform/rate-limit";
 import { otpRoute } from "@/lib/services/numbers/otp-route";
 import { salesPaused, pausedResponse, numberLane } from "@/lib/services/sales-controls";
 import { randomUUID } from "node:crypto";
@@ -372,6 +373,9 @@ async function placeClaimedNumberOrder(
 export async function GET() {
   const user = await getCurrentUser();
   if (!user) return Response.json({ ok: false, error: "Unauthorized" }, { status: 401 });
+
+  const refusal = rateLimitRefusal(await accountReadRateLimiter(`orders-list:${user.id}`));
+  if (refusal) return refusal;
 
   const rows = await db
     .select()

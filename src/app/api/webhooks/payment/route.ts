@@ -1,4 +1,4 @@
-import { WALLET_TOPUP_MIN_NGN, WALLET_TOPUP_MAX_NGN } from "@/lib/payments/topup-limits";
+import { HISTORICAL_TOPUP_MIN_NGN, WALLET_TOPUP_MAX_NGN } from "@/lib/payments/topup-limits";
 import { paystackKeyUsable } from "@/lib/payments/paystack-policy";
 import { NextRequest, NextResponse } from "next/server";
 import { financialActionsUnavailable } from "@/lib/platform/financial-environment";
@@ -11,6 +11,21 @@ import { readTextWithLimit, RequestBodyTooLargeError } from "@/lib/platform/requ
 
 export const dynamic = "force-dynamic";
 
+// Per warm instance only. Avoid even a shared counter write for invalid traffic.
+// Never consult this budget for a valid payment or transfer notification.
+let rejectedWindowEnd = 0;
+let rejectedSamples = 0;
+function recordRejection() {
+  const now = Date.now();
+  if (now >= rejectedWindowEnd) {
+    rejectedWindowEnd = now + 60_000;
+    rejectedSamples = 0;
+  }
+  if (rejectedSamples >= 10) return;
+  rejectedSamples++;
+  void recordWebhookEvent({ event: null, signatureValid: false, outcome: "rejected_signature" });
+}
+
 /**
  * Paystack's signed word on two things: a customer paid us, and a payout reached
  * its destination (or did not).
@@ -20,9 +35,8 @@ export const dynamic = "force-dynamic";
  * `src/lib/payments/paystack-transfer-settlement.ts` for why a `transfer.success` only
  * completes an in-flight row and a `transfer.failed` refunds the wallet.
  *
- * Every delivery that gets this far is recorded afterwards, including a refused
- * signature, because "is the webhook arriving?" has to be answerable without
- * waiting for a customer to complain.
+ * Signed events retain their normal audit trail. Invalid signatures are sampled
+ * locally so rejecting requests does not require an unbounded stream of writes.
  */
 export async function POST(request: NextRequest) {
   const secret = process.env.PAYSTACK_SECRET_KEY?.trim();
@@ -38,7 +52,7 @@ export async function POST(request: NextRequest) {
   }
   if (!verifyPaystackSignature(rawBody, request.headers.get("x-paystack-signature"), secret)) {
     // The body is attacker-controlled at this point, so nothing from it is stored.
-    void recordWebhookEvent({ event: null, signatureValid: false, outcome: "rejected_signature" });
+    recordRejection();
     return NextResponse.json({ error: "Invalid signature" }, { status: 401 });
   }
 
@@ -106,7 +120,7 @@ export async function POST(request: NextRequest) {
     typeof userId !== "string" ||
     !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(userId) ||
     typeof reference !== "string" || reference.length > 40 || reference.length === 0 ||
-    typeof kobo !== "number" || !Number.isSafeInteger(kobo) || kobo < WALLET_TOPUP_MIN_NGN * 100 || kobo > WALLET_TOPUP_MAX_NGN * 100 || kobo % 100 !== 0
+    typeof kobo !== "number" || !Number.isSafeInteger(kobo) || kobo < HISTORICAL_TOPUP_MIN_NGN * 100 || kobo > WALLET_TOPUP_MAX_NGN * 100 || kobo % 100 !== 0
   ) {
     // This rejection previously returned 400 with nothing logged, so a webhook
     // that refused to credit a real payment left no evidence anywhere -- not in

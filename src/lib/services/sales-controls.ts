@@ -19,7 +19,7 @@ export const sources = {
 };
 export type Lane = keyof typeof lanes;
 export type Source = keyof typeof sources;
-export const switches = { ...lanes, ...sources, ...Object.fromEntries(Object.entries(coreServices).map(([id, label]) => [`hide:${id}`, label])),  ...Object.fromEntries(Object.entries(launchOptions).map(([id, label]) => [`show:${id}`, label])) };
+export const switches = { "emergency:orders": "All new service orders", "emergency:signup": "New registrations", ...lanes, ...sources, ...Object.fromEntries(Object.entries(coreServices).map(([id, label]) => [`hide:${id}`, label])),  ...Object.fromEntries(Object.entries(launchOptions).map(([id, label]) => [`show:${id}`, label])) };
 export const pausedMessage = "New purchases are temporarily paused for maintenance. Existing orders remain available in My orders.";
 export function pausedResponse() {
   return Response.json({ ok: false, error: pausedMessage, code: "sales_paused" }, { status: 503, headers: { "Cache-Control": "private, no-store" } });
@@ -39,11 +39,18 @@ export async function readControls() {
   } catch { return null; }
 }
 
+export async function registrationPaused() {
+  if (!persistentDatabaseConfigured()) return false;
+  const state = await readControls();
+  return !state || state.paused.includes("emergency:signup");
+}
+
 const defaults: Partial<Record<Lane, Source>> = {
   otp: otpRoute() === "fleexa" ? "source:fleexa" : "source:bitcall", rentals: "source:fleexa", proxies: "source:fleexa", social: "source:smm",
   stars: "source:foxreload", topups: "source:foxreload", codes: "source:foxreload",
 };
 export function blocked(paused: readonly string[], lane: Lane, source = defaults[lane]) {
+  if (paused.includes("emergency:orders")) return true;
   if (source === "source:foxreload" || ["stars", "codes", "topups"].includes(lane)) return true;
   const family = lane === "otp" ? "verification" : lane === "rentals" ? "numbers" : lane;
   if (paused.includes(`hide:${family}`) || paused.includes(lane)) return true;
@@ -69,6 +76,7 @@ export async function applySalesControls(entries: ServiceReadinessEntry[]) {
   };
   const { supplierConfigured } = await import("./service-config");
   return entries.map(entry => {
+    if (paused.includes("emergency:orders") && entry.state === "buy") return { ...entry, state: "paused" as const, detail: pausedMessage };
     if (entry.id === "numbers" && entry.state === "buy") {
       const otp = supplierConfigured(otpRoute()) && !blocked(paused, "otp");
       const rental = supplierConfigured("fleexa") && !blocked(paused, "rentals");

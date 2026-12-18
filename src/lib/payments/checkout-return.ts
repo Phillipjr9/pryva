@@ -1,4 +1,4 @@
-import { WALLET_TOPUP_MAX_NGN } from "./topup-limits";
+import { WALLET_TOPUP_MIN_NGN, WALLET_TOPUP_MAX_NGN } from "./topup-limits";
 // Navigation hint only. Never store recipient data, quote tokens or payment authority.
 function allowed(path: string) {
   return /^\/dashboard\/(?:accounts|proxies|digital-(?:codes|esims|topups)\?product=[a-zA-Z0-9_-]{1,160}|telegram-stars|services\/(?:boost|otp|plan)\/[a-zA-Z0-9_-]{1,160}(?:\?country=[a-z]{2}(?:&from=numbers)?)?)$/.test(path);
@@ -42,7 +42,7 @@ export function suggestedFunding(user: string) {
   try {
     if (window.location.hash !== "#fund-order" || !readCheckoutReturn(user, "")) return "";
     const { shortfall } = JSON.parse(sessionStorage.getItem(key(user))!);
-    if (Number.isSafeInteger(shortfall) && shortfall > 0 && shortfall <= WALLET_TOPUP_MAX_NGN) return String(shortfall);
+    if (Number.isSafeInteger(shortfall) && shortfall > 0 && shortfall <= WALLET_TOPUP_MAX_NGN) return String(Math.max(WALLET_TOPUP_MIN_NGN, shortfall));
   } catch { /* Manual amount entry remains available. */ }
   return "";
 }

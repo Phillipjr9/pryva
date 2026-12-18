@@ -1,3 +1,4 @@
+import { guardCatalogue } from "@/lib/platform/catalogue-guard";
 import { hiddenResponse, storefrontHidden } from "@/lib/services/storefront";
 import { NextRequest, NextResponse } from "next/server";
 import {
@@ -21,6 +22,8 @@ export const maxDuration = 60;
  * because the sources rate-limit catalog reads per account.
  */
 export async function GET(request: NextRequest) {
+  const refusal = await guardCatalogue(request);
+  if (refusal) return refusal;
   if ((await storefrontHidden()).includes("accounts")) return hiddenResponse();
   if (!isMarketplaceCatalogAvailable()) {
     // 200 with `configured: false` so the page can show a calm empty state

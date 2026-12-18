@@ -26,6 +26,7 @@ const GOOGLE_ERRORS: Record<string, string> = {
   "google-account-exists": "An account already uses this email but is not linked to this Google identity. Sign in with your existing method or contact support for secure recovery.",
   "google-challenge":
     "We couldn’t finish creating that account because the verification check was not completed. Please try again from the sign-up page.",
+  "signup-paused": "New registrations are temporarily paused. Existing customers can still sign in.",
   "google-throttled": "Too many Google attempts from this connection. Please wait a few minutes and try again.",
 };
 

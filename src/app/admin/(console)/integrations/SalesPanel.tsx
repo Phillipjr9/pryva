@@ -40,6 +40,12 @@ export function SalesPanel({ initial, controls, disabled }: { initial: State | n
       </div>;
     })}</div>
     <p role="status" className="text-sm font-semibold">{notice}</p>
+    <div id="emergency" className="scroll-mt-24 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+      <h2 className="font-semibold">Emergency controls</h2>
+      Use the first two service switches below to pause new orders or registrations independently. Existing sign-ins, in-flight orders, wallet funding and refunds continue. Resuming does not clear individual pauses.
+      {pauses.includes("emergency:orders") && <p className="font-semibold">All new service orders paused</p>}
+      {pauses.includes("emergency:signup") && <p className="font-semibold">New registrations paused</p>}
+    </div>
     <h2 className="text-lg font-semibold">New purchase controls</h2>
     <p className="text-sm text-ink-2">Pausing stops new purchases, including bulk and scheduled runs. Existing orders continue. Removing a pause does not override another switch, missing configuration or stock limits.</p>
     {!state || disabled ? <p role="status" className="text-sm text-amber-900">Read only. A live environment and migration 0049 are required.</p> : null}
@@ -49,14 +55,14 @@ export function SalesPanel({ initial, controls, disabled }: { initial: State | n
         {controls.filter(item => !visibilitySwitch(item.key) && item.key.startsWith("source:") === source).map(control => {
           const paused = pauses.includes(control.key);
           const affected = control.routes.filter(key => pauses.includes(key)).length;
-          const status = !state ? "Unknown" : paused ? "Paused" : affected ? affected === control.routes.length ? "All sources paused" : "Some sources paused" : "No pause";
+          const status = !state ? "Unknown" : !source && !control.key.startsWith("emergency:") && pauses.includes("emergency:orders") ? "Emergency pause" : paused ? "Paused" : affected ? affected === control.routes.length ? "All sources paused" : "Some sources paused" : "No pause";
           return <div key={control.key} className="border-t border-line py-3">
             <div className="flex items-center justify-between gap-3">
               <div><p className="text-sm font-medium">{control.label}</p><span className={`text-meta ${paused || affected ? "text-amber-800" : "text-ink-3"}`}>{status}</span></div>
               <button type="button" className="btn btn-ghost" disabled={disabled || !state || pending} aria-label={`${paused ? "Resume" : "Pause"} ${control.label}`} onClick={() => { setNotice(""); setSelected(control); }}>{paused ? "Resume" : "Pause"}</button>
             </div>
             {selected?.key === control.key && <div className="mt-2 rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
-              {paused ? "Remove this pause for new purchases?" : "Stop new purchases on this route? Existing purchases will still be fulfilled."}
+              {control.key === "emergency:signup" ? (paused ? "Resume registrations?" : "Pause new registrations? Existing customers can still sign in.") : paused ? "Remove this pause for new purchases?" : "Stop new purchases on this route? Existing purchases will still be fulfilled."}
               <div className="mt-2 flex gap-2"><button className="btn btn-primary" disabled={pending} onClick={() => save(control)}>{pending ? "Saving…" : paused ? "Confirm resume" : "Confirm pause"}</button>
                 <button className="btn btn-ghost" disabled={pending} onClick={() => setSelected(undefined)}>Cancel</button></div>
             </div>}

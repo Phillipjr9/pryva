@@ -41,7 +41,7 @@ vi.mock("@/lib/platform/rate-limit", async (importOriginal) => {
   // Keep the real module: other limiters are constructed when a route imports
   // a money module, and a factory that omits them fails at import time.
   const actual = await importOriginal<typeof import("@/lib/platform/rate-limit")>();
-  return { ...actual, purchaseRateLimiter: async () => ({ allowed: true, remaining: 5, resetTime: Date.now() }) };
+  return { ...actual, accountReadRateLimiter: async () => ({ allowed: true }), purchaseRateLimiter: async () => ({ allowed: true, remaining: 5, resetTime: Date.now() }) };
 });
 vi.mock("@/lib/platform/logger", () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
 vi.mock("@/lib/payments/paystack", () => ({

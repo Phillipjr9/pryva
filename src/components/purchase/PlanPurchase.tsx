@@ -8,7 +8,7 @@ import { ArrowRight, Check, Lock, Shield, Sparkle } from "@/components/icons";
 import { ConfirmationGuide } from "./ConfirmationGuide";
 import { orderGuide, type GuideKey } from "@/lib/services/default-instructions";
 import { formatNaira, type Plan } from "@/lib/services/catalog";
-import { PaymentSuccess } from "@/components/ui/PaymentSuccess";
+
 import { CountryFlag } from "@/components/CountryFlag";
 import { hasCountryFlag } from "@/lib/platform/countries";
 import { PaymentLoading } from "@/components/ui/PaymentLoading";
@@ -155,7 +155,11 @@ export function PlanPurchase({ groups, signedIn, userId, walletBalance, nextPath
       if (data.order.status !== "review" && data.order.status !== "processing") {
         try { clearAttempt(selected.slug); } catch { /* replay is safer than a second buy */ }
       }
-      router.refresh();
+      // Navigate from the receipt itself. Refreshing the offer here can unmount
+      // checkout when the purchase consumes the last available number.
+      const pendingOrder = data.order.status === "review" || data.order.status === "processing";
+      const target = `/dashboard/orders/${encodeURIComponent(data.order.id)}${pendingOrder ? "" : "#delivery"}`;
+      try { router.replace(target); } catch { /* Keep the direct receipt link available. */ }
     } catch {
       setReviewRequired(true);
       setError("The purchase outcome is uncertain. Check your order history and contact support before trying again.");
@@ -168,15 +172,6 @@ export function PlanPurchase({ groups, signedIn, userId, walletBalance, nextPath
   return (
     <>
       <PaymentLoading textOnly={textOnly} show={pending} message="Processing your order..." />
-      <PaymentSuccess
-        textOnly={textOnly}
-        show={!!success}
-        title={success?.review ? (otpOfferId ? "Awaiting confirmation" : "Order under review") : "Order Complete"}
-        message={success?.review ? success.reviewMessage : `${success?.name} is now in your dashboard.`}
-        redirectUrl={`/dashboard/orders/${success?.id}`}
-        redirectDelay={otpOfferId && !success?.review ? 0 : 2500}
-      />
-
       {success && (
         <div className="card relative overflow-hidden p-7 sm:p-9">
           <div className="pointer-events-none absolute -right-16 -top-16 h-52 w-52 rounded-full bg-lav-100 blur-2xl" />
@@ -185,29 +180,17 @@ export function PlanPurchase({ groups, signedIn, userId, walletBalance, nextPath
           </span>}
           <h3 className="mt-5 text-2xl font-medium">{success.review ? (otpOfferId ? "Awaiting confirmation" : "Order needs review.") : "Order complete."}</h3>
           <p className="mt-2 max-w-md text-[0.9375rem] leading-relaxed text-ink-2">
-            {success.review ? <>{success.reviewMessage} </> : <><span className="font-semibold text-ink">{success.name}</span> is now in your dashboard. Open your order for delivery details and instructions. </>}
+            {success.review ? <>{success.reviewMessage} </> : <><span className="font-semibold text-ink">{success.name}</span> is ready. Opening your delivery details… </>}
             Order reference{" "}
             <span className="rounded-md bg-lav-50 px-1.5 py-0.5 font-mono text-[0.8125rem] text-lav-700">
               {success.reference}
             </span>
             .
           </p>
-          {success.guide && <ConfirmationGuide kind={success.guide} reference={success.reference} />}
-          <div className="mt-6 flex flex-col gap-2.5 sm:flex-row">
-            <Link href={`/dashboard/orders/${success.id}`} className="btn btn-primary">
-              {success.review ? "View order status" : "View order & instructions"}
-              {!textOnly && <ArrowRight className="h-4 w-4" />}
-            </Link>
-            {!success.review && (
-              <button
-                type="button"
-                onClick={() => setSuccess(null)}
-                className="btn btn-ghost"
-              >
-                Buy another
-              </button>
-            )}
-          </div>
+          <a href={`/dashboard/orders/${encodeURIComponent(success.id)}${success.review ? "" : "#delivery"}`} className="btn btn-primary mt-4 w-full">
+            {success.review ? "View order status" : otpOfferId ? "Open number & code" : "Open delivery details"}
+          </a>
+          {success.guide && !success.review && <ConfirmationGuide kind={success.guide} reference={success.reference} />}
         </div>
       )}
 

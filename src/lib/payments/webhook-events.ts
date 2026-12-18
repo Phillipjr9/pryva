@@ -139,6 +139,7 @@ export async function recentWebhookActivity(options: { sinceHours?: number } = {
     lastDeliveryAt: lastOfAll?.receivedAt ?? null,
     counts: byEvent,
     refusedSignatures: refused,
+    refusedSignaturesSampled: true,
     latest,
   };
 }

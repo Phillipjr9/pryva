@@ -67,6 +67,7 @@ vi.mock("@/lib/providers/accszone", () => {
   };
 });
 
+vi.mock("@/lib/platform/catalogue-guard", () => ({ guardCatalogue: async () => null }));
 const { GET } = await import("@/app/api/accounts/listings/route");
 const { clearMarketplaceCatalogCache } = await import("@/lib/services/accounts/marketplace-suppliers");
 const { clearManualCatalogCache } = await import("@/lib/services/accounts/manual-catalog");

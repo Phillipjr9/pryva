@@ -1,3 +1,4 @@
+import { registrationPaused } from "@/lib/services/sales-controls";
 import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { users } from "@/db/schema";
@@ -47,6 +48,7 @@ export async function POST(request: Request) {
 
     const limited = await checkAuthRateLimit(request, "signup");
     if (limited) return limited;
+    if (await registrationPaused()) return Response.json({ ok: false, error: "New registrations are temporarily paused. Please try again later." }, { status: 503 });
     // The honeypot. A real browser leaves this empty because no person can see
     // or tab to it. Answered with the same generic failure as any other bad
     // body so a bot cannot learn which field gave it away.

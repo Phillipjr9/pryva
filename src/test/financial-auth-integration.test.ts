@@ -218,6 +218,7 @@ beforeAll(async () => {
   await pg.exec(await readFile("migrations/0051_delivery_alerts.sql", "utf8"));
   await pg.exec(await readFile("migrations/0052_expiry_email.sql", "utf8"));
   await pg.exec(await readFile("migrations/0053_core_visibility.sql", "utf8"));
+  await pg.exec(await readFile("migrations/0054_emergency_controls.sql", "utf8"));
   database = drizzle(pg, { schema });
   mocks.db = database;
   [purchaseRoute, refundRoute, bankRoute, verifyBankRoute, googleRoute, signupRoute, contactRoute, deleteRoute, passwordRoute, sessionsRoute, autoRefund, giftPurchaseRoute, giftCheckRoute, giftRedeemRoute, topUpRoute, verifyTopUpRoute, webhookRoute, profileRoute, notificationsRoute, markReadRoute, logoutRoute, syncRoute, scheduledRoute, promoRoute, withdrawalRoute, adminWithdrawalRoute, integrity] = await Promise.all([
@@ -1424,23 +1425,23 @@ describe("Paystack top-up safety", () => {
     expect(await database.select().from(schema.paymentTopups)).toHaveLength(0);
   });
 
-  it("accepts inclusive ₦1 to ₦10,000,000 top-ups and sends the matching kobo amount", async () => {
+  it("accepts inclusive ₦100 to ₦10,000,000 top-ups and sends the matching kobo amount", async () => {
     mocks.initializePayment.mockImplementation(async ({ reference, amount }: { reference: string; amount: string }) => ({
       status: true,
       data: { reference, authorization_url: "https://checkout.paystack.com/safe", amount },
     }));
 
-    const minimum = await topUpRoute.POST(request("", { amount: 1 }));
+    const minimum = await topUpRoute.POST(request("", { amount: 100 }));
     const maximum = await topUpRoute.POST(request("", { amount: 10_000_000 }));
 
     expect(minimum.status).toBe(200);
     expect(maximum.status).toBe(200);
-    expect(mocks.initializePayment.mock.calls.map(([payload]) => payload.amount)).toEqual(["100", "1000000000"]);
-    expect((await database.select().from(schema.paymentTopups)).map((row) => row.amount).sort((a, b) => a - b)).toEqual([1, 10_000_000]);
+    expect(mocks.initializePayment.mock.calls.map(([payload]) => payload.amount)).toEqual(["10000", "1000000000"]);
+    expect((await database.select().from(schema.paymentTopups)).map((row) => row.amount).sort((a, b) => a - b)).toEqual([100, 10_000_000]);
   });
 
   it("rejects top-ups outside the amount limits and fractional naira before checkout", async () => {
-    for (const amount of [0, -1, 1.5, 10_000_001, Number.MAX_SAFE_INTEGER]) {
+    for (const amount of [0, -1, 1, 99, 100.5, 10_000_001, Number.MAX_SAFE_INTEGER]) {
       expect((await topUpRoute.POST(request("", { amount }))).status).toBe(400);
     }
     expect(mocks.initializePayment).not.toHaveBeenCalled();

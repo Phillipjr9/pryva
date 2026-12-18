@@ -70,7 +70,7 @@ describe("real Paystack top-up flow", () => {
     expect(screen.queryByText(/Funds added to your wallet/i)).toBeNull();
   });
 
-  it.each(["1", "10000000"])("lets the customer review a boundary top-up of ₦%s", (value) => {
+  it.each(["100", "10000000"])("lets the customer review a boundary top-up of ₦%s", (value) => {
     render(<PaystackTopUpFlow balance={0} userId={userId} onClose={vi.fn()} />);
     fireEvent.change(screen.getByLabelText("Amount (NGN)"), { target: { value } });
     fireEvent.click(screen.getByRole("button", { name: "Review details" }));

@@ -681,7 +681,7 @@ export default function HomePage() {
                   <ul className="space-y-3">
                     {[
                       "Review prices before checkout",
-                      "Wallet top-ups from ₦1",
+                      "Wallet top-ups from ₦100",
                       "Support for delivery issues",
                       "Prices fixed in Naira at checkout",
                     ].map((item) => (

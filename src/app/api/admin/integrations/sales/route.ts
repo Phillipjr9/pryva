@@ -35,7 +35,7 @@ export async function POST(request: Request) {
       if (!saved) return null;
       await tx.insert(adminAuditLog).values({ actorId: access.user.id, actorEmail: access.user.email,
         action: visibilitySwitch(key) ? (published(key, pause) ? "service.show" : "service.hide") : pause ? "sales.pause" : "sales.resume", targetType: "sales_control", targetId: key,
-        summary: visibilitySwitch(key) ? `${published(key, pause) ? "Published" : "Hid"} ${key.slice(5)}.` : `${pause ? "Paused" : "Resumed"} new purchases for ${key}.` });
+        summary: key === "emergency:signup" ? `${pause ? "Paused" : "Resumed"} new registrations.` : visibilitySwitch(key) ? `${published(key, pause) ? "Published" : "Hid"} ${key.slice(5)}.` : `${pause ? "Paused" : "Resumed"} new purchases for ${key}.` });
       return saved;
     });
     if (!updated) return error("Controls changed. Reload before making another change.", 409);

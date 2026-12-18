@@ -39,3 +39,11 @@ it.each(["current", "removed"])("rechecks a %s proxy selection without purchasin
   if (product === "current") expect(screen.getByLabelText(/Connection format/)).toHaveProperty("value", "3");
   expect(fetcher.mock.calls.some(([url]) => url.includes("purchase"))).toBe(false);
 });
+
+it("suggests the deposit minimum for a smaller shortfall without invalidating prior payments", () => {
+  startCheckoutReturn("buyer", "/dashboard/accounts", 35, {});
+  window.history.replaceState(null, "", "/dashboard/wallet#fund-order");
+  expect(suggestedFunding("buyer")).toBe("100");
+  rememberPaystackTopUp(localStorage, "buyer", { reference: ref, amount: 35 });
+  expect(readPendingPaystackTopUps(localStorage, "buyer")[0].amount).toBe(35);
+});

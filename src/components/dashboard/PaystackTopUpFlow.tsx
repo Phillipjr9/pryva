@@ -41,7 +41,7 @@ export function PaystackTopUpFlow({ balance, userId, onClose, testMode = false }
 
   function review(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!validAmount) { setError("Enter a whole-naira amount between ₦1 and ₦10,000,000."); return; }
+    if (!validAmount) { setError(`Enter a whole-naira amount between ₦${WALLET_TOPUP_MIN_NGN} and ₦${WALLET_TOPUP_MAX_NGN.toLocaleString("en-NG")}.`); return; }
     setError(null);
     setStage("review");
   }
@@ -116,8 +116,8 @@ export function PaystackTopUpFlow({ balance, userId, onClose, testMode = false }
         <label className={styles.field}>Amount (NGN)
           <input type="text" inputMode="numeric" autoComplete="off" value={amountText} onChange={(event) => { setAmountText(event.target.value); setError(null); }} placeholder="e.g. 5000" />
         </label>
-        <div className={styles.presets}>{[2000, 5000, 10000, 25000, 50000].map((preset) => <button type="button" className={styles.preset} key={preset} onClick={() => { setAmountText(String(preset)); setError(null); }}>{formatNaira(preset)}</button>)}</div>
-        <p className={styles.hint}>Minimum ₦1 · maximum ₦10,000,000 per top-up.</p>
+        <div className={styles.presets}>{[WALLET_TOPUP_MIN_NGN, 500, 1000, 2000, 5000, 10000].map((preset) => <button type="button" className={styles.preset} key={preset} onClick={() => { setAmountText(String(preset)); setError(null); }}>{formatNaira(preset)}</button>)}</div>
+        <p className={styles.hint}>Minimum {formatNaira(WALLET_TOPUP_MIN_NGN)} · maximum {formatNaira(WALLET_TOPUP_MAX_NGN)} per top-up.</p>
         {error && <p role="alert" className={styles.error}>{error}</p>}
         <div className={styles.actions}><button type="submit" className={`${styles.button} ${styles.primary}`}>Review details</button></div>
       </form>

@@ -1,5 +1,5 @@
 "use client";
-import { WALLET_TOPUP_MIN_NGN, WALLET_TOPUP_MAX_NGN } from "@/lib/payments/topup-limits";
+import { HISTORICAL_TOPUP_MIN_NGN, WALLET_TOPUP_MAX_NGN } from "@/lib/payments/topup-limits";
 
 import { prepareSelection, readCheckoutReturn } from "@/lib/payments/checkout-return";
 import { useEffect, useState } from "react";
@@ -15,7 +15,7 @@ type State = "verifying" | "credited" | "pending" | "failed";
 function confirmedReceipt(value: unknown, reference: string): Receipt | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   const receipt = value as Record<string, unknown>;
-  if (receipt.reference !== reference || typeof receipt.amount !== "number" || !Number.isSafeInteger(receipt.amount) || receipt.amount < WALLET_TOPUP_MIN_NGN || receipt.amount > WALLET_TOPUP_MAX_NGN ||
+  if (receipt.reference !== reference || typeof receipt.amount !== "number" || !Number.isSafeInteger(receipt.amount) || receipt.amount < HISTORICAL_TOPUP_MIN_NGN || receipt.amount > WALLET_TOPUP_MAX_NGN ||
       typeof receipt.balanceAfter !== "number" || !Number.isSafeInteger(receipt.balanceAfter) || receipt.balanceAfter < 0 ||
       typeof receipt.creditedAt !== "string" || !Number.isFinite(Date.parse(receipt.creditedAt))) return null;
   return { reference, amount: receipt.amount, balanceAfter: receipt.balanceAfter, creditedAt: receipt.creditedAt };

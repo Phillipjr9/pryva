@@ -24,6 +24,8 @@ beforeAll(async () => {
     CREATE TABLE admin_audit_log (id uuid, actor_id uuid, actor_email text, action text, target_type text, target_id text, summary text, created_at timestamptz);`);
   await pg.exec(await readFile("migrations/0049_sales_controls.sql", "utf8"));
   await pg.exec(await readFile("migrations/0053_core_visibility.sql", "utf8"));
+  await pg.exec("CREATE TABLE users (id serial primary key, name text)");
+  await pg.exec(await readFile("migrations/0054_emergency_controls.sql", "utf8"));
 }, 30000);
 afterAll(() => pg.close());
 beforeEach(async () => {
@@ -135,4 +137,25 @@ it("independently hides all core services, keeping purchase pauses and existing 
   await toggle("hide:stars", false);
   expect(await salesPaused("stars")).toBe(true);
   expect((await pg.query<{action: string}>("select action from admin_audit_log where target_id='hide:stars' order by created_at")).rows.map(row => row.action)).toEqual(["service.hide", "service.show", "service.hide", "service.show"]);
+});
+
+it("pauses only new claims and registrations, preserving earlier lane pauses", async () => {
+  const { registrationPaused } = await import("@/lib/services/sales-controls");
+  const claim = "insert into orders(service,product_slug,provider) values ('numbers','vn-ng','fleexa')";
+  await pg.exec(claim + "; insert into users(name) values ('existing')");
+  await toggle("social");
+  expect((await toggle("emergency:orders")).status).toBe(200);
+  expect(await salesPaused("otp")).toBe(true);
+  expect(await registrationPaused()).toBe(false);
+  await expect(pg.exec(claim)).rejects.toThrow(/paused/i);
+  await toggle("emergency:signup");
+  expect(await registrationPaused()).toBe(true);
+  await expect(pg.exec("insert into users(name) values ('new')")).rejects.toThrow(/paused/i);
+  await pg.exec("update users set name='changed'; update orders set status='delivered'");
+  await toggle("emergency:orders", false);
+  await pg.exec(claim);
+  expect(await salesPaused("social")).toBe(true);
+  expect(await registrationPaused()).toBe(true);
+  await toggle("emergency:signup", false);
+  await pg.exec("insert into users(name) values ('new')");
 });

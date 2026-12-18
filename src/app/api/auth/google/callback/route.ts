@@ -1,3 +1,4 @@
+import { registrationPaused } from "@/lib/services/sales-controls";
 import { randomBytes } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { cookies } from "next/headers";
@@ -101,6 +102,7 @@ export async function GET(request: Request) {
       return clearCookies(goToLogin("google-account-exists"));
     }
     if (!user) {
+      if (await registrationPaused()) return clearCookies(goToLogin("signup-paused"));
       const [existingEmail] = await db.select().from(users).where(eq(users.email, profile.email)).limit(1);
       if (existingEmail) return clearCookies(goToLogin("google-account-exists"));
 

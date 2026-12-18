@@ -298,3 +298,22 @@ describe("Paystack webhook", () => {
     expect(state.ledger).toHaveLength(0);
   });
 });
+
+it("bounds invalid-signature diagnostics without blocking a signed credit", async () => {
+  vi.useFakeTimers();
+  try {
+    vi.advanceTimersByTime(61000);
+    const events = await import("@/lib/payments/webhook-events");
+    const record = vi.spyOn(events, "recordWebhookEvent").mockResolvedValue(undefined);
+    const state = fakeDatabase();
+    const body = JSON.stringify(payload());
+    for (let i = 0; i < 15; i++) expect((await POST(request(body, "0".repeat(128)))).status).toBe(401);
+    expect(record).toHaveBeenCalledTimes(10);
+    expect(state.ledger).toHaveLength(0);
+    expect((await POST(request(body))).status).toBe(200);
+    expect(state.ledger).toHaveLength(1);
+    vi.advanceTimersByTime(61000);
+    await POST(request(body, "bad"));
+    expect(record).toHaveBeenLastCalledWith({event:null, signatureValid:false, outcome:"rejected_signature"});
+  } finally { vi.useRealTimers(); vi.restoreAllMocks(); }
+});

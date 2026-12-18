@@ -72,7 +72,7 @@ describe("homepage structure", () => {
 describe("homepage promises", () => {
   it("prices the page from the live catalogue, not from typed-in numbers", () => {
     expect(html).toContain("₦1,058"); // Nigeria number
-    expect(html).toContain("Wallet top-ups from ₦1");
+    expect(html).toContain("Wallet top-ups from ₦100");
   });
 
   /**

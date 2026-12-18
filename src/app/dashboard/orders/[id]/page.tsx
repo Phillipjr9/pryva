@@ -315,7 +315,7 @@ export default async function OrderDetailsPage({ params }: { params: Promise<{ i
 
           </div>
 
-          <div className="order-1 space-y-6 lg:order-2">
+          <div id="delivery" className="order-1 min-w-0 scroll-mt-24 space-y-6 lg:order-2">
             <OrderActions
               key={order.id}
               orderId={order.id}
