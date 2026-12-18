@@ -5,9 +5,10 @@ const runtime = vi.hoisted(() => ({
   configured: true,
   listings: [] as Record<string, unknown>[],
   error: null as Error | null,
-  price: { unitNgn: 2500, totalNgn: 2500, discountNgn: 0, profitNgn: 800 },
+  price: { fxSource: "live", unitNgn: 2500, totalNgn: 2500, discountNgn: 0, profitNgn: 800 },
 }));
 
+vi.mock("@/lib/services/accounts/marketplace-policy", () => ({ isMarketplaceCheckoutConfigured: () => true }));
 vi.mock("@/lib/platform/logger", () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
 }));
@@ -85,6 +86,7 @@ const MANUAL_LISTING = {
 };
 
 beforeEach(() => {
+  runtime.price.fxSource = "live";
   runtime.configured = true;
   runtime.listings = [API_LISTING, MANUAL_LISTING];
   runtime.error = null;
@@ -147,7 +149,8 @@ describe("what the storefront actually receives", () => {
     const empty = await (await GET(request())).json();
     expect(empty).toEqual({ configured: false, listings: [], meta: null });
 
-    runtime.configured = true;
+    runtime.price.fxSource = "live";
+  runtime.configured = true;
     const { MarketplaceError } = await import("@/lib/services/accounts/marketplace-suppliers");
     runtime.error = new MarketplaceError("busy", "rate_limit_exceeded", 429);
     const busy = await GET(request());
@@ -161,4 +164,12 @@ describe("what the storefront actually receives", () => {
     expect(down.status).toBe(502);
     expect(((await down.json()) as { error: string }).error).toBe("Could not load listings. Please try again shortly.");
   });
+});
+
+it("keeps estimates visible but disables buying when FX falls back", async () => {
+  for (const fx of ["live", "fallback"]) {
+    runtime.price.fxSource = fx;
+    const { listings } = await (await GET(request())).json();
+    expect(listings[0]).toMatchObject({ priceNgn: 2500, purchasable: fx === "live" });
+  }
 });

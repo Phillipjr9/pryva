@@ -91,7 +91,7 @@ export async function GET(request: NextRequest) {
           available: listing.available,
           fulfilment: listing.fulfilment,
           // API stock must cover the minimum basket; unknown is not buyable.
-          purchasable: checkoutEnabled && listing.available && listing.stock !== null && listing.stock >= listing.minQuantity,
+          purchasable: checkoutEnabled && breakdown.fxSource !== "fallback" && listing.available && listing.stock !== null && listing.stock >= listing.minQuantity,
         };
       }),
     );

@@ -1,3 +1,4 @@
+import { checkMargin, configuredFloor } from "@/lib/services/margin-guard";
 import { requireAdmin } from "@/lib/identity/auth";
 import { combinedCatalog } from "@/lib/services/accounts/marketplace-suppliers";
 import { priceMarketplaceListing } from "@/lib/services/accounts/marketplace-pricing";
@@ -20,7 +21,7 @@ export default async function Comparison() {
   const terms = [...new Set(flea?.flatMap(p => p.terms ? [p.terms] : []) ?? [])];
   return <main className="space-y-4 text-sm">
     <h1 className="text-2xl font-semibold">Supplier cost comparison</h1>
-    <p>Read only · Gross profit is retail less supplier cost, before fees and refunds. No automatic supplier changes.</p>
+    <p>Read only · Gross profit is retail less supplier cost, before fees and refunds. Gross margin floor: {Number((configuredFloor() * 100).toFixed(2))}%. No automatic supplier changes.</p>
     <section className={card}>
       <h2 className="text-lg font-semibold">Digital accounts</h2>
       <p>{accounts ? `${accounts.stale ? "Stale · " : ""}${accounts.partial ? "Partial · " : ""}${accounts.checkedAt}` : "Catalogue unavailable"}</p>
@@ -28,13 +29,22 @@ export default async function Comparison() {
       <p>{pairs.length} potential matches. Showing up to 30 largest gaps for one in-stock unit with matching title, warranty and delivery type. Verify country, age and included credentials before choosing.</p>
     </section>
     {await Promise.all(pairs.slice(0,30).map(async ({a,b,difference}) => {
-      const best = difference <= 0 ? a : b;
-      const price = await priceMarketplaceListing({ unitPriceUsd: best.priceUsd, quantity: 1, categoryTitle: best.category ?? undefined, subcategoryTitle: best.subcategory ?? undefined }).catch(() => null);
+      const estimates = await Promise.all([a,b].map(async (best) => {
+        const price = await priceMarketplaceListing({ unitPriceUsd: best.priceUsd, quantity: 1, categoryTitle: best.category ?? undefined, subcategoryTitle: best.subcategory ?? undefined }).catch(() => null);
+        const label = best === a ? "AccsZone" : "BulkAcc";
+        if (!price || price.fxSource === "fallback") return <p key={label}>{label}: unverified pricing · do not rely on this quote</p>;
+        const cost = Math.ceil(price.exactCostNgn);
+        const margin = checkMargin(price.totalNgn, cost);
+        const room = price.totalNgn - Math.ceil(price.totalNgn * configuredFloor()) - cost;
+        return <p key={label}>{label}: retail {money(price.totalNgn)} · FX {price.fxSource} · {margin.ok
+          ? `gross ${money(margin.marginNgn)} (${(100 * margin.marginRatio).toFixed(1)}%) · cost can rise ${money(Math.max(0, room))} before breaching floor`
+          : "Blocked by margin check"}</p>;
+      }));
       return <section className={card} key={a.slug}>
         <h3 className="font-semibold break-words">{a.title}</h3>
         <p>AccsZone ${a.priceUsd} · BulkAcc ${b.priceUsd}</p>
         <p>{difference ? `${difference < 0 ? "AccsZone" : "BulkAcc"} lower by $${(Math.abs(difference)/1e6).toFixed(6)}` : "Same cost"}</p>
-        <p>{price ? `Lower-cost estimate: retail ${money(price.totalNgn)} · gross profit ${money(price.profitNgn)} · FX ${price.fxSource}` : "Retail estimate unavailable"}</p>
+        {estimates}
       </section>;
     }))}
     <section className={card}>
