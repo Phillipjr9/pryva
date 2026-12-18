@@ -208,7 +208,6 @@ export function DashboardShell({
    */
   const groups = navGroups.map(group => ({ ...group, items: group.items.flatMap((item): NavItem[] => {
     if (item.nav === "inbox" && hidden.includes("email")) return [];
-    if (item.category === "topups" && hidden.includes("topups")) return hidden.includes("stars") ? [] : [{ nav: "topups", label: "Telegram Stars", href: "/dashboard/telegram-stars" }];
     if (item.category === "topups" && hidden.includes("stars")) return [{ ...item, label: "Digital top-ups" }];
     return hidden.includes(item.category ?? item.nav) ? [] : [item];
   }) }));

@@ -4,7 +4,6 @@ import { renderToStaticMarkup } from "react-dom/server";
 import StatusPage from "@/app/(site)/status/page";
 const auth = vi.hoisted(() => ({ current: vi.fn() }));
 vi.mock("@/lib/identity/auth", () => ({ requireAuthApi: auth.current }));
-import { GET as dataPlans } from "@/app/api/airtime/plans/route";
 import { financialActionsUnavailable } from "@/lib/platform/financial-environment";
 import { beginPurchase } from "@/lib/checkout/purchase";
 import { catalogRateLimiter, cleanupRateLimitStore } from "@/lib/platform/rate-limit";
@@ -12,15 +11,6 @@ import { catalogRateLimiter, cleanupRateLimitStore } from "@/lib/platform/rate-l
 afterEach(() => vi.unstubAllEnvs());
 
 describe("unavailable services", () => {
-  it("does not publish an unverified static data catalogue through the API", async () => {
-    auth.current.mockResolvedValueOnce(null).mockResolvedValueOnce({ id: "user" });
-    const unauthenticated = await dataPlans();
-    expect(unauthenticated.status).toBe(401);
-    const response = await dataPlans();
-    expect(response.status).toBe(503);
-    expect(await response.json()).not.toHaveProperty("plans");
-  });
-
   it("does not claim subscriptions or data have a verified ordering integration", () => {
     vi.stubEnv("DATABASE_URL", "postgres://mock.invalid/db");
     vi.stubEnv("VERCEL_ENV", "production");

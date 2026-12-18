@@ -16,9 +16,6 @@ describe("choosing services", () => {
     window.history.replaceState(null, "", "/dashboard/services");
     vi.stubGlobal("fetch", vi.fn().mockImplementation(async (url: string) => {
       const parsed = new URL(url, window.location.origin);
-      if (parsed.pathname === "/api/airtime/plans") return Response.json({
-        plans: [], checkedAt: "2026-11-12T12:00:00Z", stale: false, checkoutReason: "Checkout is not connected.",
-      });
       const feed = parsed.searchParams.get("feed");
       return Response.json({ ok: true, country: parsed.searchParams.get("country"), live: true, partial: false, items:
         feed === "social" ? [
@@ -60,13 +57,6 @@ describe("choosing services", () => {
     expect(screen.getAllByRole("heading", { name: "Nigeria rental" })).toHaveLength(3);
     expect(screen.queryByRole("heading", { name: "Nigeria" })).toBeNull();
 
-    fireEvent.click(screen.getByRole("button", { name: /All services/ }));
-    fireEvent.change(screen.getByRole("combobox", { name: "Service category" }), { target: { value: "data" } });
-    expect(screen.getByRole("heading", { level: 1, name: "Mobile data & airtime" })).toBeTruthy();
-    expect(screen.getByText(/Purchases are not available from this catalogue yet/)).toBeTruthy();
-    expect(await screen.findByText(/0 bundles · lowest price first/)).toBeTruthy();
-    expect(screen.queryByRole("heading", { name: "MTN 1GB" })).toBeNull();
-    expect(screen.queryByRole("heading", { name: "Airtel 1GB" })).toBeNull();
   });
 
   it("directs people looking for paid email accounts from Email OTP to the account marketplace", () => {

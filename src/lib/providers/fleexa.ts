@@ -1022,3 +1022,22 @@ export async function buyFleexaSms6(ref: string, accepted?: (id: string) => void
   return { requestId, number, priceNgn: paid ? Math.ceil(paid / 100) : null,
     expiresAt: pickString(row, [["expiresAt"], ["expires_at"], ["expire_at"]]) ?? new Date(Date.now() + 1200000).toISOString() };
 }
+
+/** Admin comparison only. Never treat a catalogue price as a purchase quote. */
+export async function nigeriaTravelCosts() {
+  if (!isFleexaConfigured()) throw new Error("Unconfigured");
+  const status = asRecord((await fleexaFetch("/esim/status")).data);
+  if (status.service !== "esim" || status.enabled !== true || status.currency !== "NGN") throw new Error("Unavailable");
+  const page = await fleexaFetch("/esim/catalog?scope=country&country=NG&type=data&sort=price&page=1&per_page=50");
+  if (!Array.isArray(page.data)) throw new Error("Invalid catalogue");
+  return page.data.slice(0, 50).flatMap(value => {
+    const row = asRecord(value);
+    const cost = fleexaPriceKobo(row);
+    if (!cost || row.currency !== "NGN" || row.country_code !== "NG" || row.type !== "data" || row.scope !== "country") return [];
+    const data = row.data_gb;
+    const days = row.validity_days;
+    const terms = typeof data === "number" && Number.isFinite(data) && data > 0 && typeof days === "number" && Number.isSafeInteger(days) && days > 0 && row.unlimited !== true
+      ? `${data} GB · ${days} days` : null;
+    return [{ terms, cost: cost / 100 }];
+  });
+}

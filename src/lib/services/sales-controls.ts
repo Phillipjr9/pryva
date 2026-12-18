@@ -1,5 +1,5 @@
 import { otpRoute } from "@/lib/services/numbers/otp-route";
-import { coreServices, launchOptions } from "./visibility";
+import { coreServices, launchOptions, retiredFamilies } from "./visibility";
 import "server-only";
 import { eq } from "drizzle-orm";
 import { db } from "@/db";
@@ -44,11 +44,12 @@ const defaults: Partial<Record<Lane, Source>> = {
   stars: "source:foxreload", topups: "source:foxreload", codes: "source:foxreload",
 };
 export function blocked(paused: readonly string[], lane: Lane, source = defaults[lane]) {
+  if (source === "source:foxreload" || ["stars", "codes", "topups"].includes(lane)) return true;
   const family = lane === "otp" ? "verification" : lane === "rentals" ? "numbers" : lane;
   if (paused.includes(`hide:${family}`) || paused.includes(lane)) return true;
   if (source) return paused.includes(source);
   if (lane === "accounts") return paused.includes("source:p1") && paused.includes("source:p2");
-  if (lane === "esim") return paused.includes("source:bitcall") && paused.includes("source:foxreload");
+  if (lane === "esim") return paused.includes("source:bitcall");
   return false;
 }
 // Always read at purchase time, never trust the cached directory or a browser flag.
@@ -81,9 +82,9 @@ export async function applySalesControls(entries: ServiceReadinessEntry[]) {
 }
 
 export function controlList() {
-  return Object.entries(switches).map(([key, label]) => {
+  return Object.entries(switches).filter(([key]) => !["source:foxreload", "codes"].includes(key) && !retiredFamilies.has(key.replace(/^(hide|show):/, ""))).map(([key, label]) => {
     const single = defaults[key as Lane];
-    const routes = key === "accounts" ? ["source:p1", "source:p2"] : key === "esim" ? ["source:bitcall", "source:foxreload"] : single ? [single] : [];
+    const routes = key === "accounts" ? ["source:p1", "source:p2"] : key === "esim" ? ["source:bitcall"] : single ? [single] : [];
     return { key, label, routes };
   });
 }

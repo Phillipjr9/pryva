@@ -7,7 +7,6 @@ import { CategorySelect } from "./CategorySelect";
 import { ServiceDirectory } from "./ServiceDirectory";
 import { SavedServices } from "./SavedServices";
 import Link from "next/link";
-import { DataPlansForm } from "@/app/dashboard/data/DataPlansForm";
 import { DigitalCategoryPicker } from "@/components/dashboard/DigitalCategoryPicker";
 import { useLiveServiceExplorer, type LiveState } from "@/components/dashboard/useLiveServiceExplorer";
 import { useDigitalExplorer } from "@/components/dashboard/useDigitalExplorer";
@@ -571,22 +570,6 @@ export function ServiceExplorer({
     <h1 className="text-2xl font-semibold tracking-tight">Marketplace</h1>
     <ServiceDirectory hidden={hidden} ranked={topCategories} readiness={readiness} choose={chooseCategory} browse={() => setBrowseAll(true)} />
     {savedServices}
-  </div>;
-  if (category === "data") return <div className="grid gap-5">
-    {rejectedNotice}
-    <div>
-      <h1 className="text-[1.375rem] font-semibold text-ink">Mobile data &amp; airtime</h1>
-      <p className="mt-2 text-meta text-ink-2">Browse current Nigerian data bundles by network, lowest published price first. Airtime listings are not connected yet. Purchases are not available from this catalogue yet.</p>
-    </div>
-    <button type="button" onClick={() => chooseCategory("all")} className="w-fit text-meta font-semibold text-lav-700 underline">Back to all services</button>
-    {selectedReadiness && !demo && selectedReadiness.state !== "buy" && selectedReadiness.state !== "free" ? (
-      <div role="note" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-white px-3.5 py-2.5 text-meta text-ink-2">
-        <span>{selectedReadiness.detail}</span>
-        <Link href={`/dashboard/support#ask=${encodeURIComponent(`When will ${selectedReadiness.label} be available to order?`)}`} className="shrink-0 font-semibold text-lav-700 underline underline-offset-2">Ask about it</Link>
-      </div>
-    ) : null}
-    {savedServices}
-    <DataPlansForm />
   </div>;
 
   return (

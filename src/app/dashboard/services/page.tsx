@@ -1,5 +1,4 @@
 import { storefrontHidden } from "@/lib/services/storefront";
-import { visibleItem } from "@/lib/services/visibility";
 import { applySalesControls } from "@/lib/services/sales-controls";
 import { topServices } from "@/lib/services/top-services";
 import type { Metadata } from "next";
@@ -9,14 +8,6 @@ import { MarketplaceHome } from "@/components/dashboard/MarketplaceHome";
 import { MarketplaceListings } from "@/components/dashboard/MarketplaceListings";
 import { explorerCategory, explorerCountry } from "@/lib/services/service-explorer";
 import { readServiceReadiness } from "@/lib/services/service-readiness";
-import { legacyBrandGiftCardSalesEnabled } from "@/lib/services/gift-cards/brand-readiness";
-import { legacyGiftCardItems } from "@/lib/services/gift-cards/explorer-items";
-import { financialActionsUnavailable } from "@/lib/platform/financial-environment";
-import { listedCodeOffers } from "@/lib/services/foxreload/code-orders";
-import { listedTopupOffers } from "@/lib/services/foxreload/topup-orders";
-import { listedEsimOffers } from "@/lib/services/foxreload/esim-orders";
-import { starsSalesConfigured } from "@/lib/services/foxreload/stars-orders";
-import { reviewedDigitalItems } from "@/lib/services/reviewed-digital-items";
 
 export const metadata: Metadata = { title: "Marketplace" };
 export const dynamic = "force-dynamic";
@@ -42,20 +33,13 @@ export default async function DashboardServicesPage({
   // Account coverage is not country-filtered, so do not pretend to carry it.
   if (category === "accounts") redirect("/dashboard/accounts");
   const hidden = await storefrontHidden();
-  if (category && hidden.includes(category)) redirect(category === "topups" && !hidden.includes("stars") ? "/dashboard/telegram-stars" : "/dashboard/services");
+  if (category && hidden.includes(category)) redirect("/dashboard/services");
   const readiness = (await applySalesControls(readServiceReadiness())).filter(entry => !hidden.includes(entry.id));
   const browse = next.has("browse");
   if (!category && !browse && (!country || explorerCountry(country))) {
     return <MarketplaceHome hidden={hidden} userId={user.id} initialCountry={country} readiness={readiness}
       ranked={await topServices()} />;
   }
-  const canSell = !financialActionsUnavailable();
-  const reviewed = reviewedDigitalItems(canSell ? [
-    ...listedCodeOffers().map(({ id, name, region }) => ({ id, name, region, kind: "codes" as const })),
-    ...listedTopupOffers().map(({ id, name, region }) => ({ id, name, region, kind: "topups" as const })),
-    ...listedEsimOffers().map(({ id, name, region }) => ({ id, name, region, kind: "esims" as const })),
-  ] : [], canSell && starsSalesConfigured());
-
   // An unrecognisable link value falls back to the picker rather than 404ing,
   // but the fallback must be visible: silently showing a different selection is
   // how somebody ends up ordering for the wrong country.
@@ -78,8 +62,6 @@ export default async function DashboardServicesPage({
       rejectedCountry={rejectedCountry}
       rejectedCategory={rejectedCategory}
       readiness={readiness}
-      reviewedItems={[...reviewed, ...legacyGiftCardItems(legacyBrandGiftCardSalesEnabled())].filter(item => visibleItem(hidden, item))}
-      enableDigitalCatalogue
     />
   );
 }

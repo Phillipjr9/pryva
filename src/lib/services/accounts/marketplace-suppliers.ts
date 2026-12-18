@@ -542,7 +542,7 @@ async function candidateCatalog(config: BrowseConfiguration): Promise<BrowseCata
  * the separate candidate with an explicit partial/stale marker instead of
  * hiding a healthy source. Checkout independently rechecks price and stock.
  */
-async function combinedCatalog(): Promise<BrowseCatalog> {
+export async function combinedCatalog(): Promise<BrowseCatalog> {
   const config = { primary: isBulkaccConfigured(), secondary: isAccsZoneConfigured() };
   // Reuse the same read if the complete snapshot rejects this candidate.
   let attempt: Promise<BrowseCatalog> | undefined;
@@ -653,11 +653,20 @@ async function pageInMemory(
   perPage: number,
   source: CatalogSource,
 ): Promise<{ listings: MarketplaceListing[]; meta: MarketplaceMeta; source: CatalogSource }> {
+  // Collapse only identical supplier records. Conflicting rows and different
+  // supplier slugs are not interchangeable, even if their titles match.
+  const seen = new Set<string>();
+  const unique = listings.filter(row => {
+    const key = JSON.stringify(row);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
   let filtered = query.inStockOnly
-    ? listings.filter((listing) => listing.available && (listing.stock === null
+    ? unique.filter((listing) => listing.available && (listing.stock === null
       ? listing.fulfilment === "manual"
       : listing.stock >= listing.minQuantity))
-    : listings;
+    : unique;
 
   if (query.categoryId) {
     const labels = new Set(filtered.map((listing) => listing.browseGroup ?? listing.group).filter(Boolean) as string[]);

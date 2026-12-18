@@ -24,7 +24,7 @@ export default async function IntegrationsPage() {
         <p className="mt-1 max-w-3xl text-sm leading-relaxed text-ink-2">Saved catalogue activity, not a live connection test. A refresh due after inactivity is normal. Fresh data does not guarantee stock or checkout.</p>
       </header>
       <nav aria-label="Supplier diagnostics" className="flex flex-wrap gap-3 text-meta font-semibold text-lav-700">
-        {[["suppliers", "Run live country & margin checks"], ["services", "Delivery history"], ["margin", "Pricing & margins"], ["stock", "Stock diagnostics"], ["foxreload", "Digital readiness"]].map(([path, title]) => (
+        {[["comparison", "Compare supplier costs"], ["suppliers", "Run live country & margin checks"], ["services", "Delivery history"], ["margin", "Pricing & margins"], ["stock", "Stock diagnostics"]].map(([path, title]) => (
           <Link key={path} href={`/admin/${path}`} prefetch={false} className="rounded-full border border-line bg-white px-4 py-2 hover:border-lav-300">{title}</Link>
         ))}
       </nav>

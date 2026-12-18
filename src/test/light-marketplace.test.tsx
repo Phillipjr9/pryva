@@ -16,9 +16,10 @@ it("lists the most ordered services before other categories without fetching inv
   vi.stubGlobal("fetch", fetcher);
   render(<ServiceExplorer initialCountry="ng" initialCategory={null} enableDigitalCatalogue topCategories={["social", "esim"]} />);
   expect(screen.queryByRole("combobox")).toBeNull();
-  for (const [name, path] of [["Temporary email inbox", "inbox"], ["Residential proxies", "proxies"], ["Telegram Stars →", "telegram-stars"]]) {
+  for (const [name, path] of [["Temporary email inbox", "inbox"], ["Residential proxies", "proxies"]]) {
     expect(screen.getByRole("link", { name }).getAttribute("href")).toBe(`/dashboard/${path}`);
   }
+  expect(screen.queryByRole("link", { name: /Telegram Stars/ })).toBeNull();
   const first = screen.getByRole("button", { name: "Social media boosts" });
   expect(screen.getByRole("heading", { name: "Featured services" })).toBeTruthy();
   const otp = screen.getByRole("button", { name: "SMS OTP verification" });

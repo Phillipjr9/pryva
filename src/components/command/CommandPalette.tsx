@@ -26,7 +26,6 @@ const COMMANDS: Command[] = [
   { id: "wallet", label: "Wallet", group: "Navigate", href: "/dashboard/wallet" },
   { id: "accounts", label: "Digital accounts", group: "Navigate", href: "/dashboard/accounts" },
   { id: "digital", label: "Subscriptions", group: "Navigate", href: "/dashboard/services?category=subscriptions" },
-  { id: "data", label: "Data plans", group: "Navigate", href: "/dashboard/data" },
   { id: "gift-cards", label: "Gift cards", group: "Navigate", href: "/dashboard/services?category=gift-cards" },
   { id: "pryva-gift-cards", label: "Pryva gift cards", group: "Manage", href: "/dashboard/gift-cards" },
   { id: "bulk", label: "Bulk orders", group: "Navigate", href: "/dashboard/bulk-orders" },

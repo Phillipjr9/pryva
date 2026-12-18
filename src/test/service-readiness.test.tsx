@@ -148,16 +148,11 @@ describe("the hub's arrangement", () => {
     expect(decodeURIComponent(link.getAttribute("href")!)).toContain("Residential proxies");
   });
 
-  it("explains an empty data catalogue and offers help without inventing listings or enabling checkout", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ plans: [], checkedAt: "2026-11-12T12:00:00Z", stale: false,
-      checkoutReason: "Purchase and delivery tracking are being connected." })));
+  it("does not request retired mobile inventory even for an old selection", () => {
+    const fetcher = vi.fn();
+    vi.stubGlobal("fetch", fetcher);
     render(<ServiceExplorer initialCountry="ng" initialCategory="data" readiness={readiness} />);
-    expect(screen.getByText(/Purchases are not available from this catalogue yet/)).toBeTruthy();
-    expect(screen.getByText(/Browse published Nigerian data plans and prices/i)).toBeTruthy();
-    expect(screen.getByText(/Checkout and delivery are not connected yet/i)).toBeTruthy();
-    const ask = screen.getByRole("link", { name: "Ask about it" });
-    expect(decodeURIComponent(ask.getAttribute("href")!)).toContain("Mobile data");
-    expect(await screen.findByText(/0 bundles · lowest price first/)).toBeTruthy();
+    expect(fetcher).not.toHaveBeenCalled();
     expect(screen.queryByRole("heading", { name: "MTN 1GB" })).toBeNull();
     expect(screen.queryByRole("button", { name: /buy|purchase|checkout/i })).toBeNull();
   });

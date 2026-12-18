@@ -1,6 +1,5 @@
 import { otpRoute } from "@/lib/services/numbers/otp-route";
 import "server-only";
-import { dataSnapshotKey, readDataSnapshot } from "@/lib/services/data/shared-catalogue";
 import { inArray } from "drizzle-orm";
 import { db } from "@/db";
 import { catalogSnapshots } from "@/db/schema";
@@ -9,8 +8,6 @@ import { persistentDatabaseConfigured } from "@/lib/platform/database-config";
 import { getBitcallBalance, isBitcallConfigured } from "@/lib/providers/bitcall";
 import { getFleexaBalance, isFleexaConfigured } from "@/lib/providers/fleexa";
 import { getSmmBalance, isSmmPanelConfigured, smmPanelApiUrlSetting } from "@/lib/providers/smm-panel";
-import { foxreloadCatalogueKey, isFoxreloadConfigured, probeFoxreloadAccount, readFoxreloadBrowseCategories } from "@/lib/providers/foxreload";
-import { isClubkonnectCatalogueConfigured } from "@/lib/providers/clubkonnect";
 import { isAccsZoneConfigured } from "@/lib/providers/accszone";
 import { isBulkaccConfigured } from "@/lib/providers/bulkacc";
 
@@ -29,10 +26,6 @@ export function monitoredFeeds() {
   const bitcall = `${process.env.BITCALL_KEY_ID?.trim() ?? ""}\0${process.env.BITCALL_API_SECRET?.trim() ?? ""}`;
   const fleexa = process.env.FLEEXA_API_KEY?.trim() ?? "";
   const primary = isBulkaccConfigured(), secondary = isAccsZoneConfigured();
-  let digitalKey = "";
-  if (isFoxreloadConfigured()) {
-    try { digitalKey = foxreloadCatalogueKey("categories"); } catch { /* invalid provider URL */ }
-  }
   return [
     otpRoute() === "fleexa" ? { id: "otp", name: "Fleexa", scope: "SMS6 verification", configured: isFleexaConfigured(), ttl: 30,
       key: key("fleexa-sms6:ng", fleexa),
@@ -64,14 +57,6 @@ export function monitoredFeeds() {
       key: key("boosts", `${smmPanelApiUrlSetting()}\0${process.env.SMM_PANEL_API_KEY?.trim() ?? ""}`),
       balance: async () => fundingMessage(await getSmmBalance()),
       refresh: async () => (await import("@/lib/services/boosts/smm-catalog")).readBoostSnapshot(true) },
-    { id: "digital", name: "FoxReload", scope: "Digital categories", configured: !!digitalKey, ttl: 300,
-      key: digitalKey, refresh: readFoxreloadBrowseCategories, balance: async () => {
-        const result = await probeFoxreloadAccount();
-        if (!result.active) return "Account inactive";
-        return result.funds.usd === "zero" ? "Low balance · 0 USD" : `USD funds: ${result.funds.usd}`;
-      } },
-    { id: "data", name: "ClubKonnect", scope: "Data plans", configured: isClubkonnectCatalogueConfigured(), ttl: 60,
-      key: dataSnapshotKey(), refresh: async () => ({ partial: (await readDataSnapshot()).stale }) },
     { id: "accounts", name: "Accounts marketplace", scope: "Complete listings", configured: primary || secondary, ttl: 300,
       key: `accounts:v2:${primary}:${secondary}`, refresh: async () => (await import("@/lib/services/accounts/marketplace-suppliers")).listMarketplaceCategories() },
   ];

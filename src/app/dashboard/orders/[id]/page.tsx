@@ -1,11 +1,10 @@
 import { storefrontHidden } from "@/lib/services/storefront";
-import { visibleDigital } from "@/lib/services/visibility";
 import { RentalMessages } from "@/components/dashboard/RentalMessages";
 import { OrderReport } from "@/components/support/OrderReport";
 import { readInstructions } from "@/lib/services/instruction-store";
 import { UsageGuide, orderGuide } from "@/components/purchase/UsageGuide";
 import { findGiftCardDenomination } from "@/lib/services/gift-cards/brand-catalog";
-import { newRentalLink, reorderLink } from "@/lib/services/reorder";
+import { newRentalLink } from "@/lib/services/reorder";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { requireUser } from "@/lib/identity/auth";
@@ -95,8 +94,6 @@ export default async function OrderDetailsPage({ params }: { params: Promise<{ i
     : null;
   const topupTerms = hasTerms ? quote?.terms : null;
   const hidden = await storefrontHidden();
-  const kind = order.productSlug === "digital-code" ? "codes" : ["direct-topup", "login-topup"].includes(order.productSlug) ? "topups" : null;
-  const buyAgain = (kind && !visibleDigital(hidden, order.productName, kind)) || (order.productSlug === "telegram-stars" && hidden.includes("stars")) || (order.service === "esim" && hidden.includes("esim")) ? null : reorderLink(order, quote?.productId);
 
   // Ask the delivery side how far this order has got, for boosts only. Best
   // effort: an unreachable panel leaves the stored status in place rather than
@@ -117,7 +114,7 @@ export default async function OrderDetailsPage({ params }: { params: Promise<{ i
         (order.service === "subscriptions" && order.productSlug.startsWith("rent-"))))
       ? order.expiresAt : null;
   const activeTerm = rentalEnd && rentalEnd.getTime() > now ? rentalEnd : null;
-  const plans = buyAgain ?? (order.service === "numbers" ? newRentalLink(order.productSlug)
+  const plans = (order.service === "numbers" ? newRentalLink(order.productSlug)
     : order.service === "proxies" ? "/dashboard/proxies" : order.service === "esim" ? "/dashboard/esim" : "/dashboard/services?category=subscriptions");
   const guide = orderGuide({ service: order.service, productSlug: order.productSlug, status, refundedAt: order.refundedAt });
   const custom = guide ? await readInstructions(guide, order.provider, order.productSlug, quote?.productId) : undefined;
@@ -258,7 +255,6 @@ export default async function OrderDetailsPage({ params }: { params: Promise<{ i
                     <p className="text-ink-2">Extension unavailable. {order.service === "numbers" ? "A new rental gives you a different number." : "A new purchase won’t extend this service."}</p>
                     {!hidden.includes(order.service) && <Link prefetch={false} className="btn btn-primary" href={plans}>View new plans and prices</Link>}
                   </div>}
-                  {buyAgain && !activeTerm && <Link prefetch={false} href={buyAgain} className="btn btn-primary">Buy again</Link>}
                 </div>
                 {order.service === "accounts" && status === "delivered" && !order.refundedAt && (
                   <p className="mt-3 text-meta text-ink-2">{order.warrantyUntil
@@ -266,7 +262,6 @@ export default async function OrderDetailsPage({ params }: { params: Promise<{ i
                     : "Warranty date not recorded. Support can check your coverage."}</p>
                 )}
                 <div id="order-help" className="scroll-mt-24"><OrderReport orderId={order.id} refunded={!!order.refundedAt || status === "refunded"} /></div>
-                {buyAgain && !activeTerm && <p className="mt-2 text-meta text-ink-3">Review current prices and availability before confirming a new purchase.</p>}
               </CardContent>
             </Card>
 

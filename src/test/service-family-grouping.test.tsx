@@ -86,20 +86,3 @@ it("keeps the same live app offer available in Virtual numbers & rentals and SMS
   expect(new URLSearchParams(window.location.search).get("country")).toBe("ng");
   expect(fetchMock.mock.calls.map(([url]) => new URL(url, "https://example.test").searchParams.get("feed")).sort()).toEqual(["numbers", "verification", "verification"]);
 });
-
-it("loads the live data catalogue inside the data category without unrelated feeds", async () => {
-  const timeout = vi.spyOn(AbortSignal, "timeout");
-  const fetchMock = vi.fn(async (url: string) => { void url; return ({ ok: true, json: async () => ({
-    plans: [{ id: "bundle-1", networkCode: "01", network: "MTN", name: "Live 1GB bundle", publishedAmountKobo: 50000 }],
-    checkedAt: "2026-11-11T20:00:00Z", stale: false, checkoutReason: "Checkout is being connected.",
-  }) }); });
-  vi.stubGlobal("fetch", fetchMock);
-  render(<ServiceExplorer initialCountry="us" initialCategory="data" enableDigitalCatalogue />);
-  expect(await screen.findByRole("heading", { name: "Live 1GB bundle" })).toBeTruthy();
-  expect(fetchMock).toHaveBeenCalledTimes(1);
-  expect(fetchMock.mock.calls[0][0]).toBe("/api/airtime/plans");
-  expect(timeout).toHaveBeenCalledWith(65_000);
-  expect(screen.queryByText(/Some live listings could not be loaded/)).toBeNull();
-  expect(screen.getByText(/Purchases are not available from this catalogue yet/)).toBeTruthy();
-  timeout.mockRestore();
-});

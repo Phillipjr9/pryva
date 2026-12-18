@@ -17,9 +17,11 @@ export const launchOptions = {
   prepaid: "Prepaid cards", subscriptions: "Digital subscriptions", data: "Mobile data & airtime",
   bulk: "Bulk orders", scheduled: "Scheduled orders",
 };
+// Ignore historical publish flags for discontinued supplier-only products.
+export const retiredFamilies = new Set(["data", "stars", "games", "gift-cards", "subscriptions", "prepaid", "topups"]);
 export function hiddenServices(flags: readonly string[]) {
-  const hidden = Object.keys(launchOptions).filter(id => !flags.includes(`show:${id}`));
-  hidden.push(...Object.keys(coreServices).filter(id => flags.includes(`hide:${id}`)));
+  const hidden = Object.keys(launchOptions).filter(id => retiredFamilies.has(id) || !flags.includes(`show:${id}`));
+  hidden.push(...Object.keys(coreServices).filter(id => retiredFamilies.has(id) || flags.includes(`hide:${id}`)));
   if (hidden.includes("bulk") && hidden.includes("scheduled")) hidden.push("tools");
   return hidden;
 }

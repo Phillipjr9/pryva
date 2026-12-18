@@ -1,8 +1,6 @@
 import "server-only";
-import { isClubkonnectConfigured, queryClubkonnectRequest, submitMobileRequest } from "@/lib/providers/clubkonnect";
-import { financialActionsUnavailable } from "@/lib/platform/financial-environment";
-import { startMobile, type MobilePorts, type MobileIntent } from "./mobile-orders";
-import { mobileWallet } from "./mobile-wallet";
+import { queryClubkonnectRequest } from "@/lib/providers/clubkonnect";
+import { type MobilePorts, type MobileIntent } from "./mobile-orders";
 
 /** Conservative candidate contract pending account-specific staging samples.
  * Retail belongs to the local order; never substitute it for airtime face value.
@@ -25,15 +23,4 @@ export function mobileLookup(totalNgn: number, timeoutMs = 20_000): MobilePorts[
     } else return null;
     return { requestId, intent, payload: { statuscode: r.statuscode, orderstatus: r.orderstatus } };
   };
-}
-
-/** Never pass the browser's request body as a funding quote. */
-export async function purchaseMobile(userId: string, requestId: string, intent: MobileIntent,
-  freshQuote: (intent: MobileIntent) => Promise<Parameters<typeof startMobile>[1] | null>) {
-  if (financialActionsUnavailable() || !isClubkonnectConfigured() || process.env.CLUBKONNECT_MOBILE_ENABLED !== "true") return "unavailable";
-  const quote = await freshQuote(intent);
-  if (!quote) return "unavailable";
-  return startMobile(intent, quote, {
-    ...mobileWallet(userId, requestId), submit: submitMobileRequest, lookup: mobileLookup(intent.totalNgn),
-  });
 }

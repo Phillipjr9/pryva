@@ -23,18 +23,18 @@ beforeEach(() => {
 });
 
 describe("shared service page", () => {
-  it("includes reviewed offers without embedding wallet gift-card management", async () => {
+  it("omits retired offers without embedding wallet gift-card management", async () => {
     const page = await DashboardServicesPage({ searchParams: Promise.resolve({ category: "gift-cards" }) });
     expect(mocks.auth).toHaveBeenCalledWith("/dashboard/services?category=gift-cards");
-    expect(page.props.reviewedItems.map((item: { name: string }) => item.name)).toEqual(["Steam Gift Card", "Telegram Stars"]);
+    expect(page.props.reviewedItems).toBeUndefined();
     expect(page.props.giftCardManager).toBeUndefined();
     expect(page.props.initialCategory).toBe("gift-cards");
   });
-  it("puts enabled legacy brand denominations into the shared catalogue", async () => {
+  it("ignores legacy brand switches", async () => {
     mocks.legacy.mockReturnValue(true);
     const page = await DashboardServicesPage({ searchParams: Promise.resolve({ category: "gift-cards" }) });
-    const offer = page.props.reviewedItems.find((item: { id: string }) => item.id === "legacy-gift-steam-usd-10");
-    expect(offer).toMatchObject({ category: "gift-cards", price: 16500, action: { href: "/dashboard/gift-cards/brand?denomination=steam-usd-10" } });
+    expect(page.props.enableDigitalCatalogue).toBeFalsy();
+    expect(mocks.legacy).not.toHaveBeenCalled();
   });
   it("skips offer construction on the directory even when selling is enabled", async () => {
     mocks.blocked.mockReturnValue(false);
@@ -47,7 +47,7 @@ describe("shared service page", () => {
   it("does not expose reviewed purchases in financially blocked environments", async () => {
     mocks.blocked.mockReturnValue(true);
     const page = await DashboardServicesPage({ searchParams: Promise.resolve({ browse: "1" }) });
-    expect(page.props.reviewedItems).toEqual([]);
+    expect(page.props.reviewedItems).toBeUndefined();
     expect(mocks.codes).not.toHaveBeenCalled();
     expect(mocks.stars).not.toHaveBeenCalled();
   });

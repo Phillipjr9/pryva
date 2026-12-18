@@ -40,7 +40,7 @@ it("checks source plus service, rejects stale edits and audits changes", async (
   expect((await toggle("source:bitcall")).status).toBe(200);
   expect((await toggle("esim", true, original?.revision)).status).toBe(409);
   expect(await salesPaused("esim", "source:bitcall")).toBe(true);
-  expect(await salesPaused("esim", "source:foxreload")).toBe(false);
+  expect(await salesPaused("esim", "source:foxreload")).toBe(true);
   expect(await salesPaused(["rentals", "otp"])).toBe(false);
   expect(await salesPaused("rentals")).toBe(false);
   expect((await toggle("esim")).status).toBe(200);
@@ -97,7 +97,7 @@ it("hides launch extras by default and lets admins publish without lifting a sal
   expect(await storefrontHidden()).toEqual(expect.arrayContaining(["bulk", "scheduled", "data", "gift-cards", "games", "prepaid", "subscriptions", "topups", "tools"]));
   expect((await toggle("codes")).status).toBe(200);
   expect((await toggle("show:gift-cards")).status).toBe(200);
-  expect(visibleDigital(await storefrontHidden(), "Amazon Gift Card", "codes")).toBe(true);
+  expect(visibleDigital(await storefrontHidden(), "Amazon Gift Card", "codes")).toBe(false);
   expect(await salesPaused("codes")).toBe(true);
   expect((await toggle("show:gift-cards", false)).status).toBe(200);
   expect(visibleDigital(await storefrontHidden(), "Amazon Gift Card", "codes")).toBe(false);
@@ -128,7 +128,7 @@ it("independently hides all core services, keeping purchase pauses and existing 
       await pg.exec("update orders set status='delivered'");
     }
     expect((await toggle(key, false)).status).toBe(200);
-    expect(await storefrontHidden()).not.toContain(id);
+    expect((await storefrontHidden()).includes(id)).toBe(id === "stars");
   }
   await toggle("stars");
   await toggle("hide:stars");

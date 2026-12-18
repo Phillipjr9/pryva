@@ -45,7 +45,6 @@ export function ServiceDirectory({ hidden = [], ranked, readiness, choose, brows
     {tiles(top)}
     <h2 className="mt-5 font-semibold text-ink">More services</h2>
     {tiles(SERVICE_IDS.filter(id => visible(id) && !top.includes(id)))}
-    {!hidden.includes("stars") && <Link href="/dashboard/telegram-stars" prefetch={false} className="mt-3 block rounded-2xl border border-line bg-white p-4 text-sm font-semibold text-lav-700">Telegram Stars →</Link>}
     <button type="button" className="btn btn-ghost mt-4 w-full" onClick={browse}>Browse and search all listings</button>
   </section>;
 }

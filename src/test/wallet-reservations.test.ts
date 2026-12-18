@@ -425,32 +425,6 @@ it("recovers a timed-out data order by authenticated lookup without resubmission
   expect(await account()).toMatchObject({ reserved: 0, balance: 49400 });
 });
 
-it.each(["data", "airtime"] as const)("runs %s through the transport, lookup and real ledger once", async kind => {
-  const { purchaseMobile } = await import("@/lib/services/data/mobile-supplier");
-  const common = { network: "01", phone: "08012345678", totalNgn: 600 };
-  const intent = kind === "data" ? { ...common, kind, product: "004" } : { ...common, kind, amount: 500 };
-  const quote = async () => ({ intent, costKobo: 50000, expiresAt: Date.now() + 60000, limits: { min: 100, max: 1000 } });
-  const requestId = randomUUID();
-  const fetcher = vi.fn(async (url: URL) => {
-    if (url.pathname !== "/APIQueryV1.asp") throw new Error("lost submission response");
-    return Response.json({ service: kind, requestid: url.searchParams.get("RequestID"), mobilenetwork: "01", mobilenumber: common.phone,
-      ...(kind === "data" ? { dataplan: "004" } : { amount: "500" }), statuscode: "200", orderstatus: "ORDER_COMPLETED" });
-  });
-  vi.stubGlobal("fetch", fetcher);
-  vi.stubEnv("CLUBKONNECT_USER_ID", "fixture");
-  vi.stubEnv("CLUBKONNECT_API_KEY", "fixture");
-  vi.stubEnv("CLUBKONNECT_MOBILE_ENABLED", "true");
-  try {
-    expect(await purchaseMobile(USER, requestId, intent, quote)).toBe("delivered");
-    expect(await purchaseMobile(USER, requestId, intent, quote)).toBe("not_claimed");
-    expect(fetcher).toHaveBeenCalledTimes(2);
-    const url = fetcher.mock.calls[0][0];
-    expect(url.pathname).toBe(kind === "data" ? "/APIDatabundleV1.asp" : "/APIAirtimeV1.asp");
-    expect(url.searchParams.get(kind === "data" ? "DataPlan" : "Amount")).toBe(kind === "data" ? "004" : "500");
-    expect(await account()).toMatchObject({ balance: 49400, reserved: 0 });
-  } finally { vi.unstubAllGlobals(); vi.unstubAllEnvs(); vi.stubEnv("DATABASE_URL", "postgres://embedded-test/db"); }
-});
-
 it("rotates old mobile holds without resubmission and keeps mismatches reserved", async () => {
   const { mobileWallet } = await import("@/lib/services/data/mobile-wallet");
   const { sweepMobileOrders } = await import("@/lib/services/data/mobile-recovery");
