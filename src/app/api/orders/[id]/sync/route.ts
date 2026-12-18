@@ -38,7 +38,7 @@ export async function GET(
   if (!order) return Response.json({ ok: false, error: "Order not found" }, { status: 404 });
   const summary = new URL(request.url).searchParams.get("view") === "dashboard";
   const headers = { "Cache-Control": "private, no-store" };
-  function result(data: { ok: true; otpCode: string | null; status: string; synced: boolean; lastMessage?: string | null }, refunded = false) {
+  function result(data: { ok: true; otpCode: string | null; status: string; synced: boolean; refundDetected?: boolean; lastMessage?: string | null }, refunded = false) {
     if (!summary) return Response.json(data, { headers });
     const closed = refunded || !order.expiresAt || order.expiresAt.getTime() <= Date.now() || !["active", "delivered"].includes(data.status);
     const state = closed ? "closed" : data.otpCode?.trim() ? "ready" : data.synced && data.status === "active" ? "waiting" : "unavailable";
@@ -66,6 +66,7 @@ export async function GET(
 
   try {
     let code: string | null = null;
+    let supplierRefunded = false;
     let upstreamStatus = "pending";
     let lastMessage: string | null = null;
 
@@ -73,6 +74,7 @@ export async function GET(
       // One read per supplier, shared with the nightly sweep, so the page and the
       // sweep can never disagree about whether a code arrived.
       const read = await readNumberCode(order);
+      supplierRefunded = read.supplierRefunded === true;
       code = read.code;
       lastMessage = read.message;
       upstreamStatus = read.status;
@@ -124,6 +126,7 @@ export async function GET(
       otpCode: updates.otpCode ?? order.otpCode,
       status: updates.status ?? order.status,
       lastMessage,
+      ...(supplierRefunded ? { refundDetected: true } : {}),
       synced: true,
     });
   } catch (error) {

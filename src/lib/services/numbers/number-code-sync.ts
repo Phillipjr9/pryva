@@ -26,6 +26,7 @@ import { deliveryWindowMs } from "@/lib/services/registry";
  */
 
 export type NumberCodeRead = {
+  supplierRefunded?: boolean;
   code: string | null;
   message: string | null;
   /** `delivered` once a code exists; `cancelled`/`expired` when it never will. */
@@ -67,6 +68,7 @@ export async function readNumberCode(order: {
 
   const result = await checkFleexaSms(reference);
   return {
+    ...(result.status === "refunded" && !result.code ? { supplierRefunded: true } : {}),
     code: result.code,
     message: result.message,
     status: normalise(result.status, Boolean(result.code)),

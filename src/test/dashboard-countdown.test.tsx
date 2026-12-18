@@ -59,14 +59,14 @@ describe("hydration-safe order countdowns", () => {
     expect(closed).not.toContain("Resend code");
   });
 
-  it("only offers a refund request for an eligible single-number plan", () => {
+  it("only schedules automatic refund checks for an eligible single-number plan", () => {
     const props = { orderId: "order-4", status: "active", expiresAt, amount: 500, referenceCode: "ref", otpCode: null, service: "numbers", initialNow };
-    expect(renderToStaticMarkup(<OrderActions {...props} />)).not.toContain("Refund this order");
+    expect(renderToStaticMarkup(<OrderActions {...props} />)).not.toContain("We’ll check automatically");
     const eligible = renderToStaticMarkup(<OrderActions {...props} singleNumberRefundCandidate />);
-    expect(eligible).toContain("Refund this order");
+    expect(eligible).toContain("We’ll check automatically");
     expect(eligible).toContain("final delivery status");
-    expect(renderToStaticMarkup(<OrderActions {...props} status="expired" singleNumberRefundCandidate />)).toContain("Refund this order");
-    expect(renderToStaticMarkup(<OrderActions {...props} otpCode="123456" singleNumberRefundCandidate />)).not.toContain("Refund this order");
+    expect(renderToStaticMarkup(<OrderActions {...props} status="expired" singleNumberRefundCandidate />)).toContain("Checking for a late code");
+    expect(renderToStaticMarkup(<OrderActions {...props} otpCode="123456" singleNumberRefundCandidate />)).not.toContain("We’ll check automatically");
   });
 
   it("does not call an order without an expiry window closed", () => {

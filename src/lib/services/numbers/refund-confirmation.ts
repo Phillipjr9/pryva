@@ -17,7 +17,7 @@ export async function confirmNumberRefund(order: {
   id: string;
   provider: string | null;
   providerRequestId: string | null;
-}): Promise<"refundable" | "delivered" | "unconfirmed"> {
+}): Promise<"refundable" | "supplier_refunded" | "delivered" | "unconfirmed"> {
   if (!order.provider || !isNumberProvider(order.provider) || !order.providerRequestId) return "unconfirmed";
   try {
     const result = await readNumberCode({ provider: order.provider, providerRequestId: order.providerRequestId });
@@ -27,6 +27,7 @@ export async function confirmNumberRefund(order: {
           eq(orders.providerRequestId, order.providerRequestId), inArray(orders.status, ["active", "expired"]), isNull(orders.refundedAt), isNull(orders.otpCode))).returning({ id: orders.id });
       return saved ? "delivered" : "unconfirmed";
     }
+    if (result.supplierRefunded) return "supplier_refunded";
     if (result.status === "expired" || result.status === "cancelled") return "refundable";
     return "unconfirmed";
   } catch {

@@ -2,6 +2,7 @@
 
 import { DeliveryCopy } from "./DeliveryCopy";
 import { useEffect, useState, useRef } from "react";
+import { AutomaticRefund } from "./AutomaticRefund";
 import Link from "next/link";
 
 import { formatNaira } from "@/lib/services/catalog";
@@ -58,9 +59,7 @@ export function OrderActions({
   const checkNow = useRef<() => void>(() => {});
   const [cooldown, setCooldown] = useState(0);
   const [checking, setChecking] = useState(false);
-  const [refunding, setRefunding] = useState(false);
-  const [refundError, setRefundError] = useState<string | null>(null);
-  const [refundedNow, setRefundedNow] = useState(false);
+  const [refundDetected, setRefundDetected] = useState(false);
   // Use the server timestamp for the first render; switch to the browser clock
   // in the interval after hydration.
   const [remaining, setRemaining] = useState<string | null>(() => timeLeft(expiresAt, initialNow));
@@ -103,6 +102,7 @@ export function OrderActions({
         if (!data.ok) throw new Error();
         setUnavailable(data.synced === false && !data.otpCode);
         if (data.otpCode) setLiveOtp(data.otpCode);
+        else if (data.refundDetected && singleNumberRefundCandidate) setRefundDetected(true);
         if (data.status && data.status !== settledStatus) setSettledStatus(data.status);
       } catch {
         if (!cancelled) setUnavailable(true);
@@ -127,30 +127,7 @@ export function OrderActions({
       document.removeEventListener("visibilitychange", resume);
       clearInterval(interval);
     };
-  }, [orderId, isLiveProvider, settledStatus, liveWindowOpen, expiresAt]);
-
-  async function requestRefund() {
-    if (refunding) return;
-    setRefunding(true);
-    setRefundError(null);
-    try {
-      const response = await fetch(`/api/orders/${encodeURIComponent(orderId)}/refund`, {
-        method: "POST",
-      });
-      const data = (await response.json()) as { ok?: boolean; error?: string };
-      if (response.ok && data.ok) {
-        setRefundedNow(true);
-        return;
-      }
-      // Not eligible yet (window still open) and not eligible at all (a rental)
-      // both arrive here; the server's wording is the honest answer either way.
-      setRefundError(data.error ?? "The refund didn't go through. Please contact support.");
-    } catch {
-      setRefundError("The refund didn't go through. Please contact support.");
-    } finally {
-      setRefunding(false);
-    }
-  }
+  }, [orderId, isLiveProvider, settledStatus, liveWindowOpen, expiresAt, singleNumberRefundCandidate]);
 
   async function requestResend() {
     if (resending) return;
@@ -289,29 +266,10 @@ export function OrderActions({
       </div>
 
       <div className="rounded-[1.5rem] border border-lav-200 bg-gradient-to-br from-lav-50 to-white p-5">
-        {refundedNow || settledStatus === "refunded" ? (
-          <p className="mt-2 flex items-center gap-2 text-[0.8125rem] text-ink-2">
-
-            This order is marked refunded. Check wallet activity for the recorded refund.
-          </p>
+        {settledStatus === "refunded" ? (
+          <p role="status">Refunded · Check your wallet activity.</p>
         ) : isSelfRefundCandidate(settledStatus, singleNumberRefundCandidate, liveOtp) ? (
-          <div className="mt-2">
-            <p className="text-[0.8125rem] leading-relaxed text-ink-2">
-              No code arrived? After the delivery window, you can request a refund. We must confirm
-              the final delivery status and matching payment before {formatNaira(amount)} can be returned to your wallet.
-            </p>
-            <button
-              type="button"
-              onClick={requestRefund}
-              disabled={refunding}
-              className="btn btn-ghost mt-3 disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              {refunding ? "Requesting refund…" : "Refund this order"}
-            </button>
-            {refundError && (
-              <p role="alert" className="mt-2 text-meta font-medium text-rose-600">{refundError}</p>
-            )}
-          </div>
+          <AutomaticRefund orderId={orderId} amount={amount} due={refundDetected || settledStatus === "expired" || expired} noExpiry={!expiresAt} />
         ) : active || settledStatus === "review" || settledStatus === "processing" ? (
           <p className="mt-2 flex items-center gap-2 text-[0.8125rem] text-ink-2">
 

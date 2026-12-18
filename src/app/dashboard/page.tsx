@@ -1,3 +1,4 @@
+import { isUndeliveredSingleNumber } from "@/lib/services/refund-policy";
 import { BrandIcon } from "@/components/BrandIcon";
 import { Search } from "@/components/icons";
 import { ServiceGlyph } from "@/components/ServiceGlyph";
@@ -150,7 +151,7 @@ export default async function DashboardOverviewPage() {
         logger.warn("Loyalty progress could not be read");
         return null;
       }),
-      db.select({ ...liveFields, service: orders.service, quantity: orders.quantity }).from(orders)
+      db.select({ ...liveFields, duration: orders.duration, service: orders.service, quantity: orders.quantity }).from(orders)
         .where(and(eq(orders.userId, user.id), isNull(orders.refundedAt), or(
           inArray(orders.status, ["pending", "processing", "review", "preparing"]),
           and(eq(orders.status, "active"), or(gt(orders.expiresAt, new Date(now)), isNull(orders.expiresAt))),
@@ -170,6 +171,7 @@ export default async function DashboardOverviewPage() {
       region: order.region ?? "",
       amount: order.amount,
       hasCode: !!order.otpCode?.trim(),
+      autoRefund: waiting.some(row => row.id === order.id && isUndeliveredSingleNumber(row)),
       expiresAt: order.expiresAt ? new Date(order.expiresAt).toISOString() : null,
       createdAt: new Date(order.createdAt).toISOString(),
     }));

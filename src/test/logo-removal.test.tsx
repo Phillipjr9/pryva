@@ -45,7 +45,7 @@ describe("brand presentation", () => {
   it("renders the mark and the name in the lockup", () => {
     const html = decodeURIComponent(renderToStaticMarkup(<BrandLockup size="md" />));
     expect(html).toContain("/images/brand/pryva-mark.png");
-    expect(html).toContain("Pryva");
+    expect(html.replace(/<[^>]+>/g, "").trim()).toBe("PryvaLogs");
     expect(html).toContain('aria-label="PryvaLogs home"');
 
     const markOnly = decodeURIComponent(renderToStaticMarkup(<BrandMark size="sm" />));

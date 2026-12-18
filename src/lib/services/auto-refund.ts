@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { and, eq, inArray, isNull, lte, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, lte, or, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { orders, users, walletReservations, walletTransactions } from "@/db/schema";
 import { cancelUpstream } from "@/lib/services/fulfillment";
@@ -22,24 +22,10 @@ import { isUndeliveredSingleNumber, SINGLE_NUMBER_WINDOW } from "@/lib/services/
  * refund: recovering our cost is our problem, the customer's money is theirs.
  */
 export async function processAutoRefunds(limit = 100, deadline = Infinity): Promise<{ refunded: number; cancelled: number }> {
-  const cutoff = new Date(Date.now() - deliveryWindowMs("numbers"));
-  const eligible = and(
-    inArray(orders.status, ["active", "expired"]),
-    eq(orders.service, "numbers"),
-    eq(orders.duration, SINGLE_NUMBER_WINDOW),
-    isNull(orders.otpCode),
-    isNull(orders.refundedAt),
-    lte(orders.createdAt, cutoff),
-  );
+
+  const eligible = and(overdueNumbers(), sql`NOT EXISTS (SELECT 1 FROM ${walletReservations} WHERE ${walletReservations.orderId} = ${orders.id} AND ${walletReservations.status} = 'review')`);
   const candidates = await db.select().from(orders).where(eligible)
     .orderBy(sql`${orders.refundCheckedAt} ASC NULLS FIRST`, orders.createdAt, orders.id).limit(limit);
-  // A review hold means the supplier may already have taken the money. Refunding
-  // automatically there would pay the customer for a purchase we funded, so those
-  // rows are left for a human even though their order status looks refundable.
-  const reviewed = new Set(
-    (await db.select({ orderId: walletReservations.orderId }).from(walletReservations)
-      .where(eq(walletReservations.status, "review"))).map((row) => row.orderId),
-  );
   let refunded = 0;
   let cancelled = 0;
 
@@ -48,7 +34,7 @@ export async function processAutoRefunds(limit = 100, deadline = Infinity): Prom
     // Belt and braces: the SQL already encodes this, but a future edit to the
     // query should not silently widen what gets an automatic refund.
     if (!isUndeliveredSingleNumber(candidate)) continue;
-    if (reviewed.has(candidate.id)) continue;
+
 
     try {
       // Mark before network I/O, so an unavailable or slow supplier cannot
@@ -56,7 +42,8 @@ export async function processAutoRefunds(limit = 100, deadline = Infinity): Prom
       const [stillEligible] = await db.update(orders).set({ refundCheckedAt: new Date() })
         .where(and(eq(orders.id, candidate.id), eligible)).returning({ id: orders.id });
       if (!stillEligible) continue;
-      if (await confirmNumberRefund(candidate) !== "refundable") continue;
+      const confirmation = await confirmNumberRefund(candidate);
+      if (confirmation !== "refundable" && confirmation !== "supplier_refunded") continue;
       const claimed = await db.transaction(async (tx) => {
         const [row] = await tx.update(orders)
           .set({ status: "refunded", refundedAt: new Date() })
@@ -95,6 +82,7 @@ export async function processAutoRefunds(limit = 100, deadline = Infinity): Prom
 
       if (!claimed) continue;
       refunded++;
+      if (confirmation === "supplier_refunded") continue;
 
       try {
         if (await cancelUpstream(claimed)) cancelled++;
@@ -116,4 +104,16 @@ export async function processAutoRefunds(limit = 100, deadline = Infinity): Prom
   }
 
   return { refunded, cancelled };
+}
+
+export function overdueNumbers() {
+  const cutoff = new Date(Date.now() - deliveryWindowMs("numbers"));
+  return and(
+    inArray(orders.status, ["active", "expired"]),
+    eq(orders.service, "numbers"),
+    eq(orders.duration, SINGLE_NUMBER_WINDOW),
+    isNull(orders.otpCode),
+    isNull(orders.refundedAt),
+    or(lte(orders.expiresAt, new Date()), and(isNull(orders.expiresAt), lte(orders.createdAt, cutoff))),
+  );
 }

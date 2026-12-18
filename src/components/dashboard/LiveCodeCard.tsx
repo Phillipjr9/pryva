@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { AutomaticRefund } from "./AutomaticRefund";
 import { DeliveryCopy } from "./DeliveryCopy";
 import Link from "next/link";
 
@@ -13,6 +14,7 @@ export type LiveCode = {
   region: string;
   amount: number;
   hasCode: boolean;
+  autoRefund?: boolean;
   suffix?: string;
   expiresAt: string | null;
   createdAt: string;
@@ -229,6 +231,7 @@ export function LiveCodeCard({ codes, initialNow, rentals = false }: { codes: Li
               )}
             </div>
 
+            {expired && !rentals && waiting && code.autoRefund && <AutomaticRefund orderId={code.id} amount={code.amount} due />}
             {!expired && (!rentals && waiting && code.expiresAt ? <DeliveryWatch id={code.id} expiresAt={code.expiresAt} /> : <PrivateDelivery id={code.id} />)}
 
             <div className="mt-3 flex items-center justify-between gap-3">

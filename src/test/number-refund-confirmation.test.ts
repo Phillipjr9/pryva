@@ -107,3 +107,35 @@ describe("final number delivery confirmation", () => {
     expect((await database.select().from(schema.walletTransactions)).filter((entry) => entry.type === "refund")).toHaveLength(1);
   });
 });
+
+it("recognises a Fleexa refund behind a numeric response code, credits once and never re-cancels", async () => {
+  const row = await order({ provider: "fleexa", providerRequestId: "sms6:abc", createdAt: new Date(Date.now()-60000), expiresAt: new Date(Date.now()-1000) });
+  vi.stubEnv("FLEEXA_API_KEY", "fixture");
+  const send = vi.fn(async () => Response.json({data:{requestId:"abc",code:200,status:"REFUNDED"}}));
+  vi.stubGlobal("fetch",send);
+  try {
+    expect(await processAutoRefunds()).toEqual({ refunded:1, cancelled:0 });
+    expect(await processAutoRefunds()).toEqual({ refunded:0, cancelled:0 });
+    expect((await database.select().from(schema.users))[0].walletBalance).toBe(11000);
+    expect((await database.select().from(schema.orders).where(eq(schema.orders.id,row.id)))[0].status).toBe("refunded");
+    expect(mocks.cancel).not.toHaveBeenCalled();
+    const alerts = await database.select().from(schema.notifications).where(eq(schema.notifications.targetId, row.id));
+    expect(alerts.filter(alert => alert.type === "order_refund")).toHaveLength(1);
+    expect(send).toHaveBeenCalledTimes(1);
+  } finally { vi.unstubAllGlobals(); vi.unstubAllEnvs(); }
+});
+
+vi.mock("@/lib/identity/auth", () => ({ getCurrentUser: async () => ({ id: USER }) }));
+it("credits a confirmed early SMS6 refund through the owned order endpoint only once", async () => {
+  const { POST } = await import("@/app/api/orders/[id]/refund/route");
+  const row = await order({provider:"fleexa",providerRequestId:"sms6:early",createdAt:new Date(),expiresAt:new Date(Date.now()+600000)});
+  vi.stubEnv("FLEEXA_API_KEY", "fixture");
+  vi.stubGlobal("fetch",vi.fn(async () => Response.json({data:{request_id:"early",refunded:true}})));
+  const check = () => POST(new Request("https://pryva.test/api/orders/"+row.id+"/refund", {method:"POST",headers:{host:"pryva.test",origin:"https://pryva.test","x-forwarded-proto":"https"}}),{params:Promise.resolve({id:row.id})});
+  try {
+    expect(await (await check()).json()).toMatchObject({ok:true,balance:11000});
+    expect(await (await check()).json()).toMatchObject({settled:true});
+    expect((await database.select().from(schema.walletTransactions)).filter(r => r.type === "refund")).toHaveLength(1);
+    expect(mocks.cancel).not.toHaveBeenCalled();
+  } finally { vi.unstubAllGlobals(); vi.unstubAllEnvs(); }
+});

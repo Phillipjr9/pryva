@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+const refresh = vi.hoisted(() => vi.fn());
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
 import { afterEach, it, expect, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { OrderActions } from "@/components/dashboard/OrderActions";
@@ -28,4 +30,19 @@ it("limits manual checks and displays a newly received code without a reload", a
   await act(async () => { fireEvent.click(screen.getByText("Check now")); });
   expect(fetcher).toHaveBeenCalledTimes(2);
   expect(screen.getByText("Copy code")).toBeTruthy();
+});
+
+it("checks automatically at zero and retries a pending refund without a click", async () => {
+  vi.useFakeTimers();
+  const send = vi.fn().mockResolvedValueOnce(Response.json({pending:true},{status:409})).mockResolvedValueOnce(Response.json({ok:true}));
+  vi.stubGlobal("fetch",send);
+  const now = Date.now();
+  render(<OrderActions {...props} otpCode={null} singleNumberRefundCandidate initialNow={now} expiresAt={new Date(now+2000).toISOString()} />);
+  expect(send).not.toHaveBeenCalled();
+  await act(async () => { await vi.advanceTimersByTimeAsync(2000); });
+  await act(async () => { await vi.advanceTimersByTimeAsync(5); });
+  expect(send).toHaveBeenCalledWith("/api/orders/sample/refund",expect.objectContaining({method:"POST"}));
+  await act(async () => { await vi.advanceTimersByTimeAsync(45000); });
+  expect(screen.getByText(/Refunded · Check/)).toBeTruthy();
+  expect(send).toHaveBeenCalledTimes(2);
 });

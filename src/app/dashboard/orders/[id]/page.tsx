@@ -317,7 +317,7 @@ export default async function OrderDetailsPage({ params }: { params: Promise<{ i
 
           <div id="delivery" className="order-1 min-w-0 scroll-mt-24 space-y-6 lg:order-2">
             <OrderActions
-              key={order.id}
+              key={`${order.id}:${status}:${!!order.otpCode}`}
               orderId={order.id}
               status={status}
               expiresAt={order.expiresAt ? new Date(order.expiresAt).toISOString() : null}

@@ -19,7 +19,7 @@ type Size = "xs" | "sm" | "md" | "lg" | "xl";
 const MARK_PX: Record<Size, number> = { xs: 26, sm: 34, md: 42, lg: 52, xl: 72 };
 const TEXT_CLASS: Record<Size, string> = {
   xs: "text-[0.9375rem]",
-  sm: "text-[1.125rem]",
+  sm: "text-[1.25rem]",
   md: "text-[1.35rem]",
   lg: "text-[1.7rem]",
   xl: "text-[2.2rem]",
@@ -78,12 +78,12 @@ export function BrandLockup({
       {showName && (
         <span
           className={cn(
-            "font-semibold tracking-[-0.02em]",
+            "font-sans font-extrabold whitespace-nowrap leading-tight tracking-[-0.045em]",
             TEXT_CLASS[size],
             tone === "light" ? "text-white" : "text-ink",
           )}
         >
-          PryvaLogs
+          Pryva<span className={tone === "light" ? "text-lav-200" : "text-lav-700"}>Logs</span>
         </span>
       )}
     </span>

@@ -1,3 +1,6 @@
+import { db } from "@/db";
+import { orders } from "@/db/schema";
+import { overdueNumbers } from "@/lib/services/auto-refund";
 import { requireAdmin } from "@/lib/identity/auth";
 import { RefundsConsole } from "@/components/admin/RefundsConsole";
 
@@ -14,6 +17,8 @@ export const dynamic = "force-dynamic";
  */
 export default async function AdminRefundsPage() {
   await requireAdmin();
+  const pending = await db.select({ reference: orders.reference, checked: orders.refundCheckedAt })
+    .from(orders).where(overdueNumbers()).orderBy(orders.createdAt).limit(10);
   return (
     <div className="space-y-6">
       <div>
@@ -23,6 +28,18 @@ export default async function AdminRefundsPage() {
           customer&rsquo;s wallet immediately.
         </p>
       </div>
+      {pending.length > 0 && (
+        <section className="rounded-xl border border-line p-4 text-sm">
+          <h2 className="font-semibold">Overdue OTP orders · oldest 10</h2>
+          <p className="my-2 text-ink-2">No code recorded. These may include review holds. Verify delivery and payment before taking action.</p>
+          {pending.map(row => (
+            <div key={row.reference} className="flex flex-wrap justify-between gap-2 py-1">
+              <strong>{row.reference}</strong>
+              <span>{row.checked ? `Last sweep: ${row.checked.toISOString().slice(0, 16).replace("T", " ")} UTC` : "Not yet swept"}</span>
+            </div>
+          ))}
+        </section>
+      )}
       <RefundsConsole />
     </div>
   );

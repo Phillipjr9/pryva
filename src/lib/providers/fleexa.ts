@@ -382,10 +382,18 @@ export async function checkFleexaSms(requestId: string): Promise<FleexaSmsCode> 
     const id = requestId.slice(5);
     const response = await fleexaFetch(`/sms6/check/${encodeURIComponent(id)}`);
     const row = response.data ? asRecord(response.data) : response;
-    const returned = pickString(row, [["requestId"], ["request_id"]]);
-    if (returned && returned !== id) throw new FleexaError("Mismatched activation", 502, "SERVICE_RESPONSE_INVALID");
-    const code = pickString(row, [["sms_code"]])?.trim() || null;
-    const status = pickString(row, [["code"], ["status"]])?.toLowerCase() ?? "pending";
+    const ids = [row.requestId, row.request_id, row.activation_id, response.requestId, response.request_id, response.activation_id];
+    if (ids.some(value => value != null && String(value) !== id)) throw new FleexaError("Mismatched activation", 502, "SERVICE_RESPONSE_INVALID");
+    const code = pickString(row, [["sms_code"], ["smsCode"], ["otp"]])?.trim() || pickString(response, [["sms_code"]])?.trim() || null;
+    // A numeric envelope code must not mask an explicit refund status. A late
+    // SMS or evidence of delivery always wins over a conflicting refund flag.
+    const states = [row.status, row.code, row.state, response.status, response.code]
+      .filter(v => typeof v === "string").map(v => String(v).trim().toLowerCase());
+    const refunded = states.includes("refunded") || row.refunded === true || row.is_refunded === true ||
+      String(row.refund_status ?? "").trim().toLowerCase() === "refunded";
+    const delivered = states.some(s => ["delivered", "received", "completed"].includes(s)) || !!pickString(row, [["sms_text"]])?.trim();
+    const status = delivered ? "received" : refunded ? "refunded" :
+      states.find(s => ["waiting", "pending", "active", "expired", "cancelled", "canceled"].includes(s)) ?? "pending";
     return { status: code ? "received" : status, code, message: code ? pickString(row, [["sms_text"]]) : null, raw: row };
   }
   const res = await fleexaFetch(`/sms4/check/${encodeURIComponent(requestId)}`);
