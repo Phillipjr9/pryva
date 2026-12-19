@@ -356,3 +356,17 @@ it("SMS6 honours Unix expiry and keeps leading zeroes on immediate SMS",async()=
   vi.stubGlobal("fetch",async()=>Response.json({data:{requestId:123,phoneNumber:"+2348000000000",expires_at:expiry,smsCode:"001234"}}));
   expect(await buyFleexaSms6("sms6:901:wa")).toMatchObject({code:"001234",expiresAt:new Date(expiry*1000).toISOString()});
 });
+
+it.each([{status:"expired"},{status:"pending"},{refunded:true},{months:1},{expires_at:"invalid"},{expiresAt:1000000000},{phone:"unavailable"}])("retains the paid rental ID but rejects conflicting activation %j", async detail => {
+  const send = vi.fn(async () => Response.json({data:{rental_id:"rent-1",phone:"+2348000000000",...detail}}));
+  vi.stubGlobal("fetch",send);
+  const accepted = vi.fn();
+  await expect(buyFleexaRental({area:"ng",months:2},accepted)).rejects.toMatchObject({code:"INCOMPLETE_RECEIPT"});
+  expect(accepted).toHaveBeenCalledWith("rent-1");
+  expect(send).toHaveBeenCalledTimes(1);
+});
+it("uses the earliest confirmed rental deadline with Unix seconds or milliseconds", async () => {
+  const end = Math.floor(Date.now()/1000)+86400*30;
+  vi.stubGlobal("fetch",async()=>Response.json({data:{rental_id:"rent-1",phone:"+2348000000000",months:"1",expires_at:end,end_date:(end+3600)*1000}}));
+  expect((await buyFleexaRental({area:"ng",months:1})).expiresAt).toBe(new Date(end*1000).toISOString());
+});

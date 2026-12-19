@@ -597,11 +597,27 @@ export async function buyFleexaRental(params: {
   if (rentalId) await onAccepted?.(rentalId);
   if (!rentalId || !number) throw new FleexaError("Provider receipt is incomplete and needs reconciliation", 502, "INCOMPLETE_RECEIPT");
 
+  // Never turn an explicit refusal or elapsed deadline into a fresh paid month.
+  const states = [res.status, data.status, data.state, data.code].map(v => String(v).trim().toLowerCase());
+  const months = params.months ?? 1;
+  if (states.some(v => ["expired", "cancelled", "canceled", "refunded", "failed", "rejected", "pending", "processing", "inactive"].includes(v)) ||
+      data.refunded === true || data.active === false || !/^\+?\d{6,15}$/.test(number) ||
+      (data.months != null && String(data.months) !== String(months))) {
+    throw new FleexaError("Conflicting rental receipt", 502, "INCOMPLETE_RECEIPT");
+  }
+  const deadlines = [data.expiresAt, data.expire_at, data.expires_at, data.end_date, data.valid_until]
+    .filter(value => value != null).map(value => {
+      const raw = String(value).trim();
+      const time = /^\d{10}$/.test(raw) ? Number(raw) * 1000 : /^\d{13}$/.test(raw) ? Number(raw) :
+        /^\d{4}-\d{2}-\d{2}(?:[T ].*)?$/.test(raw) ? Date.parse(raw) : NaN;
+      if (!(time > Date.now())) throw new FleexaError("Invalid rental deadline", 502, "INCOMPLETE_RECEIPT");
+      return time;
+    });
   return {
     rentalId,
     number,
-    months: params.months ?? 1,
-    expiresAt: pickString(data, [["expiresAt"], ["expire_at"], ["expires_at"], ["end_date"], ["valid_until"]]),
+    months,
+    expiresAt: deadlines.length ? new Date(Math.min(...deadlines)).toISOString() : null,
     raw: data,
   };
 }
