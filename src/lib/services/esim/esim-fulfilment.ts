@@ -62,6 +62,12 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 type EsimRow = Pick<Order, "id" | "status" | "providerRequestId" | "esimIccid">;
 
+function pendingActivation(row: EsimRow) {
+  return and(eq(orders.id, row.id), eq(orders.status, "processing"), isNull(orders.refundedAt),
+    eq(orders.provider, ESIM_PROVIDER), eq(orders.service, "esim"), eq(orders.providerRequestId, row.providerRequestId!),
+    row.esimIccid ? eq(orders.esimIccid, row.esimIccid) : isNull(orders.esimIccid));
+}
+
 function terminal(status: BitcallEsimOrder["status"]): boolean {
   return ["failed", "cancelled", "refunded", "refund_pending", "requires_review"].includes(status);
 }
@@ -74,25 +80,37 @@ function terminal(status: BitcallEsimOrder["status"]): boolean {
  */
 async function activationFor(order: BitcallEsimOrder): Promise<EsimDelivery | null> {
   const iccid = order.iccids[0];
-  if (!iccid) return null;
+  if (!iccid || order.iccids.length !== 1) return null;
   const profile = await getBitcallEsimProfile(iccid);
-  if (!profile.activationCode) return null;
+  const activationCode = profile.activationCode?.trim();
+  if (profile.iccid !== iccid || !activationCode || activationCode.length > 1200 ||
+      !/^LPA:1\$[^$\s]+\$[^$\s]+(?:\$[^\s]*)?$/.test(activationCode)) return null;
+  if (["expired", "cancelled", "canceled", "refunded", "failed", "deleted", "revoked"].includes(profile.status?.trim().toLowerCase() ?? "")) return null;
+  // The QR is authoritative. Omit a conflicting optional install link.
+  let installUrl: string | null = null;
+  if (profile.appleInstallUrl) {
+    try {
+      const link = new URL(profile.appleInstallUrl);
+      const codes = link.searchParams.getAll("carddata");
+      if (link.origin === "https://esimsetup.apple.com" && !link.username && !link.password &&
+          link.pathname === "/esim_qrcode_provisioning" && codes.length === 1 && codes[0] === activationCode) installUrl = link.href;
+    } catch { /* Keep the validated QR. */ }
+  }
   return {
     provider: ESIM_PROVIDER,
     providerRequestId: order.orderId ?? "",
-    iccid: profile.iccid || iccid,
-    activationCode: profile.activationCode,
-    installUrl: profile.appleInstallUrl ?? null,
+    iccid, activationCode, installUrl,
   };
 }
 
 /** Poll one provider order until its profile is readable, or the budget runs out. */
 export async function waitForEsimDelivery(providerOrderId: string, budgetMs = ESIM_POLL_BUDGET_MS): Promise<EsimDelivery | "pending" | "refused"> {
   const deadline = Date.now() + budgetMs;
-  let order: BitcallEsimOrder | null = null;
   do {
+    let order: BitcallEsimOrder | null = null;
     try {
       order = await getBitcallEsimOrder(providerOrderId);
+      if (order.orderId !== providerOrderId) return "pending";
     } catch (error) {
       // Reading back is free and safe to retry; a read failure says nothing
       // about the purchase.
@@ -190,7 +208,7 @@ export async function completeEsimOrder(row: EsimRow): Promise<Completion> {
   if (row.status !== "processing" || !row.providerRequestId) return { kind: "pending" };
 
   const result = await waitForEsimDelivery(row.providerRequestId, 8_000);
-  if (result === "pending") {
+  if (result === "pending" || (result !== "refused" && row.esimIccid && row.esimIccid !== result.iccid)) {
     // Too old and still not delivered: leave it visible to an operator rather
     // than polling forever.
     if (await expireStale(row)) return { kind: "refused", order: (await reload(row.id))! };
@@ -201,7 +219,7 @@ export async function completeEsimOrder(row: EsimRow): Promise<Completion> {
     const [failed] = await db
       .update(orders)
       .set({ status: "review", reconciliationNote: "Supplier did not deliver this eSIM purchase." })
-      .where(and(eq(orders.id, row.id), eq(orders.status, "processing")))
+      .where(and(pendingActivation(row)))
       .returning();
     return { kind: "refused", order: failed ?? (await reload(row.id))! };
   }
@@ -218,7 +236,7 @@ export async function completeEsimOrder(row: EsimRow): Promise<Completion> {
           esimActivationCode: result.activationCode,
           esimInstallUrl: result.installUrl,
         })
-        .where(and(eq(orders.id, row.id), eq(orders.status, "processing")))
+        .where(and(pendingActivation(row)))
         .returning();
       if (!order) throw new AlreadyCompleted();
 
@@ -261,8 +279,9 @@ export async function completeEsimOrder(row: EsimRow): Promise<Completion> {
         status: "review",
         reconciliationNote: "eSIM delivered but the wallet hold could not be settled; review before charging or releasing.",
       })
-      .where(and(eq(orders.id, row.id), eq(orders.status, "processing")))
+      .where(and(pendingActivation(row)))
       .returning();
+    if (!unpaid) return { kind: "pending" };
     const hold = await openHoldFor(row.id);
     if (hold) {
       await holdForReview({
@@ -301,7 +320,7 @@ async function expireStale(row: EsimRow): Promise<boolean> {
   const [moved] = await db
     .update(orders)
     .set({ status: "review", reconciliationNote: "eSIM was bought but no profile arrived; nothing was charged." })
-    .where(and(eq(orders.id, row.id), eq(orders.status, "processing"), lt(orders.createdAt, cutoff)))
+    .where(and(pendingActivation(row), lt(orders.createdAt, cutoff)))
     .returning();
   return Boolean(moved);
 }
