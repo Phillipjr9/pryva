@@ -353,8 +353,8 @@ describe("referral abuse", () => {
     await seedUser(REFEREE, "invited@example.com");
     const code = await refLib.codeForUser(REFERRER);
     await refLib.attributeReferral({ refereeId: REFEREE, code });
-    await database.insert(orders).values({
-      reference: "ORD-REF",
+    const [order] = await database.insert(orders).values({
+      reference: "ORD-REF", providerCostNgn: 5000, otpCode: "123456",
       userId: REFEREE,
       service: "numbers",
       productSlug: "netflix-otp",
@@ -365,7 +365,8 @@ describe("referral abuse", () => {
       amount: 10_000,
       status: "active",
       provider: "pryva",
-    });
+    }).returning();
+    await database.insert(schema.walletTransactions).values({ userId:REFEREE, orderId:order.id, type:"debit", amount:10000, balanceAfter:0, reference:"DEBIT-REF", description:"Fixture" });
     return code;
   }
 

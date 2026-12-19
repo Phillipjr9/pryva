@@ -74,9 +74,9 @@ export function ReferralProgram({ code, link, earned, invited, pending, percent,
                Your invite link
             </h2>
             <p className="mt-1 max-w-xl text-[0.875rem] leading-relaxed text-ink-2">
-              When someone joins with your link and their first order is delivered, you earn{" "}
+              When someone joins with your link and their first qualifying order is delivered, you earn up to{" "}
               <strong className="text-ink">{percent}%</strong> of that order in your wallet — up to{" "}
-              <strong className="text-ink">{formatNaira(capNgn)}</strong>. Once per friend.
+              <strong className="text-ink">{formatNaira(capNgn)}</strong>. Once per friend. Limited to order gross profit. Refunds and eSIMs are excluded. Single-use numbers require a received code.
             </p>
           </div>
           <div className="text-right">

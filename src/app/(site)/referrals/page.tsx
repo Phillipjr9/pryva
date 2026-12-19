@@ -6,11 +6,11 @@ import { formatNaira } from "@/lib/services/catalog";
 
 export const metadata: Metadata = {
   title: "Referral program — earn wallet credit",
-  description: `Invite friends to PryvaLogs and earn ${DEFAULT_REWARD_PERCENT}% of their first order, up to ${formatNaira(DEFAULT_REWARD_CAP_NGN)}, paid straight into your wallet.`,
+  description: `Invite friends to PryvaLogs and earn up to ${DEFAULT_REWARD_PERCENT}% of their first qualifying order, up to ${formatNaira(DEFAULT_REWARD_CAP_NGN)}, paid straight into your wallet.`,
   alternates: { canonical: "/referrals" },
   openGraph: {
     title: "Earn wallet credit by referring friends | PryvaLogs",
-    description: `Share your invite link. When a friend's first order is delivered, you earn ${DEFAULT_REWARD_PERCENT}% back — up to ${formatNaira(DEFAULT_REWARD_CAP_NGN)}.`,
+    description: `Share your invite link. When a friend's first qualifying order is delivered, you earn up to ${DEFAULT_REWARD_PERCENT}% back — up to ${formatNaira(DEFAULT_REWARD_CAP_NGN)}.`,
     url: "/referrals",
   },
 };
@@ -31,21 +31,21 @@ const steps = [
   {
     n: "03",
     icon: Check,
-    title: "They place their first order",
-    body: "Once your friend's first order is delivered, the reward is calculated automatically. A pending or refunded order does not qualify.",
+    title: "They place their first qualifying order",
+    body: "Once your friend's first qualifying order is delivered, the reward is calculated automatically. A pending or refunded order does not qualify.",
   },
   {
     n: "04",
     icon: Wallet,
     title: "Credit lands in your wallet",
-    body: `You earn ${DEFAULT_REWARD_PERCENT}% of their first order's value, up to ${formatNaira(DEFAULT_REWARD_CAP_NGN)} per person. Spend it on any service.`,
+    body: `You earn up to ${DEFAULT_REWARD_PERCENT}% of their first qualifying order's value, up to ${formatNaira(DEFAULT_REWARD_CAP_NGN)} per person. Spend it on any service.`,
   },
 ];
 
 const faqs = [
   {
     q: "How much do I earn per referral?",
-    a: `${DEFAULT_REWARD_PERCENT}% of your friend's first delivered order, up to a maximum of ${formatNaira(DEFAULT_REWARD_CAP_NGN)} per person.`,
+    a: `Up to ${DEFAULT_REWARD_PERCENT}% of your friend's first qualifying order, up to a maximum of ${formatNaira(DEFAULT_REWARD_CAP_NGN)} per person.`,
   },
   {
     q: "When does the reward arrive?",
@@ -57,7 +57,7 @@ const faqs = [
   },
   {
     q: "What counts as a qualifying order?",
-    a: "Any delivered order — numbers, eSIM, accounts or any other service. A pending or refunded order does not count.",
+    a: "A paid order with confirmed costs and a positive margin. Single-use numbers require a received code. Pending orders, refunds and eSIMs do not qualify. Rewards cannot exceed the order’s gross profit.",
   },
   {
     q: "Can I withdraw the reward as cash?",
@@ -65,7 +65,7 @@ const faqs = [
   },
   {
     q: "Is there a limit to how many friends I can invite?",
-    a: "No. You can invite as many people as you like. Each friend earns you one reward after their first delivered order.",
+    a: "No. You can invite as many people as you like. Each friend earns you one reward after their first qualifying order.",
   },
 ];
 
@@ -81,8 +81,8 @@ export default function ReferralsPage() {
               <span className="text-display italic text-lav-700">Earn wallet credit.</span>
             </h1>
             <p className="mx-auto mt-5 max-w-xl text-[1rem] leading-relaxed text-ink-2">
-              Share your unique invite link. When a friend joins and their first order is delivered,{" "}
-              <strong className="text-ink">{DEFAULT_REWARD_PERCENT}%</strong> of that order lands in
+              Share your unique invite link. When a friend joins and their first qualifying order is delivered,{" "}
+              <strong className="text-ink">up to {DEFAULT_REWARD_PERCENT}%</strong> of that order lands in
               your wallet — up to{" "}
               <strong className="text-ink">{formatNaira(DEFAULT_REWARD_CAP_NGN)}</strong> per person.
             </p>
