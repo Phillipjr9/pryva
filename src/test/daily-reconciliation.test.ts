@@ -408,3 +408,30 @@ describe("the nightly job", () => {
     expect(route).not.toContain("result.breaks");
   });
 });
+
+it("distinguishes deposit, duplicate debit and supplier refund evidence without adjusting wallets", async () => {
+  await seedDay();
+  const [order] = await database.select().from(orders);
+  await database.update(walletTransactions).set({orderId:order.id}).where(eq(walletTransactions.type,"debit"));
+  expect(await reconciliation.transactionExceptions()).toEqual([]);
+  await database.delete(walletTransactions).where(eq(walletTransactions.type,"credit"));
+  await database.insert(walletTransactions).values({userId:USER,orderId:order.id,type:"debit",amount:1000,reference:"EXTRA",balanceAfter:3000,description:"Fixture"});
+  await database.update(orders).set({status:"refunded",supplierRefundObservedAt:new Date()});
+  expect((await reconciliation.transactionExceptions()).map(row=>row.issue)).toEqual(expect.arrayContaining([
+    "Completed deposit · no linked entry", "Multiple linked debits", "Supplier refund observed · customer credit incomplete",
+  ]));
+  expect((await database.select().from(users))[0].walletBalance).toBe(4000);
+});
+
+it("separates an expired paid OTP from an unverified supplier return after wallet credit", async () => {
+  await seedDay();
+  const { SINGLE_NUMBER_WINDOW } = await import("@/lib/services/refund-policy");
+  const [order] = await database.update(orders).set({provider:"fleexa",duration:SINGLE_NUMBER_WINDOW,status:"expired"}).returning();
+  await database.update(walletTransactions).set({orderId:order.id}).where(eq(walletTransactions.type,"debit"));
+  expect(await reconciliation.transactionExceptions()).toMatchObject([{priority:2}]);
+  await database.update(orders).set({status:"refunded"});
+  await database.insert(walletTransactions).values({userId:USER,orderId:order.id,type:"refund",amount:1000,reference:"RETURN",balanceAfter:5000,description:"Fixture"});
+  expect(await reconciliation.transactionExceptions()).toMatchObject([{priority:3}]);
+  await database.update(orders).set({supplierRefundObservedAt:new Date()});
+  expect(await reconciliation.transactionExceptions()).toEqual([]);
+});

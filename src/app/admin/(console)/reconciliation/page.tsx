@@ -5,7 +5,7 @@ import { db } from "@/db";
 import { orders, paymentTopups, withdrawals, walletReservations, walletTransactions } from "@/db/schema";
 import { sql, and, asc, eq, inArray, isNotNull, lte, or } from "drizzle-orm";
 import { ageHours, ageSeverity, formatAge, type AgeSeverity } from "@/lib/admin/reconciliation-queue";
-import { ledgerBreaks, recentReconciliationRuns } from "@/lib/payments/daily-reconciliation";
+import { transactionExceptions, ledgerBreaks, recentReconciliationRuns } from "@/lib/payments/daily-reconciliation";
 
 export const dynamic = "force-dynamic";
 
@@ -110,7 +110,7 @@ function Section({
 export default async function AdminReconciliationPage() {
   await requireAdmin("/admin/reconciliation");
 
-  const [processingWithdrawals, pendingWithdrawals, unresolvedOrders, flaggedOrders, pendingTopups, dailyRuns, breaks, holds] =
+  const [processingWithdrawals, pendingWithdrawals, unresolvedOrders, flaggedOrders, pendingTopups, dailyRuns, breaks, holds, exceptions] =
     await Promise.all([
       db
         .select({
@@ -178,6 +178,7 @@ export default async function AdminReconciliationPage() {
         .from(walletReservations).where(or(eq(walletReservations.status, "review"),
           and(eq(walletReservations.status, "held"), lte(walletReservations.expiresAt, new Date()))))
         .orderBy(asc(walletReservations.createdAt)).limit(LIST_LIMIT + 1),
+      transactionExceptions().catch(() => null),
     ]);
 
   // Fetch evidence for this page only. Never match by product, amount or time alone.
@@ -237,6 +238,20 @@ export default async function AdminReconciliationPage() {
         </div>
       </div>
 
+      <section className="rounded-xl border border-line p-4 text-sm">
+        <h2 className="font-semibold">Transaction checks</h2>
+        <p className="text-ink-2">Latest 2,000 orders and 2,000 completed deposits · up to 15 per group. Amounts show original values, not amounts owed. Verify historical and bulk payments before acting.</p>
+        {exceptions === null ? <p>Checks unavailable. Try again later.</p> : !exceptions.length ? <p>No exceptions found in this window.</p> :
+          ["Wallet mismatches", "Delivery review", "Supplier confirmation missing"].map((title, index) => {
+            const items = exceptions.filter(row => row.priority === index + 1);
+            return items.length > 0 && <div key={title} className="mt-4">
+              <h3 className="font-semibold">{title}</h3>
+              {items.map(row => <div key={`${row.reference}:${row.issue}`} className="flex flex-wrap justify-between gap-2 border-b border-line py-2">
+                <span className="break-all">{row.reference} · {formatNaira(row.amount)}</span><span>{row.issue}</span>
+              </div>)}
+            </div>;
+          })}
+      </section>
       <section className="rounded-xl border border-line p-4 text-sm">
         <h2 className="font-semibold">Paystack fees · last 30 days</h2>
         <p>{fees.known ? `₦${(fees.kobo / 100).toLocaleString("en-NG", { minimumFractionDigits: 2 })}` : "No fees reported"} · Coverage: {fees.known} of {fees.total} completed top-ups.</p>
