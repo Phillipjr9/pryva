@@ -78,6 +78,16 @@ describe("final number delivery confirmation", () => {
     expect(await processAutoRefunds()).toEqual({ refunded: 0, cancelled: 0 });
     expect(mocks.activation).not.toHaveBeenCalled();
   });
+  it("shares a short provider-read lease between scheduled workers and retries after expiry", async () => {
+    await order();
+    mocks.activation.mockResolvedValue(activation("pending"));
+    await Promise.all([processAutoRefunds(), processAutoRefunds()]);
+    expect(mocks.activation).toHaveBeenCalledTimes(1);
+    await database.update(schema.orders).set({refundCheckedAt: new Date(Date.now() - 91000)});
+    mocks.activation.mockResolvedValue(activation("expired"));
+    expect(await processAutoRefunds()).toEqual({refunded:1, cancelled:1});
+    expect(mocks.activation).toHaveBeenCalledTimes(2);
+  });
   it("rotates past 100 unconfirmed candidates so later orders are not starved", async () => {
     const createdAt = new Date(Date.now() - 600000);
     const rows = await database.insert(schema.orders).values(Array.from({ length: 101 }, (_, i) => ({

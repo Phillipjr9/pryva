@@ -83,3 +83,8 @@ describe("vercel.json cron schedule", () => {
     expect(new Set(slots).size).toBe(slots.length);
   });
 });
+
+it("schedules a refund-only pass twelve hours after nightly recovery", () => {
+  expect(crons).toContainEqual({ path: "/api/cron/auto-refund", schedule: "20 13 * * *" });
+  expect(crons).toContainEqual({ path: "/api/cron/nightly", schedule: "20 1 * * *" });
+});

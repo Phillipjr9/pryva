@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { processAutoRefunds } from "@/lib/services/auto-refund";
 import { logger } from "@/lib/platform/logger";
 
+export const maxDuration = 60;
 export const dynamic = "force-dynamic";
 
 /**
@@ -22,7 +23,7 @@ export async function POST(request: NextRequest) {
   if (isVercelPreview()) return NextResponse.json({ error: "Scheduled jobs are unavailable in preview" }, { status: 503 });
 
   try {
-    const { refunded, cancelled } = await processAutoRefunds();
+    const { refunded, cancelled } = await processAutoRefunds(100, Date.now() + 35_000);
     logger.info("Auto-refund sweep completed", { refunded, cancelled });
     return NextResponse.json({ ok: true, refunded, cancelled });
   } catch (error) {

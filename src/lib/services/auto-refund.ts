@@ -24,7 +24,11 @@ import { isUndeliveredSingleNumber, SINGLE_NUMBER_WINDOW } from "@/lib/services/
 export async function processAutoRefunds(limit = 100, deadline = Infinity): Promise<{ refunded: number; cancelled: number }> {
 
   const eligible = and(overdueNumbers(), sql`NOT EXISTS (SELECT 1 FROM ${walletReservations} WHERE ${walletReservations.orderId} = ${orders.id} AND ${walletReservations.status} = 'review')`);
-  const candidates = await db.select().from(orders).where(eligible)
+  // A short lease protects provider quota across overlapping scheduled sweeps.
+  // Keep it out of the final credit predicate: our own lease is then active.
+  const due = and(eligible, or(isNull(orders.refundCheckedAt),
+    lte(orders.refundCheckedAt, new Date(Date.now() - 90_000))));
+  const candidates = await db.select().from(orders).where(due)
     .orderBy(sql`${orders.refundCheckedAt} ASC NULLS FIRST`, orders.createdAt, orders.id).limit(limit);
   let refunded = 0;
   let cancelled = 0;
@@ -40,7 +44,7 @@ export async function processAutoRefunds(limit = 100, deadline = Infinity): Prom
       // Mark before network I/O, so an unavailable or slow supplier cannot
       // permanently starve the rest of the queue. This does not claim/refund.
       const [stillEligible] = await db.update(orders).set({ refundCheckedAt: new Date() })
-        .where(and(eq(orders.id, candidate.id), eligible)).returning({ id: orders.id });
+        .where(and(eq(orders.id, candidate.id), due)).returning({ id: orders.id });
       if (!stillEligible) continue;
       const confirmation = await confirmNumberRefund(candidate);
       if (confirmation !== "refundable" && confirmation !== "supplier_refunded") continue;
