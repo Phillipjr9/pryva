@@ -1025,7 +1025,26 @@ export async function buyFleexaSms6(ref: string, accepted?: (id: string) => void
   const requestId = `sms6:${id}`;
   await accepted?.(requestId);
   const phone = (data: UnknownRecord) => pickString(data, [["phoneNumber"], ["phone_number"], ["number"], ["phone"], ["mobile_number"]]);
-  const expiry = (data: UnknownRecord) => pickString(data, [["expiresAt"], ["expires_at"], ["expire_at"]]);
+  const sms = (data: UnknownRecord) => pickString(data, [["sms_code"], ["smsCode"], ["otp"]])?.trim() || null;
+  const expiry = (data: UnknownRecord) => {
+    const raw = pickString(data, [["expiresAt"], ["expires_at"], ["expire_at"], ["deadline"], ["valid_until"]]);
+    if (!raw) return null;
+    const time = /^\d{10}$/.test(raw) ? Number(raw) * 1000 : /^\d{13}$/.test(raw) ? Number(raw) : Date.parse(raw);
+    if (!(time > Date.now())) throw new FleexaError("Invalid activation expiry", 502, "AMBIGUOUS_PURCHASE");
+    return new Date(time).toISOString();
+  };
+  // A phone number alone must not override a terminal status or a mismatched activation.
+  function verifyReceipt(data: UnknownRecord) {
+    const ids = [data.requestId, data.request_id, data.activation_id].filter(v => v != null);
+    const states = [data.status, data.code, data.state, data.refund_status].map(v => String(v).trim().toLowerCase());
+    if (ids.some(value => String(value) !== id) || data.refunded === true || data.is_refunded === true ||
+        states.some(v => ["expired", "cancelled", "canceled", "refunded", "failed", "rejected", "error"].includes(v))) {
+      throw new FleexaError("Conflicting activation", 502, "AMBIGUOUS_PURCHASE");
+    }
+  }
+  verifyReceipt(result);
+  verifyReceipt(row);
+  const deadlines = [expiry(row), expiry(result)];
   const fallbackExpiry = new Date(Date.now() + 1200000).toISOString();
   let receipt = row;
   let number = phone(row);
@@ -1036,19 +1055,23 @@ export async function buyFleexaSms6(ref: string, accepted?: (id: string) => void
     await new Promise(resolve => setTimeout(resolve, delay));
     const check = await fleexaFetch(`/sms6/check/${id}`, { timeoutMs: 2000 });
     receipt = check.data ? asRecord(check.data) : check;
+    verifyReceipt(check);
+    verifyReceipt(receipt);
     const ids = [receipt.requestId, receipt.request_id, receipt.activation_id].filter(v => v != null);
-    const states = [receipt.status, receipt.code].filter(v => v != null).map(v => String(v).trim().toLowerCase());
+    const states = [receipt.status, receipt.code, receipt.state].filter(v => v != null && String(v) !== "200").map(v => String(v).trim().toLowerCase());
     if (ids.some(value => String(value) !== id) || states.some(v => !["pending", "waiting", "active", "received"].includes(v))) break;
     if (!ids.length || !states.length || states.includes("pending")) continue;
-    if ([expiry(row), expiry(receipt)].some(v => v && !(Date.parse(v) > Date.now()))) break;
-    if (states.includes("received") && !pickString(receipt, [["sms_code"]])?.trim()) continue;
+    deadlines.push(expiry(check), expiry(receipt));
+    if (states.includes("received") && !sms(receipt)) continue;
     number = phone(receipt);
   }
   if (!number || !/^\+?\d{6,15}$/.test(number)) throw new FleexaError("Missing number", 502, "AMBIGUOUS_PURCHASE");
+  const expiresAt = deadlines.filter((v): v is string => !!v).sort()[0] ?? fallbackExpiry;
+  if (Date.parse(expiresAt) <= Date.now()) throw new FleexaError("Expired activation", 502, "AMBIGUOUS_PURCHASE");
   const paid = fleexaPriceKobo({ price_ngn: row.amount_paid ?? result.amount_paid ?? receipt.amount_paid });
   return { requestId, number, priceNgn: paid ? Math.ceil(paid / 100) : null,
-    code: pickString(receipt, [["sms_code"]])?.trim() || null,
-    expiresAt: expiry(row) ?? expiry(receipt) ?? fallbackExpiry };
+    code: sms(receipt) ?? sms(row),
+    expiresAt };
 }
 
 /** Admin comparison only. Never treat a catalogue price as a purchase quote. */

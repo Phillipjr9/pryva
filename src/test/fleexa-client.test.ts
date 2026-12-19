@@ -340,3 +340,19 @@ it.each([
   else await expect(purchase).rejects.toMatchObject({ code: "AMBIGUOUS_PURCHASE" });
   expect(events).toEqual(["POST buy", "sms6:123", "GET check/123"]);
 });
+
+it.each([{status:"expired"}, {code:"CANCELLED"}, {refunded:true}, {activation_id:124}, {expires_at:1000000000}, {expiresAt:"invalid"}])("SMS6 never settles a conflicting immediate number: %j", async detail => {
+  const { buyFleexaSms6 } = await import("@/lib/providers/fleexa");
+  const send = vi.fn(async () => Response.json({data:{requestId:123,phoneNumber:"+2348000000000",...detail}}));
+  vi.stubGlobal("fetch",send);
+  const accepted = vi.fn();
+  await expect(buyFleexaSms6("sms6:901:wa",accepted)).rejects.toMatchObject({code:"AMBIGUOUS_PURCHASE"});
+  expect(accepted).toHaveBeenCalledWith("sms6:123");
+  expect(send).toHaveBeenCalledTimes(1);
+});
+it("SMS6 honours Unix expiry and keeps leading zeroes on immediate SMS",async()=>{
+  const { buyFleexaSms6 } = await import("@/lib/providers/fleexa");
+  const expiry = Math.floor(Date.now()/1000)+300;
+  vi.stubGlobal("fetch",async()=>Response.json({data:{requestId:123,phoneNumber:"+2348000000000",expires_at:expiry,smsCode:"001234"}}));
+  expect(await buyFleexaSms6("sms6:901:wa")).toMatchObject({code:"001234",expiresAt:new Date(expiry*1000).toISOString()});
+});
