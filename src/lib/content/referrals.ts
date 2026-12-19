@@ -1,7 +1,7 @@
-import { and, asc, eq, inArray, isNull } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, isNotNull, ne } from "drizzle-orm";
 
 import { db } from "@/db";
-import { orders, referralCodes, referrals, users } from "@/db/schema";
+import { bankAccounts, orders, referralCodes, referrals, users } from "@/db/schema";
 import { logger } from "@/lib/platform/logger";
 import { creditWalletInTx } from "@/lib/payments/wallet";
 import { recordFraudEvent, sameNetwork } from "@/lib/admin/fraud";
@@ -176,11 +176,29 @@ export async function settleReferralRewards(options: { refereeId?: string } = {}
     .limit(200);
 
   for (const row of pendingRows) {
-    // An invitation from your own network is not a referral: it is the cheapest
-    // way to pay yourself. Both accounts must have a signal to compare, so a
-    // missing one never blocks a genuine reward.
-    const selfNetwork = await sameNetwork(row.referrerId, row.refereeId).catch(() => false);
-    if (selfNetwork) {
+    // Carrier NAT and shared Wi-Fi are common. Only corroborate with an
+    // identical registered payout destination; never log bank details.
+    let selfNetwork = false;
+    let sharedPayout = false;
+    try {
+      selfNetwork = await sameNetwork(row.referrerId, row.refereeId);
+      if (selfNetwork) {
+        const destinations = await db.select({ user: bankAccounts.userId, bank: bankAccounts.bankCode,
+          number: bankAccounts.accountNumber }).from(bankAccounts).where(and(
+          inArray(bankAccounts.userId, [row.referrerId, row.refereeId]),
+          isNotNull(bankAccounts.recipientCode), ne(bankAccounts.recipientCode, ""),
+        ));
+        const registered = new Set(destinations.filter(d => d.user === row.referrerId)
+          .map(d => JSON.stringify([d.bank, d.number])));
+        sharedPayout = destinations.some(d => d.user === row.refereeId && d.bank && d.number &&
+          registered.has(JSON.stringify([d.bank, d.number])));
+      }
+    } catch {
+      // Retry an unavailable check rather than paying or voiding blindly.
+      result.skipped++;
+      continue;
+    }
+    if (sharedPayout) {
       const [voided] = await db
         .update(referrals)
         .set({ status: "void" })
@@ -192,7 +210,7 @@ export async function settleReferralRewards(options: { refereeId?: string } = {}
           userId: row.referrerId,
           kind: "referral_same_network",
           severity: "high",
-          reasons: ["the invited account was created from the same network as the inviter"],
+          reasons: ["Both accounts share a signup network and registered payout destination. Reward voided."],
           reference: row.id,
         });
       }
@@ -258,7 +276,14 @@ export async function settleReferralRewards(options: { refereeId?: string } = {}
       continue;
     }
 
-    if (credited > 0) result.credited += 1;
+    if (credited > 0) {
+      result.credited += 1;
+      // Only the winning transaction records this, never every pending sweep.
+      if (selfNetwork) await recordFraudEvent({
+        userId: row.referrerId, kind: "referral_same_network", severity: "warn", reference: row.id,
+        reasons: ["Shared signup network alone; reward credited. Shared IPs do not establish self-referral."],
+      });
+    }
     else result.pending += 1;
   }
 

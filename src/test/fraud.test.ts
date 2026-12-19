@@ -381,7 +381,18 @@ describe("referral abuse", () => {
     expect(row.status).toBe("credited");
   });
 
-  it("voids a reward between accounts created on one network", async () => {
+  it("credits shared mobile networks once and flags the overlap without bank details", async () => {
+    await attribute();
+    const ipHash = fraud.hashSignal("203.0.113.9");
+    await database.insert(accountSignals).values([REFERRER, REFEREE].map(userId => ({ userId, ipHash })));
+    expect(await refLib.settleReferralRewards()).toMatchObject({ credited: 1, voided: 0 });
+    expect(await refLib.settleReferralRewards()).toMatchObject({ credited: 0, voided: 0 });
+    const events = await database.select().from(fraudEvents).where(eq(fraudEvents.kind, "referral_same_network"));
+    expect(events).toHaveLength(1);
+    expect(events[0].severity).toBe("warn");
+  });
+
+  it("voids a shared-network reward with a matching registered payout destination", async () => {
     await attribute();
     const shared = fraud.hashSignal("203.0.113.9");
     await database.insert(accountSignals).values([
@@ -389,6 +400,9 @@ describe("referral abuse", () => {
       { userId: REFEREE, ipHash: shared },
     ]);
 
+    await database.insert(bankAccounts).values([REFERRER, REFEREE].map(userId => ({
+      userId, bankName: "Fixture", bankCode: "001", accountNumber: "0123456789", accountName: "Test", recipientCode: `R-${userId}`,
+    })));
     expect(await refLib.settleReferralRewards()).toMatchObject({ credited: 0, voided: 1 });
     const [row] = await database.select().from(referrals);
     expect(row.status).toBe("void");

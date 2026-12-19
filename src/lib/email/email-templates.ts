@@ -730,10 +730,10 @@ const FRAUD_KIND_LABELS: Record<string, { label: string; heading: string; summar
       "One account requested more payouts in a day than the ceiling allows. The extra request is held in the queue rather than paid automatically.",
   },
   referral_same_network: {
-    label: "Referral reward voided",
-    heading: "A referral reward was voided",
+    label: "Shared referral network",
+    heading: "Two referral accounts shared a network",
     summary:
-      "A referral reward was withheld because the referrer and the referee reached Pryva from the same network. The reward was not paid; the referee's order is unaffected.",
+      "A shared network alone does not prove self-referral. Review the recorded signals and reward status before taking action.",
   },
   purchase_velocity: {
     label: "Purchase velocity",
