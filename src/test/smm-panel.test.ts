@@ -232,6 +232,11 @@ describe("SMM panel ordering", () => {
     }
   });
 
+  it.each([{order_id:"2"}, {remains:-1}, {remains:"0.5"}, {remains:0, remaining:20}, {remains:""}])("rejects contradictory status evidence %j", async fields => {
+    vi.stubGlobal("fetch", vi.fn().mockImplementation(() => json({status:"Completed", ...fields})));
+    await expect(getSmmOrderStatus("1")).rejects.toMatchObject({code:"INVALID_ORDER"});
+  });
+
   it("reports the remainder a partial delivery left undelivered", async () => {
     // `remains` is what makes an automatic refund of the undelivered portion
     // possible, so a panel that omits it must read as null, never as zero.

@@ -55,11 +55,16 @@ function parseAccounts(raw: string | null): string[] {
  */
 function progressLine(sync: BoostSyncResult, quantity: number | null): string | null {
   if (!sync.synced) return null;
-  if (sync.remains !== null && quantity && quantity > 0) {
+  if (sync.reportedState === "canceled") return "Cancelled · We’re checking your payment and delivery.";
+  if (sync.status === "review" && sync.reportedState === "completed") return "We’re verifying the final delivery count.";
+  if (sync.reportedState === "pending") return "Queued — delivery has not started yet.";
+  if (sync.reportedState === "unknown") return null;
+  if (sync.remains !== null && quantity && quantity > 0 && sync.remains <= quantity &&
+      (sync.remains > 0 || sync.status === "delivered")) {
     const delivered = Math.max(0, quantity - sync.remains);
     return `${delivered.toLocaleString("en-NG")} of ${quantity.toLocaleString("en-NG")} delivered so far.`;
   }
-  if (sync.reportedState === "pending") return "Queued — delivery has not started yet.";
+  if (sync.reportedState === "partial") return "Partial delivery · We’re checking the remaining quantity.";
   if (sync.reportedState === "in_progress") return "Delivery is under way.";
   return null;
 }
