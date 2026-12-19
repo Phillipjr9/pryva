@@ -851,6 +851,7 @@ export async function purchaseMarketplaceListing(input: {
   listing: MarketplaceListing;
   quantity: number;
   clientReference: string;
+  onOrderCreated?: (orderCode: string) => Promise<void>;
   promoCode?: string;
 }): Promise<MarketplacePurchase> {
   const { listing } = input;
@@ -887,7 +888,11 @@ export async function purchaseMarketplaceListing(input: {
     }
     try {
       const { orderCode } = await createOrder(parsed.reference, input.quantity);
-      // Credentials are fetched in a second call; the order code is the handle.
+      // Persist the paid handle before the independent credential read. If the
+      // write fails, still try delivery and save the full receipt at checkout.
+      if (!/^[A-Za-z0-9_-]{6,40}$/.test(orderCode)) throw new MarketplaceError("Unusable receipt", "bad_response", 502, true);
+      try { await input.onOrderCreated?.(orderCode); }
+      catch { logger.warn("Account receipt checkpoint unavailable"); }
       let accounts: string[] = [];
       try {
         accounts = await getOrderAccounts(orderCode);
@@ -897,7 +902,7 @@ export async function purchaseMarketplaceListing(input: {
         logger.error("Supplier order was created but credentials could not be read", {
           code: error instanceof BulkaccError ? error.code : "unknown_error",
         });
-        throw new MarketplaceError("Delivery is being prepared", "credentials_pending", 502, true);
+        return { accounts: [], supplierOrder: orderCode, token: BULKACC_TOKEN };
       }
       return { accounts, supplierOrder: orderCode, token: BULKACC_TOKEN };
     } catch (error) {

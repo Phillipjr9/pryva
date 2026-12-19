@@ -55,11 +55,15 @@ function pendingResponse(reference: string, id?: string) {
   }, { status: 202 });
 }
 
+function distinctCredentials(items: string[]) {
+  return new Set(items.map(item => item.trim())).size === items.length;
+}
+
 function existingResponse(order: Order, slug: string, quantity: number) {
   if (order.productSlug !== slug || order.planLabel !== `${quantity} × account`) {
     return NextResponse.json({ error: "This request ID belongs to a different purchase." }, { status: 409 });
   }
-  if (order.status === "refunded") {
+  if (order.refundedAt || order.status === "refunded") {
     return NextResponse.json({ error: "This order was refunded. Start a new purchase to try again.", order: { id: order.id, reference: order.reference } }, { status: 409 });
   }
   // A hand-sourced order in `processing` is not ambiguous — no supplier call was
@@ -78,7 +82,7 @@ function existingResponse(order: Order, slug: string, quantity: number) {
   if (order.status === "delivered" && order.accounts) {
     try {
       const accounts: unknown = JSON.parse(order.accounts);
-      if (Array.isArray(accounts) && accounts.length === quantity && accounts.every((item) => typeof item === "string" && item.trim() && item.trim() !== "********")) {
+      if (Array.isArray(accounts) && accounts.length === quantity && accounts.every((item) => typeof item === "string" && item.trim() && item.trim() !== "********") && distinctCredentials(accounts)) {
         return NextResponse.json({ ok: true, order: { id: order.id, reference: order.reference }, listing: order.productName, quantity, accounts, totalNgn: order.amount });
       }
     } catch { /* An unreadable receipt requires review, not another purchase. */ }
@@ -166,7 +170,7 @@ export async function POST(request: NextRequest) {
   let appliedPromo: string | undefined;
   try {
     listing = await getMarketplaceListing(slug);
-    if (!listing.title.trim() || listing.title.length > 160 ||
+    if (listing.slug !== slug || !listing.title.trim() || listing.title.length > 160 ||
         usdCents(listing.priceUsd) <= 0 ||
         (listing.category?.length ?? 0) > 80 ||
         !Number.isSafeInteger(listing.minQuantity) || listing.minQuantity < 1 || listing.minQuantity > MAX_QUANTITY) {
@@ -330,7 +334,15 @@ export async function POST(request: NextRequest) {
       await markForReview(orderId, reference);
       return pendingResponse(reference, orderId);
     }
-    purchase = await purchaseMarketplaceListing({ listing, quantity, clientReference, promoCode: appliedPromo });
+    purchase = await purchaseMarketplaceListing({ listing, quantity, clientReference, promoCode: appliedPromo,
+      onOrderCreated: async referenceCode => {
+        const [saved] = await db.update(orders).set({ referenceCode })
+          .where(and(eq(orders.id, orderId), eq(orders.userId, user.id), eq(orders.productSlug, slug),
+            eq(orders.providerRequestId, clientReference), eq(orders.status, "processing"),
+            isNull(orders.refundedAt), isNull(orders.referenceCode))).returning({ id: orders.id });
+        if (!saved) throw new Error("Receipt checkpoint unavailable");
+      },
+    });
   } catch (error) {
     if (slug.startsWith("p2:") && error instanceof MarketplaceError && error.confirmedRefusal && !error.ambiguous) {
       try {
@@ -373,7 +385,7 @@ export async function POST(request: NextRequest) {
   const supplierOrder = typeof purchase?.supplierOrder === "string" && purchase.supplierOrder.trim()
     ? purchase.supplierOrder.trim().slice(0, 160)
     : null;
-  const complete = accounts.length === quantity && supplierOrder !== null;
+  const complete = accounts.length === quantity && distinctCredentials(accounts) && supplierOrder !== null;
   try {
     const [saved] = await db.update(orders).set({
       status: complete ? "delivered" : "review", referenceCode: supplierOrder,

@@ -439,6 +439,15 @@ describe("checkout with real pricing", () => {
     expect(await balance()).toBe(START_BALANCE);
   });
 
+  it("does not count repeated credentials as separate delivered accounts", async () => {
+    mocks.delivered = ["one|secret", " one|secret ", "two|secret"];
+    const response = await purchaseRoute.POST(purchaseRequest({ slug: "p1:300004", quantity: 3 }));
+    expect(response.status).toBe(202);
+    expect(await response.text()).not.toContain("secret");
+    expect((await orderRows())[0].status).toBe("review");
+    expect(mocks.purchaseCalls).toBe(1);
+  });
+
   it("holds a short receipt for review instead of calling the order delivered", async () => {
     // Three units ordered, one credential returned. The customer has paid, so the
     // order must not read as complete: the partial credentials are preserved for

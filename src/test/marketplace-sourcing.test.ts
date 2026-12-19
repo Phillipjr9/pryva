@@ -657,6 +657,22 @@ describe("buying", () => {
     expect(runtime.calls.createOrder).toBe(1);
   });
 
+  it("checkpoints the paid reference before reading credentials and retains it on read failure", async () => {
+    const listing = await getMarketplaceListing("p1:300004");
+    const saved = vi.fn(async (_code: string) => {});
+    const provider = await import("@/lib/providers/bulkacc");
+    const read = vi.spyOn(provider, "getOrderAccounts").mockRejectedValueOnce(new Error("offline"));
+    try {
+      const purchase = await purchaseMarketplaceListing({ listing, quantity:1, clientReference:"r",
+        onOrderCreated: saved });
+      expect(saved).toHaveBeenCalledWith("3120240416094425327");
+      expect(saved.mock.invocationCallOrder[0]).toBeLessThan(read.mock.invocationCallOrder[0]);
+      expect(purchase.accounts).toEqual([]);
+      expect(purchase.supplierOrder).toBe("3120240416094425327");
+      expect(runtime.calls.createOrder).toBe(1);
+    } finally { read.mockRestore(); }
+  });
+
   it("keeps the order code when credentials cannot be read yet", async () => {
     runtime.delivered = [];
     const listing = await getMarketplaceListing("p1:300004");
