@@ -283,6 +283,13 @@ async function handler(request: NextRequest) {
   // Do not spend reconciliation time on monitoring. Skip historical reruns.
   if (!request.nextUrl.searchParams.has("day") && !isPreviewDatabase()) {
     after(async () => {
+      try {
+        const status = await (await import("@/lib/admin/reconciliation-alerts")).notifyReconciliation();
+        if (status === "unconfigured" || status === "rejected") logger.warn("Reconciliation alert unavailable", { status });
+        else logger.info("Reconciliation alert check", { status });
+      } catch { logger.warn("Reconciliation alert check failed"); }
+    });
+    after(async () => {
       try { await (await import("@/lib/admin/feed-warnings")).checkFunding(); }
       catch { logger.warn("Nightly funding check unavailable"); }
     });
