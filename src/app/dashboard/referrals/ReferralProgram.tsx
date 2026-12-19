@@ -27,6 +27,7 @@ function shortDate(value: string) {
 const STATUS_COPY: Record<string, { label: string; className: string }> = {
   pending: { label: "Waiting for their first order", className: "border-amber-200 bg-amber-50 text-amber-800" },
   credited: { label: "Paid", className: "border-emerald-200 bg-emerald-50 text-emerald-800" },
+  reversed: { label: "Reversed after refund", className: "border-slate-200 bg-slate-50 text-slate-600" },
   void: { label: "Not payable", className: "border-slate-200 bg-slate-50 text-slate-600" },
 };
 

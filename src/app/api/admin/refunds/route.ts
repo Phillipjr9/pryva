@@ -1,3 +1,4 @@
+import { reverseUnusedReferral } from "@/lib/payments/referral-reversal";
 import { isVercelPreview } from "@/lib/platform/financial-environment";
 import { randomBytes } from "node:crypto";
 import { authorizeAdminApi } from "@/lib/identity/admin-auth";
@@ -148,6 +149,8 @@ export async function POST(request: NextRequest) {
     if (!result) {
       return NextResponse.json({ error: "Order not found, already refunded, still processing, or requires confirmed reconciliation" }, { status: 409 });
     }
+    const reversal = await reverseUnusedReferral(orderId).catch(() => "review");
+    if (reversal === "review") logger.warn("Referral reversal needs review", { orderId });
     // This path credits the customer without releasing the unit upstream, so the
     // exposure has to be recorded the same way the customer-facing refund paths
     // record it: money returned and a number that may still be working.
@@ -164,7 +167,7 @@ export async function POST(request: NextRequest) {
         (reconciliationConfirmed === true ? " [reconciliation confirmed]" : ""),
     });
     scheduleWalletEmails();
-    return NextResponse.json({ ok: true, message: "Refund processed successfully", refundAmount: result.amount });
+    return NextResponse.json({ ok: true, message: "Refund processed successfully", referralReversal: reversal, refundAmount: result.amount });
   } catch (error) {
     if (error instanceof UnpaidOrderError) {
       return NextResponse.json({ error: "No matching order wallet debit was found. Reconcile the order and its payment before refunding." }, { status: 409 });

@@ -1,5 +1,6 @@
+import { and, desc, eq, isNotNull } from "drizzle-orm";
 import { db } from "@/db";
-import { orders } from "@/db/schema";
+import { orders, referrals } from "@/db/schema";
 import { overdueNumbers } from "@/lib/services/auto-refund";
 import { requireAdmin } from "@/lib/identity/auth";
 import { RefundsConsole } from "@/components/admin/RefundsConsole";
@@ -17,6 +18,10 @@ export const dynamic = "force-dynamic";
  */
 export default async function AdminRefundsPage() {
   await requireAdmin();
+  const reviews = await db.select({ reference: orders.reference, reward: referrals.rewardAmount })
+    .from(referrals).innerJoin(orders, eq(referrals.qualifyingOrderId, orders.id))
+    .where(and(eq(referrals.status, "credited"), isNotNull(orders.refundedAt)))
+    .orderBy(desc(orders.refundedAt)).limit(20);
   const pending = await db.select({ reference: orders.reference, checked: orders.refundCheckedAt })
     .from(orders).where(overdueNumbers()).orderBy(orders.createdAt).limit(10);
   return (
@@ -40,6 +45,11 @@ export default async function AdminRefundsPage() {
           ))}
         </section>
       )}
+      {reviews.length > 0 && <section className="rounded-xl border border-amber-300 p-4 text-sm">
+        <h2 className="font-semibold">Referral review · latest 20</h2>
+        <p>These orders were refunded but the reward remains credited. Check the ledger; do not deduct personal deposits.</p>
+        {reviews.map(row => <p key={row.reference}>{row.reference} · {row.reward == null ? "Unknown reward" : `₦${row.reward.toLocaleString("en-NG")}`}</p>)}
+      </section>}
       <RefundsConsole />
     </div>
   );

@@ -327,3 +327,21 @@ describe("the dashboard view", () => {
     expect(overview.code).toMatch(/^[A-Z2-9]{8}$/);
   });
 });
+
+it.each([false,true])("only reverses the original unspent reward once (spent: %s)", async spent => {
+  const { reverseUnusedReferral } = await import("@/lib/payments/referral-reversal");
+  await lib.attributeReferral({refereeId:REFEREE,code:await lib.codeForUser(REFERRER)});
+  const order = await seedOrder(REFEREE,10000);
+  await database.update(users).set({walletBalance:3000}).where(eq(users.id,REFERRER));
+  await lib.settleReferralRewards();
+  if (spent) {
+    await database.update(users).set({walletBalance:3000}).where(eq(users.id,REFERRER));
+    await database.insert(walletTransactions).values({userId:REFERRER,type:"debit",amount:500,balanceAfter:3000,description:"Purchase",reference:"SPENT"});
+  }
+  await database.update(orders).set({status:"refunded",refundedAt:new Date()});
+  expect(await reverseUnusedReferral(order.id)).toBe("review");
+  await database.insert(walletTransactions).values({userId:REFEREE,orderId:order.id,type:"refund",amount:10000,balanceAfter:10000,description:"Refund",reference:"RETURN"});
+  expect(await reverseUnusedReferral(order.id)).toBe(spent ? "review" : "reversed");
+  expect(await reverseUnusedReferral(order.id)).toBe(spent ? "review" : "none");
+  expect(await balanceOf(REFERRER)).toBe(3000);
+});
