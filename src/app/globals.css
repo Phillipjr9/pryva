@@ -14,14 +14,15 @@
 /* A dedicated, locally hosted wordmark face keeps the brand distinctive without
    changing the legibility or sizing of the rest of the dashboard. */
 .brand-wordmark {
-  font-family: "Fraunces Variable", Georgia, "Times New Roman", serif;
-  font-weight: 650;
-  letter-spacing: -0.045em;
+  font-family: "Bodoni Moda Variable", "Bodoni MT", Didot, Georgia, serif;
+  font-weight: 700;
+  letter-spacing: -0.035em;
   font-feature-settings: "kern" 1;
 }
 
 .brand-wordmark-accent {
-  font-weight: inherit;
+  font-style: italic;
+  font-weight: 600;
 }
 
 @theme {

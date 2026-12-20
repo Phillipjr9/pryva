@@ -4,8 +4,9 @@ import { Analytics } from "@vercel/analytics/next";
 // One self-hosted variable font covers Jakarta's full weight range. The browser
 // loads only the character subsets it needs (including latin-ext for ₦).
 import "@fontsource-variable/plus-jakarta-sans";
-// A locally hosted display serif reserved for the PryvaLogs wordmark.
-import "@fontsource-variable/fraunces";
+// Locally hosted display faces, used only for the PryvaLogs wordmark.
+import "@fontsource-variable/bodoni-moda";
+import "@fontsource-variable/bodoni-moda/wght-italic.css";
 import "@fontsource/instrument-serif/400.css";
 import "@fontsource/instrument-serif/400-italic.css";
 import "./globals.css";
