@@ -11,6 +11,16 @@
   unicode-range: U+20A6;
 }
 
+/* Fraunces (SIL Open Font License); the locally bundled Latin subset is enough
+   for the PryvaLogs wordmark and does not depend on a font package at runtime. */
+@font-face {
+  font-family: "Fraunces Variable";
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("/fonts/fraunces-latin-variable.woff2") format("woff2");
+}
+
 /* A dedicated, locally hosted wordmark face keeps the brand distinctive without
    changing the legibility or sizing of the rest of the dashboard. */
 .brand-wordmark {
