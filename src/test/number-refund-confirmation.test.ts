@@ -150,3 +150,66 @@ it("credits a confirmed early SMS6 refund through the owned order endpoint only 
     expect(mocks.cancel).not.toHaveBeenCalled();
   } finally { vi.unstubAllGlobals(); vi.unstubAllEnvs(); }
 });
+
+describe("early automatic SMS6 refunds", () => {
+  it("returns a supplier-confirmed refund before expiry without a customer action, once", async () => {
+    const row = await order({ provider: "fleexa", providerRequestId: "sms6:early-auto", createdAt: new Date(), expiresAt: new Date(Date.now() + 600000) });
+    vi.stubEnv("FLEEXA_API_KEY", "fixture");
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ data: { request_id: "early-auto", refunded: true } })));
+    try {
+      const results = await Promise.all([processAutoRefunds(), processAutoRefunds()]);
+      expect(results.reduce((sum, value) => sum + value.refunded, 0)).toBe(1);
+      expect((await database.select().from(schema.users))[0].walletBalance).toBe(11000);
+      expect((await database.select().from(schema.walletTransactions)).filter(entry => entry.type === "refund")).toHaveLength(1);
+      expect((await database.select().from(schema.orders).where(eq(schema.orders.id, row.id)))[0]).toMatchObject({ status: "refunded", otpCode: null });
+      expect(mocks.cancel).not.toHaveBeenCalled();
+    } finally { vi.unstubAllGlobals(); vi.unstubAllEnvs(); }
+  });
+
+  it.each(["PENDING", "EXPIRED"])("does not refund early from %s without a confirmed supplier refund", async (status) => {
+    await order({ provider: "fleexa", providerRequestId: "sms6:early-wait", createdAt: new Date(), expiresAt: new Date(Date.now() + 600000) });
+    vi.stubEnv("FLEEXA_API_KEY", "fixture");
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ data: { request_id: "early-wait", status } })));
+    try {
+      expect(await processAutoRefunds()).toEqual({ refunded: 0, cancelled: 0 });
+      expect((await database.select().from(schema.users))[0].walletBalance).toBe(10000);
+      expect(mocks.cancel).not.toHaveBeenCalled();
+    } finally { vi.unstubAllGlobals(); vi.unstubAllEnvs(); }
+  });
+
+  it("never refunds an order with a recorded delivery timestamp even if its code field is empty", async () => {
+    await order({ provider: "fleexa", providerRequestId: "sms6:delivered", createdAt: new Date(), expiresAt: new Date(Date.now() + 600000), codeReceivedAt: new Date() });
+    vi.stubEnv("FLEEXA_API_KEY", "fixture");
+    const fetcher = vi.fn(async () => Response.json({ data: { request_id: "delivered", refunded: true } }));
+    vi.stubGlobal("fetch", fetcher);
+    try {
+      expect(await processAutoRefunds()).toEqual({ refunded: 0, cancelled: 0 });
+      expect(fetcher).not.toHaveBeenCalled();
+      expect((await database.select().from(schema.users))[0].walletBalance).toBe(10000);
+    } finally { vi.unstubAllGlobals(); vi.unstubAllEnvs(); }
+  });
+});
+
+it("credits at most once when the automatic sweep races a customer refund check", async () => {
+  const { POST } = await import("@/app/api/orders/[id]/refund/route");
+  const row = await order({ provider: "fleexa", providerRequestId: "sms6:race", createdAt: new Date(), expiresAt: new Date(Date.now() + 600000) });
+  vi.stubEnv("FLEEXA_API_KEY", "fixture");
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json({ data: { request_id: "race", refunded: true } })));
+  try {
+    const request = new Request(`https://pryva.test/api/orders/${row.id}/refund`, { method: "POST", headers: { host: "pryva.test", origin: "https://pryva.test", "x-forwarded-proto": "https" } });
+    await Promise.all([processAutoRefunds(), POST(request, { params: Promise.resolve({ id: row.id }) })]);
+    expect((await database.select().from(schema.users))[0].walletBalance).toBe(11000);
+    expect((await database.select().from(schema.walletTransactions)).filter(entry => entry.type === "refund")).toHaveLength(1);
+  } finally { vi.unstubAllGlobals(); vi.unstubAllEnvs(); }
+});
+
+it("does not refund an early supplier return without a matching customer debit", async () => {
+  await order({ provider: "fleexa", providerRequestId: "sms6:no-debit", createdAt: new Date(), expiresAt: new Date(Date.now() + 600000) });
+  await database.delete(schema.walletTransactions);
+  vi.stubEnv("FLEEXA_API_KEY", "fixture");
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json({ data: { request_id: "no-debit", refunded: true } })));
+  try {
+    expect(await processAutoRefunds()).toEqual({ refunded: 0, cancelled: 0 });
+    expect((await database.select().from(schema.users))[0].walletBalance).toBe(10000);
+  } finally { vi.unstubAllGlobals(); vi.unstubAllEnvs(); }
+});

@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { and, eq, inArray, isNull, lte, or, sql } from "drizzle-orm";
+import { and, eq, gt, inArray, isNull, like, lte, or, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { orders, users, walletReservations, walletTransactions } from "@/db/schema";
 import { cancelUpstream } from "@/lib/services/fulfillment";
@@ -9,7 +9,8 @@ import { confirmNumberRefund } from "@/lib/services/numbers/refund-confirmation"
 import { isUndeliveredSingleNumber, SINGLE_NUMBER_WINDOW } from "@/lib/services/refund-policy";
 
 /**
- * Refund single-number orders that timed out without ever producing a code.
+ * Refund single-number orders confirmed not delivered after expiry, and SMS6
+ * orders confirmed refunded by the supplier even before the displayed expiry.
  *
  * The order claim, balance increment and ledger entry are one transaction, and
  * every eligibility condition is repeated inside the UPDATE rather than trusted
@@ -23,13 +24,22 @@ import { isUndeliveredSingleNumber, SINGLE_NUMBER_WINDOW } from "@/lib/services/
  */
 export async function processAutoRefunds(limit = 100, deadline = Infinity): Promise<{ refunded: number; cancelled: number }> {
 
-  const eligible = and(overdueNumbers(), sql`NOT EXISTS (SELECT 1 FROM ${walletReservations} WHERE ${walletReservations.orderId} = ${orders.id} AND ${walletReservations.status} = 'review')`);
-  // A short lease protects provider quota across overlapping scheduled sweeps.
-  // Keep it out of the final credit predicate: our own lease is then active.
-  const due = and(eligible, or(isNull(orders.refundCheckedAt),
-    lte(orders.refundCheckedAt, new Date(Date.now() - 90_000))));
-  const candidates = await db.select().from(orders).where(due)
+  const noReviewHold = sql`NOT EXISTS (SELECT 1 FROM ${walletReservations} WHERE ${walletReservations.orderId} = ${orders.id} AND ${walletReservations.status} = 'review')`;
+  const leaseAvailable = or(isNull(orders.refundCheckedAt), lte(orders.refundCheckedAt, new Date(Date.now() - 90_000)));
+  const dueExpired = and(overdueNumbers(), noReviewHold, leaseAvailable);
+  // SMS6 can report a supplier refund before our displayed expiry. Only that
+  // affirmative result may credit early; a pending/expired read is not enough.
+  const earlySms6 = and(undeliveredNumbers(), eq(orders.status, "active"), eq(orders.provider, "fleexa"),
+    like(orders.providerRequestId, "sms6:%"), gt(orders.expiresAt, new Date()));
+  const dueEarly = and(earlySms6, noReviewHold, leaseAvailable);
+  const expired = await db.select().from(orders).where(dueExpired)
     .orderBy(sql`${orders.refundCheckedAt} ASC NULLS FIRST`, orders.createdAt, orders.id).limit(limit);
+  // Expired orders take priority; use spare capacity for early supplier refunds.
+  const early = expired.length < limit && Date.now() < deadline
+    ? await db.select().from(orders).where(dueEarly)
+      .orderBy(sql`${orders.refundCheckedAt} ASC NULLS FIRST`, orders.createdAt, orders.id).limit(limit - expired.length)
+    : [];
+  const candidates = [...expired, ...early];
   let refunded = 0;
   let cancelled = 0;
 
@@ -44,14 +54,15 @@ export async function processAutoRefunds(limit = 100, deadline = Infinity): Prom
       // Mark before network I/O, so an unavailable or slow supplier cannot
       // permanently starve the rest of the queue. This does not claim/refund.
       const [stillEligible] = await db.update(orders).set({ refundCheckedAt: new Date() })
-        .where(and(eq(orders.id, candidate.id), due)).returning({ id: orders.id });
+        .where(and(eq(orders.id, candidate.id), or(dueExpired, dueEarly))).returning({ id: orders.id });
       if (!stillEligible) continue;
       const confirmation = await confirmNumberRefund(candidate);
       if (confirmation !== "refundable" && confirmation !== "supplier_refunded") continue;
       const claimed = await db.transaction(async (tx) => {
         const [row] = await tx.update(orders)
           .set({ status: "refunded", refundedAt: new Date(), supplierRefundObservedAt: confirmation === "supplier_refunded" ? new Date() : undefined })
-          .where(and(eq(orders.id, candidate.id), eligible))
+          .where(and(eq(orders.id, candidate.id), noReviewHold,
+            confirmation === "supplier_refunded" ? undeliveredNumbers() : overdueNumbers()))
           .returning();
         if (!row) return null;
         if (row.provider !== candidate.provider || row.providerRequestId !== candidate.providerRequestId) throw new Error("Activation changed during refund check");
@@ -110,14 +121,19 @@ export async function processAutoRefunds(limit = 100, deadline = Infinity): Prom
   return { refunded, cancelled };
 }
 
-export function overdueNumbers() {
-  const cutoff = new Date(Date.now() - deliveryWindowMs("numbers"));
+function undeliveredNumbers() {
   return and(
     inArray(orders.status, ["active", "expired"]),
     eq(orders.service, "numbers"),
     eq(orders.duration, SINGLE_NUMBER_WINDOW),
     isNull(orders.otpCode),
+    isNull(orders.codeReceivedAt),
     isNull(orders.refundedAt),
-    or(lte(orders.expiresAt, new Date()), and(isNull(orders.expiresAt), lte(orders.createdAt, cutoff))),
   );
+}
+
+export function overdueNumbers() {
+  const cutoff = new Date(Date.now() - deliveryWindowMs("numbers"));
+  return and(undeliveredNumbers(),
+    or(lte(orders.expiresAt, new Date()), and(isNull(orders.expiresAt), lte(orders.createdAt, cutoff))));
 }

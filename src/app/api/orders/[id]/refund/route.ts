@@ -48,7 +48,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       .where(and(eq(orders.id, id), eq(orders.userId, user.id))).limit(1);
     if (!order) return Response.json({ ok: false, error: "We couldn't find that order." }, { status: 404 });
     if (order.status === "refunded" && order.refundedAt) return Response.json({ ok: false, settled: true }, { status: 409 });
-    if (order.otpCode) return Response.json({ ok: false, delivered: true, error: "A code has arrived." }, { status: 409 });
+    if (order.otpCode || order.codeReceivedAt) return Response.json({ ok: false, delivered: true, error: "A code has arrived." }, { status: 409 });
     if (!["active", "expired"].includes(order.status) || order.refundedAt) {
       return Response.json({ ok: false, error: "This order is already complete or refunded." }, { status: 409 });
     }
@@ -82,7 +82,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
         .where(and(
           eq(orders.id, id), eq(orders.userId, user.id), inArray(orders.status, ["active", "expired"]),
           isNull(orders.refundedAt), eq(orders.service, "numbers"),
-          eq(orders.duration, SINGLE_NUMBER_WINDOW), isNull(orders.otpCode),
+          eq(orders.duration, SINGLE_NUMBER_WINDOW), isNull(orders.otpCode), isNull(orders.codeReceivedAt),
           returned ? undefined : order.expiresAt ? lte(orders.expiresAt, now) : and(isNull(orders.expiresAt), lte(orders.createdAt, cutoff)),
           sql`NOT EXISTS (SELECT 1 FROM ${walletReservations} WHERE ${walletReservations.orderId} = ${orders.id} AND ${walletReservations.status} = 'review')`,
         ))
