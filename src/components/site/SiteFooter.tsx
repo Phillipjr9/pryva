@@ -86,13 +86,6 @@ export function SiteFooter() {
                 Create free account
                 <ArrowRight className="h-4 w-4" />
               </Link>
-              <button
-                type="button"
-                onClick={() => window.dispatchEvent(new CustomEvent("open-support-chat"))}
-                className="btn btn-ghost"
-              >
-                Need help?
-              </button>
               <Link href="/pricing" className="btn btn-ghost">
                 View pricing
               </Link>

@@ -6,7 +6,7 @@ import { logger } from "@/lib/platform/logger";
 import { isSameOriginMutation } from "@/lib/platform/net";
 import { supportMessageRateLimiter } from "@/lib/platform/rate-limit";
 import { isJsonRequest, readJsonWithLimit, RequestBodyTooLargeError } from "@/lib/platform/request-body";
-import { createTicket, isValidTicketBody, listTicketsForUser } from "@/lib/support/support-tickets";
+import { createTicket, escalateTicket, isValidTicketBody, listTicketsForUser } from "@/lib/support/support-tickets";
 
 export const dynamic = "force-dynamic";
 
@@ -84,22 +84,24 @@ export async function POST(request: NextRequest) {
       subject: typeof subject === "string" ? subject : undefined,
     });
 
-    const result = await respondToTicket({
-      ticketId: ticket.id,
-      userId: user.id,
-      userEmail: user.email,
-      userName: user.name,
-      message,
-    });
-
-    return NextResponse.json({
-      ok: true,
-      ticketId: ticket.id,
-      reply: result.reply,
-      status: result.status,
-      outcome: result.outcome,
-      fixed: result.actions.some((action) => action.status === "succeeded"),
-    });
+    try {
+      const result = await respondToTicket({
+        ticketId: ticket.id, userId: user.id, userEmail: user.email, userName: user.name, message,
+      });
+      return NextResponse.json({
+        ok: true, ticketId: ticket.id, reply: result.reply, status: result.status,
+        outcome: result.outcome, fixed: result.actions.some((action) => action.status === "succeeded"),
+      });
+    } catch (error) {
+      logger.error("Support assistant failed after ticket was saved", { error, ticketId: ticket.id });
+      try {
+        await escalateTicket(ticket.id);
+        return NextResponse.json({ ok: true, ticketId: ticket.id, status: "escalated", reply: "Your message was saved, but the assistant could not answer. It has been passed to the support team for review." });
+      } catch (escalationError) {
+        logger.error("Failed to escalate saved support ticket", { error: escalationError, ticketId: ticket.id });
+        return NextResponse.json({ ok: true, ticketId: ticket.id, status: "open", reply: "Your message was saved, but the assistant could not answer or confirm a handover. Please check this conversation or contact support if you need help." });
+      }
+    }
   } catch (error) {
     logger.error("Failed to open a support ticket", { error, userId: user.id });
     return NextResponse.json({ error: "We couldn't open that ticket. Please try again." }, { status: 500 });

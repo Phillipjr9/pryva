@@ -165,14 +165,14 @@ describe("a customer talking to the assistant", () => {
     expect(refresh).not.toHaveBeenCalled();
   });
 
-  it("treats a network failure the same as a refused one", async () => {
+  it("warns that a network failure may have saved the message", async () => {
     stubFetch([new TypeError("Failed to fetch")]);
 
     render(<SupportChat />);
     fireEvent.change(composer(), { target: { value: "Hello, are you there?" } });
     fireEvent.click(submit());
 
-    await waitFor(() => expect(screen.getByText("Failed to fetch")).toBeTruthy());
+    await waitFor(() => expect(screen.getByText(/your message may have been saved/i)).toBeTruthy());
     expect(composer().value).toBe("Hello, are you there?");
   });
 

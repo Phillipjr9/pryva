@@ -54,13 +54,13 @@ function pageExists(href: string): boolean {
 }
 
 describe("dashboard navigation", () => {
-  it("mounts a floating support button in the global app shell", () => {
+  it("does not mount a floating support button", () => {
     const layout = readFileSync(join(root, "app/layout.tsx"), "utf8");
-    const widget = readFileSync(join(root, "components/site/SupportFloatButton.tsx"), "utf8");
-    expect(layout).toContain("SupportFloatButton");
-    expect(widget).toContain("floating");
-    expect(widget).toContain("useEffect");
-    expect(widget).toContain("scroll");
+    expect(layout).not.toContain("SupportFloatButton");
+    const footer = readFileSync(join(root, "components/site/SiteFooter.tsx"), "utf8");
+    expect(footer).not.toContain("open-support-chat");
+    expect(footer).not.toContain("Need help?");
+    expect(footer).toContain('label: "Contact support"');
   });
 
   it("only links to pages that exist", () => {
@@ -137,11 +137,7 @@ describe("dashboard navigation", () => {
     expect(shell).toContain('{ href: "/dashboard/services", label: "Marketplace", nav: "services" }');
   });
 
-  it("does not duplicate the dashboard Support navigation", () => {
-    const float = readFileSync(join(process.cwd(), "src/components/site/SupportFloatButton.tsx"), "utf8");
-    expect(float).toContain('pathname?.startsWith("/dashboard/")');
-    expect(float).toContain('pathname === "/dashboard"');
-  });
+
 });
 
 /** Every route that renders inside the dashboard layout. */

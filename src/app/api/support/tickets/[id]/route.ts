@@ -98,23 +98,33 @@ export async function POST(request: NextRequest, { params }: Params) {
 
   try {
     await addCustomerMessage({ ticket, userId: user.id, body: message });
-    if (ticket.channel === "order") return NextResponse.json({ ok: true, status: "escalated", reply: null });
+  } catch (error) {
+    logger.error("Failed to save support message", { error, ticketId: ticket.id });
+    return NextResponse.json({ error: "Could not confirm that your message was saved. Check this conversation before sending it again." }, { status: 500 });
+  }
+
+  try {
+    // A conversation already handed to a person must not be resolved by a
+    // subsequent automated reply. addCustomerMessage may reopen it, so restore it.
+    if (ticket.channel === "order" || ticket.status === "escalated") {
+      await escalateTicket(ticket.id);
+      return NextResponse.json({ ok: true, status: "escalated", reply: null });
+    }
     const result = await respondToTicket({
-      ticketId: ticket.id,
-      userId: user.id,
-      userEmail: user.email,
-      userName: user.name,
-      message,
+      ticketId: ticket.id, userId: user.id, userEmail: user.email, userName: user.name, message,
     });
     return NextResponse.json({
-      ok: true,
-      reply: result.reply,
-      status: result.status,
-      outcome: result.outcome,
+      ok: true, reply: result.reply, status: result.status, outcome: result.outcome,
       fixed: result.actions.some((entry) => entry.status === "succeeded"),
     });
   } catch (error) {
-    logger.error("Failed to reply on a support ticket", { error, ticketId: ticket.id });
-    return NextResponse.json({ error: "Your message was saved but the reply failed. A person will pick it up." }, { status: 500 });
+    logger.error("Support assistant failed after message was saved", { error, ticketId: ticket.id });
+    try {
+      await escalateTicket(ticket.id);
+      return NextResponse.json({ ok: true, status: "escalated", reply: "Your message was saved, but the assistant could not answer. It has been passed to the support team for review." });
+    } catch (escalationError) {
+      logger.error("Failed to escalate saved support message", { error: escalationError, ticketId: ticket.id });
+      return NextResponse.json({ ok: true, status: "open", reply: "Your message was saved, but the assistant could not answer or confirm a handover. Please check this conversation or contact support if you need help." });
+    }
   }
 }

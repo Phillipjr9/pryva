@@ -11,7 +11,6 @@ import { ToastProvider } from "@/components/ui/Toast";
 import { BUILD_ID } from "@/lib/platform/build-id";
 import { BuildGuard } from "@/components/system/BuildGuard";
 import { ServiceWorkerRegistration } from "@/components/system/ServiceWorkerRegistration";
-import { SupportFloatButton } from "@/components/site/SupportFloatButton";
 import { serializeStructuredData, siteStructuredData } from "@/lib/content/structured-data";
 import { canonicalSiteUrl } from "@/lib/platform/net";
 
@@ -103,7 +102,6 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         <BuildGuard buildId={BUILD_ID} />
         <ServiceWorkerRegistration />
         <ToastProvider>{children}</ToastProvider>
-        <SupportFloatButton />
         <Analytics />
       </body>
     </html>

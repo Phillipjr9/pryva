@@ -16,6 +16,7 @@ export const dynamic = "force-dynamic";
 const EXAMPLES = [
   "I paid but my wallet wasn't credited",
   "My order hasn't arrived",
+  "My verification code did not arrive",
   "Stop my scheduled order",
   "I never got the verification email",
 ];
@@ -51,8 +52,7 @@ export default async function SupportPage() {
       <div>
         <h1 className="text-[1.5rem] font-medium tracking-tight text-ink sm:text-[1.7rem]">Support</h1>
         <p className="mt-1 text-[0.875rem] text-ink-2">
-          Describe the problem and the assistant will check your account straight away — it can fix most things
-          without waiting for anyone. Anything it cannot, a person picks up with the details already in hand.
+          Describe the problem and the assistant will check your account. It can help with some issues and pass others to the support team for review.
         </p>
       </div>
 

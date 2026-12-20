@@ -91,7 +91,7 @@ export async function respondToTicket(input: {
     polished: Boolean(polished),
   });
 
-  return result;
+  return { ...result, reply: body };
 }
 
 /**
