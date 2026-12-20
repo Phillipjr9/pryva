@@ -84,6 +84,7 @@ export async function loadSupportFacts(userId: string, now: Date = new Date()): 
       .limit(1),
     db
       .select({
+        orderId: walletTransactions.orderId,
         type: walletTransactions.type,
         amount: walletTransactions.amount,
         balanceAfter: walletTransactions.balanceAfter,
@@ -109,6 +110,7 @@ export async function loadSupportFacts(userId: string, now: Date = new Date()): 
       .limit(5),
     db
       .select({
+        id: orders.id,
         reference: orders.reference,
         service: orders.service,
         productName: orders.productName,
@@ -147,6 +149,7 @@ export async function loadSupportFacts(userId: string, now: Date = new Date()): 
       .limit(5),
     db
       .select({
+        reference: withdrawals.reference,
         amount: withdrawals.amount,
         status: withdrawals.status,
         createdAt: withdrawals.createdAt,

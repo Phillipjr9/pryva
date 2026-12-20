@@ -67,7 +67,7 @@ function run(message: string, overrides: Partial<SupportFacts> = {}, engineDeps 
 
 describe("what the assistant reads", () => {
   it("recognises a deposit that has not landed, and names the real one", async () => {
-    const result = await run("I paid 5000 an hour ago but my wallet is still empty", {
+    const result = await run("I paid 5000 an hour ago but my wallet is still empty TOP-abc123", {
       topUps: [{ reference: "TOP-abc123", amount: 5000, status: "pending", createdAt: minutesAgo(62), paidAt: null }],
     }, deps({
       reload: async () => facts({
@@ -89,7 +89,7 @@ describe("what the assistant reads", () => {
   });
 
   it("hands over when the ledger does not confirm the fix it attempted", async () => {
-    const result = await run("my deposit never arrived", {
+    const result = await run("my deposit TOP-x never arrived", {
       topUps: [{ reference: "TOP-x", amount: 2500, status: "pending", createdAt: minutesAgo(20), paidAt: null }],
     }, deps({
       runRemedy: async (remedy) => ({ remedy, label: "Re-checked deposit TOP-x", status: "succeeded", note: "provider confirmed" }),
@@ -108,7 +108,7 @@ describe("what the assistant reads", () => {
   });
 
   it("does not credit anything when the provider says the charge is still pending", async () => {
-    const result = await run("I paid and nothing showed up", {
+    const result = await run("I paid TOP-p and nothing showed up", {
       topUps: [{ reference: "TOP-p", amount: 5000, status: "pending", createdAt: minutesAgo(5), paidAt: null }],
     }, deps({
       runRemedy: async (remedy) => ({
@@ -119,9 +119,8 @@ describe("what the assistant reads", () => {
       }),
     }));
 
-    expect(result.reply).toContain("has not confirmed");
-    expect(result.reply).toContain("cannot credit the wallet");
-    expect(result.reply).toContain("not lost");
+    expect(result.reply).toContain("cannot confirm");
+    expect(result.reply).toContain("avoid paying again");
     // It must not claim the money arrived, which is the mistake that would cost
     // the customer a second payment.
     expect(result.reply).not.toContain("now shows");
@@ -185,10 +184,10 @@ describe("asking instead of guessing", () => {
     for (const message of ["hello", "Hi!", "can you help?", "help", "anyone there"]) {
       const result = await run(message);
       expect(result.playbookId, message).toBe("greeting");
-      expect(result.outcome, message).toBe("answered");
+      expect(result.outcome, message).toBe("awaiting_customer");
       expect(result.actions, message).toEqual([]);
       // It says what it can look at, and it reads the real account.
-      expect(result.reply, message).toContain("What I can settle on the spot");
+      expect(result.reply, message).toContain("What I can help check");
       expect(result.reply, message).toContain("wallet balance");
     }
   });
@@ -200,7 +199,7 @@ describe("asking instead of guessing", () => {
       await run("hello, my order has not arrived"),
     ];
     expect(results.map((r) => r.playbookId)).not.toContain("greeting");
-    for (const result of results) expect(result.reply).not.toContain("What I can settle on the spot");
+    for (const result of results) expect(result.reply).not.toContain("What I can help check");
   });
 
   it("offers the real possibilities when it has to fall back", async () => {
@@ -232,7 +231,7 @@ describe("what it will never do", () => {
     expect(result.playbookId).toBe("pricing-question");
     expect(result.outcome).toBe("answered");
     expect(result.reply).not.toMatch(/₦\s?\d/);
-    expect(result.reply).toContain("Pricing");
+    expect(result.reply).toContain("checkout");
   });
 
   it("escalates anything that smells like account takeover, urgently", async () => {
@@ -267,7 +266,7 @@ describe("what it will never do", () => {
   });
 
   it("escalates an order that has been stuck longer than completing one takes", async () => {
-    const result = await run("my number is not working, I bought it ages ago", {
+    const result = await run("my number PRY-77 is not working, I bought it ages ago", {
       orders: [{ reference: "PRY-77", service: "numbers", productName: "Virtual Number UK", amount: 1200, status: "pending", createdAt: minutesAgo(90), refundedAt: null }],
     });
     expect(result.outcome).toBe("escalated");
@@ -275,12 +274,12 @@ describe("what it will never do", () => {
   });
 
   it("catches a refunded order with no ledger entry instead of reassuring the customer", async () => {
-    const result = await run("I was told I would be refunded but I have not received it", {
+    const result = await run("I was told PRY-5 would be refunded but I have not received it", {
       orders: [{ reference: "PRY-5", service: "numbers", productName: "UK Number", amount: 900, status: "refunded", createdAt: minutesAgo(200), refundedAt: minutesAgo(100) }],
       ledger: [],
     });
     expect(result.outcome).toBe("escalated");
-    expect(result.reply).toContain("discrepancy");
+    expect(result.reply).toContain("cannot confirm a matching wallet refund");
   });
 
   it("never says supplier, reseller, vendor or wholesale on a customer ticket", async () => {
@@ -308,7 +307,7 @@ describe("what it will never do", () => {
 
 describe("how the reasoning is recorded", () => {
   it("writes a step for every part of the loop", async () => {
-    const result = await run("I paid but my wallet was not credited", {
+    const result = await run("I paid TOP-z but my wallet was not credited", {
       topUps: [{ reference: "TOP-z", amount: 1000, status: "pending", createdAt: minutesAgo(15), paidAt: null }],
     }, deps({
       reload: async () => facts({
@@ -345,5 +344,38 @@ describe("how the reasoning is recorded", () => {
     expect(second.playbookId).toBe(first.playbookId);
     expect(second.confidence).toBe(first.confidence);
     expect(second.reply).toBe(first.reply);
+  });
+});
+
+
+describe("safe account-specific assistance", () => {
+  it("requires a reference even when there is only one recent payment", async () => {
+    const remedy = vi.fn();
+    const result = await run("I paid but my wallet was not credited", {
+      topUps: [{ reference: "TOP-a", amount: 5000, status: "pending", createdAt: NOW, paidAt: null }],
+    }, deps({ runRemedy: remedy }));
+    expect(result.outcome).toBe("awaiting_customer");
+    expect(remedy).not.toHaveBeenCalled();
+  });
+  it("does not recheck a payment with an unmatched reference", async () => {
+    const remedy = vi.fn();
+    const result = await run("I paid TOP-other but my wallet was not credited", {
+      topUps: [{ reference: "TOP-a", amount: 5000, status: "pending", createdAt: NOW, paidAt: null }],
+    }, deps({ runRemedy: remedy }));
+    expect(result.outcome).toBe("awaiting_customer");
+    expect(remedy).not.toHaveBeenCalled();
+  });
+  it("does not stop a schedule when cancellation is negated", async () => {
+    const remedy = vi.fn();
+    await run("do not cancel my scheduled order", {
+      schedules: [{ id: "s1", service: "numbers", productLabel: "Test", status: "active", frequency: "daily", nextRunAt: NOW }],
+    }, deps({ runRemedy: remedy }));
+    expect(remedy).not.toHaveBeenCalled();
+  });
+  it("gives eSIM guidance without claiming delivery", async () => {
+    const result = await run("how do I install my esim?");
+    expect(result.playbookId).toBe("esim-guidance");
+    expect(result.reply).toContain("eSIM");
+    expect(result.actions).toEqual([]);
   });
 });

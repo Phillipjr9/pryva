@@ -74,7 +74,9 @@ export function scorePlaybook(playbook: Playbook, facts: SupportFacts, message: 
 
   const { intent: intentWeight, evidence: evidenceWeight } = playbook.mixing;
   const total = intentWeight + evidenceWeight || 1;
-  const score = Math.round(((intent * intentWeight + evidence * evidenceWeight) / total) * 100) / 100;
+  // Account history may corroborate an intent, but cannot create one.
+  let score = intent === 0 ? 0 : Math.round(((intent * intentWeight + evidence * evidenceWeight) / total) * 100) / 100;
+  if (playbook.id.endsWith("-guidance") && /\b(price|pricing|cost|how much)\b/.test(text)) score = 0;
 
   return { playbook, intent, evidence, score, matched, signals };
 }
@@ -98,7 +100,7 @@ function describeFacts(facts: SupportFacts): string {
     `${activeSchedules} active ${activeSchedules === 1 ? "schedule" : "schedules"}`,
     `${facts.giftCards.length} ${facts.giftCards.length === 1 ? "gift card" : "gift cards"}`,
     `email ${facts.account.emailVerified ? "verified" : "not verified"}`,
-    facts.paymentsReady ? "payment provider reachable" : "payment provider not configured here",
+    facts.paymentsReady ? "payment provider configured (connectivity unverified)" : "payment provider not configured here",
   ].join(" · ");
 }
 
@@ -115,7 +117,8 @@ export async function runSupportEngine(input: {
   facts: SupportFacts;
   deps: EngineDeps;
 }): Promise<EngineResult> {
-  const { message, facts, deps } = input;
+  const { message, deps } = input;
+  let facts = input.facts;
   const trace: TraceStep[] = [];
   const actions: ActionOutcome[] = [];
 
@@ -229,6 +232,40 @@ export async function runSupportEngine(input: {
     }`,
   });
 
+  // A recent record is not necessarily the record the customer means. Select
+  // only an exact reference from this user's bounded facts; never use a random
+  // refund or another customer's reference to answer or run a remedy.
+  const recordKind = playbook.id === "deposit-missing" ? "topup" :
+    ["order-problem", "refund-missing"].includes(playbook.id) ? "order" :
+    playbook.id === "withdrawal-pending" ? "withdrawal" : null;
+  if (recordKind) {
+    const records = recordKind === "topup" ? facts.topUps : recordKind === "order" ? facts.orders : facts.withdrawals;
+    const references = message.match(/\b(?:PRY|PRX|ESIM|TOP|TOPUP|WD|SCH|CODE|STARS)-[a-z0-9-]+\b/gi) ?? [];
+    const requested = [...new Set(references.map(ref => ref.toLowerCase()))];
+    const matches = requested.length === 1 ? records.filter(row => row.reference?.toLowerCase() === requested[0]) : [];
+    const needsChoice = requested.length > 1 || (requested.length === 1 && matches.length !== 1) || (requested.length === 0 && records.length > 0);
+    if (needsChoice) {
+      const subject = recordKind === "topup" ? "payment" : recordKind === "order" ? "order" : "withdrawal";
+      const reply = requested.length
+        ? `I cannot match that ${subject} reference to one recent record on this account. Please check the reference or ask for a person to investigate. Never share passwords or verification codes.`
+        : `Please send the ${subject} reference so I check the right record. Never share passwords or verification codes.`;
+      trace.push({ kind: "decide", title: "Reference needed", detail: "The recent records do not identify one safe target." });
+      return { playbookId: playbook.id, confidence, outcome: "awaiting_customer", reply, status: "waiting_on_customer", priority: moneyPriority(playbook.category, playbook.priority), category: playbook.category, actions, trace };
+    }
+    const selected = requested.length === 1 ? matches[0] : records[0];
+    if (recordKind === "topup" && selected) facts = { ...facts, topUps: [selected as SupportFacts["topUps"][number]] };
+    if (recordKind === "withdrawal" && selected) facts = { ...facts, withdrawals: [selected as SupportFacts["withdrawals"][number]] };
+    if (recordKind === "order" && selected) {
+      const order = selected as SupportFacts["orders"][number];
+      facts = { ...facts, orders: [order], ledger: facts.ledger.filter(entry => !!order.id && entry.orderId === order.id) };
+    }
+  }
+
+  if (playbook.id === "greeting") {
+    trace.push({ kind: "conclude", title: "Waiting for a question", detail: "The customer has not described an issue yet." });
+    return { playbookId: playbook.id, confidence, outcome: "awaiting_customer", reply: playbook.answer({ facts, message }), status: "waiting_on_customer", priority: playbook.priority, category: playbook.category, actions, trace };
+  }
+
   // One detail the answer needs before anything is changed. Asking beats
   // acting on the wrong order, the wrong card or the wrong schedule.
   const clarification = playbook.clarify?.(facts, message);
@@ -281,7 +318,11 @@ export async function runSupportEngine(input: {
   let after = facts;
   if (action && action.status === "succeeded") {
     try {
-      after = await deps.reload();
+      const loaded = await deps.reload();
+      if (plan?.ok && plan.target.kind === "topup") {
+        const reference = plan.target.reference;
+        after = { ...loaded, topUps: loaded.topUps.filter(row => row.reference === reference) };
+      } else after = loaded;
     } catch {
       after = facts;
     }
@@ -292,6 +333,9 @@ export async function runSupportEngine(input: {
     if (!verdict.ok) {
       escalatedBecause = "The fix did not take effect.";
     }
+  } else if (action && action.status === "skipped") {
+    trace.push({ kind: "verify", title: "Action not completed", detail: "No change or provider confirmation is assumed." });
+    escalatedBecause = "The automatic check did not confirm the outcome.";
   } else if (action && action.status === "failed") {
     trace.push({ kind: "verify", title: "Nothing to check", detail: "The action did not complete, so there is no result to read back." });
     escalatedBecause = "The automatic fix failed.";

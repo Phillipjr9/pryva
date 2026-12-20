@@ -4,19 +4,29 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { SupportChat } from "@/components/support/SupportChat";
 import { SupportFloatButton } from "@/components/site/SupportFloatButton";
 
+let pathname = "/";
 vi.mock("next/navigation", () => ({
-  usePathname: () => "/dashboard/support",
+  usePathname: () => pathname,
   useRouter: () => ({ refresh: vi.fn(), push: vi.fn(), replace: vi.fn() }),
 }));
 
-beforeEach(() => window.localStorage.clear());
+beforeEach(() => { pathname = "/"; window.localStorage.clear(); });
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
 
-describe("floating support on the dashboard", () => {
+describe("floating support", () => {
+  it("does not duplicate dashboard or admin support navigation", () => {
+    for (const route of ["/dashboard", "/dashboard/support", "/admin"]) {
+      pathname = route;
+      const view = render(<SupportFloatButton />);
+      expect(screen.queryByRole("button", { name: "Need help? Open support chat" })).toBeNull();
+      view.unmount();
+    }
+    pathname = "/";
+  });
   it("keeps each composer's label unique and returns focus after closing", () => {
     const scrollIntoView = vi.spyOn(HTMLElement.prototype, "scrollIntoView");
     render(<><SupportChat /><SupportFloatButton /></>);

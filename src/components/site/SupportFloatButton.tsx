@@ -57,29 +57,17 @@ export function SupportFloatButton() {
     };
   }, [open, openSupport, closeSupport]);
 
-  // Operators have their own support and account queues; never mount the
-  // customer assistant inside the privileged console.
-  if (pathname?.startsWith("/admin")) return null;
+  // Dashboard already has a persistent Support navigation item. Keep the
+  // launcher on the public site, but never duplicate it over dashboard tabs.
+  if (pathname === "/dashboard" || pathname?.startsWith("/dashboard/") || pathname?.startsWith("/admin")) return null;
 
-  /*
-   * The dashboard's bottom tab bar remains visible through tablet widths
-   * (until `lg`). Keep the help button above it for that entire range; dropping
-   * the button at `sm` covered the Support tab on tablets. Outside the dashboard,
-   * or once the desktop sidebar replaces the tabs, its normal position is fine.
-   */
-  const raisedAboveTabBar = Boolean(
-    pathname === "/dashboard" || pathname?.startsWith("/dashboard/"),
-  );
 
+  const raisedAboveTabBar = false; // Dashboard uses its own Support navigation.
   return (
     <>
       <div
         data-help-launcher
-        className={`pointer-events-none fixed right-3 z-50 sm:right-5 ${
-          raisedAboveTabBar
-            ? "bottom-[calc(env(safe-area-inset-bottom)+4.75rem)] lg:bottom-5"
-            : "bottom-4 sm:bottom-5"
-        }`}
+        className={`pointer-events-none fixed right-3 z-50 sm:right-5 bottom-4 sm:bottom-5`}
       >
         <button
           type="button"

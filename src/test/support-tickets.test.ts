@@ -161,13 +161,13 @@ describe("the assistant against a real account", () => {
       },
     });
 
-    const { ticket } = await tickets.createTicket({ userId: USER, body: "I paid 5000 and my wallet is still empty" });
+    const { ticket } = await tickets.createTicket({ userId: USER, body: "I paid TOP-real-1 5000 and my wallet is still empty" });
     const result = await assistant.respondToTicket({
       ticketId: ticket.id,
       userId: USER,
       userEmail: "ada@example.com",
       userName: "Ada",
-      message: "I paid 5000 and my wallet is still empty",
+      message: "I paid TOP-real-1 5000 and my wallet is still empty",
     });
 
     expect(result.outcome).toBe("fixed");
@@ -196,7 +196,7 @@ describe("the assistant against a real account", () => {
       userId: USER,
       userEmail: "ada@example.com",
       userName: "Ada",
-      message: "I paid 5000 and my wallet is still empty",
+      message: "I paid TOP-real-1 5000 and my wallet is still empty",
     });
     expect(second.actions[0]?.status ?? "skipped").not.toBe("succeeded");
     const [still] = await database.select().from(users).where(eq(users.id, USER));
@@ -217,19 +217,32 @@ describe("the assistant against a real account", () => {
       },
     });
 
-    const { ticket } = await tickets.createTicket({ userId: USER, body: "my deposit has not arrived" });
+    const { ticket } = await tickets.createTicket({ userId: USER, body: "my deposit TOP-pending-2 has not arrived" });
     const result = await assistant.respondToTicket({
       ticketId: ticket.id,
       userId: USER,
       userEmail: "ada@example.com",
       userName: "Ada",
-      message: "my deposit has not arrived",
+      message: "my deposit TOP-pending-2 has not arrived",
     });
 
     expect(result.actions[0].status).toBe("skipped");
     const [account] = await database.select().from(users).where(eq(users.id, USER));
     expect(account.walletBalance).toBe(0);
     expect(await database.select().from(schema.walletTransactions)).toHaveLength(0);
+  }, 20_000);
+
+  it("uses the previous customer question when they reply with just a reference", async () => {
+    await database.insert(paymentTopups).values({ reference: "TOP-followup", userId: USER, amount: 2500, status: "pending" });
+    mocks.verifyPayment.mockResolvedValue({ status: true, data: { status: "pending", reference: "TOP-followup", currency: "NGN", amount: 250000, requested_amount: 250000, customer: { email: "ada@example.com" } } });
+    const { ticket } = await tickets.createTicket({ userId: USER, body: "my deposit has not arrived" });
+    const initial = await assistant.respondToTicket({ ticketId: ticket.id, userId: USER, userEmail: "ada@example.com", userName: "Ada", message: "my deposit has not arrived" });
+    expect(initial.outcome).toBe("awaiting_customer");
+    await tickets.addCustomerMessage({ ticket, userId: USER, body: "TOP-followup" });
+    const followup = await assistant.respondToTicket({ ticketId: ticket.id, userId: USER, userEmail: "ada@example.com", userName: "Ada", message: "TOP-followup" });
+    expect(followup.playbookId).toBe("deposit-missing");
+    expect(followup.actions[0]?.status).toBe("skipped");
+    expect(followup.outcome).toBe("escalated");
   }, 20_000);
 
   it("refuses another account's deposit even when it is asked to re-check one", async () => {

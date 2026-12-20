@@ -19,8 +19,8 @@ describe("short-screen dashboard layouts", () => {
     expect(narrow).toMatch(/\.actions\s*\{[^}]*position:\s*sticky;\s*bottom:\s*0/);
   });
 
-  it("keeps floating help above the tabs through tablet widths and bounds its panel to the visible viewport", () => {
-    expect(support).toContain("bottom-[calc(env(safe-area-inset-bottom)+4.75rem)] lg:bottom-5");
+  it("keeps public floating help out of the dashboard and bounds its panel", () => {
+    expect(support).toContain('pathname?.startsWith("/dashboard/")');
     expect(support).toContain("max-h-[62dvh]");
     expect(support).toContain("sm:max-h-[54dvh]");
     expect(support).toContain('aria-label="Close support chat"');

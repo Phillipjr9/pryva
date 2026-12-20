@@ -137,23 +137,10 @@ describe("dashboard navigation", () => {
     expect(shell).toContain('{ href: "/dashboard/services", label: "Marketplace", nav: "services" }');
   });
 
-  it("lifts the floating help button clear of the mobile tab bar", () => {
-    // The tab bar is `fixed inset-x-0 bottom-0`; the floating button is also
-    // `fixed`, at `bottom-4`. On a phone that put the pill on top of the tabs and
-    // covered the Support tab — the same destination it opens. On dashboard
-    // routes it has to sit above the bar.
-    expect(shell).toContain("fixed inset-x-0 bottom-0 z-50");
-
-    const float = readFileSync(
-      join(process.cwd(), "src/components/site/SupportFloatButton.tsx"),
-      "utf8",
-    );
-    expect(float).toContain("raisedAboveTabBar");
-    expect(float).toContain("4.75rem");
-    // The tabs stay visible until lg, not just until sm.
-    expect(float).toContain("lg:bottom-5");
-    // Outside the dashboard there is no tab bar, so the button stays put.
-    expect(float).toContain("bottom-4 sm:bottom-5");
+  it("does not duplicate the dashboard Support navigation", () => {
+    const float = readFileSync(join(process.cwd(), "src/components/site/SupportFloatButton.tsx"), "utf8");
+    expect(float).toContain('pathname?.startsWith("/dashboard/")');
+    expect(float).toContain('pathname === "/dashboard"');
   });
 });
 
