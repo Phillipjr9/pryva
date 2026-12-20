@@ -220,6 +220,21 @@ describe("country-first service explorer", () => {
   });
 });
 
+describe("stock display", () => {
+  it("keeps stock but never displays a customer's units on service cards", () => {
+    const item: ExplorerItem = {
+      id: "example", category: "verification", name: "Example", description: "Example",
+      tag: "Messaging", artwork: { kind: "service", name: "numbers" }, source: "live",
+      coverage: "catalog-country", stock: 7, myUnits: 23, price: 100, action: null,
+    };
+    const markup = renderToStaticMarkup(<ServiceCard item={item} countryName="Nigeria" />);
+    expect(markup).toContain("Stock:");
+    expect(markup).toContain("7 left");
+    expect(markup).not.toContain("My units");
+    expect(markup).not.toContain("23 left");
+  });
+});
+
 describe("unit counts", () => {
   it("distinguishes unknown, malformed, zero and actual available stock", () => {
     for (const value of [null, undefined, "0", "12", -1, 1.2, NaN, Infinity, Number.MAX_SAFE_INTEGER + 1]) {
@@ -230,11 +245,11 @@ describe("unit counts", () => {
     expect(formatUnitCount(null, "Unknown")).toBe("Unknown");
     expect(formatUnitCount(0, "Unknown")).toBe("0 left");
     expect(formatUnitCount(1000, "Unknown")).toBe("1,000 left");
-    const markup = renderToStaticMarkup(<UnitsStatus stock={0} owned={23} />);
-    expect(markup).toContain("grid-cols-1");
-    expect(markup).toContain("sm:grid-cols-2");
+    const markup = renderToStaticMarkup(<UnitsStatus stock={0} />);
+    expect(markup).toContain("Stock");
     expect(markup).toContain("0 left");
-    expect(markup).toContain("23 left");
+    expect(markup).not.toContain("My units");
+    expect(markup).not.toContain("Not tracked");
     expect(markup).toContain("text-[0.8125rem]");
     expect(markup).not.toContain("text-[0.58rem]");
   });

@@ -99,7 +99,6 @@ export function ServiceCard({ item, countryName, demo = false }: { item: Explore
         <p className="break-words text-sm font-semibold text-ink">{priceLine}</p>
         {item.source !== "tool" && <p className="mt-1 text-meta text-ink-2">
           <span>Stock: </span><span>{formatUnitCount(item.stock, "Not reported")}</span>
-          {item.myUnits != null && <span> · My units: {formatUnitCount(item.myUnits, "Not tracked")}</span>}
         </p>}
         {action ? (
           <Link
@@ -852,7 +851,7 @@ export function ServiceExplorer({
                 {liveQuery && <button type="button" className="font-semibold text-lav-700 underline" onClick={clearQuickSelection}>Clear live search</button>}
               </div>
             )}
-            {!phone && <p className="mt-5 border-t border-line pt-4 text-micro leading-relaxed text-ink-3">Stock means available inventory. My units means your remaining purchased units. Unknown and not tracked are not the same as zero. Listings do not guarantee platform support or verified coverage.</p>}
+            {!phone && <p className="mt-5 border-t border-line pt-4 text-micro leading-relaxed text-ink-3">Stock means available inventory. Unknown stock is not the same as zero. Listings do not guarantee platform support or verified coverage.</p>}
           </section>
         </>
       )}
