@@ -60,10 +60,8 @@ describe("brand presentation", () => {
   it("uses a display serif for the wordmark, not the body sans-serif", () => {
     const css = readFileSync("src/app/globals.css", "utf8");
     const layout = readFileSync("src/app/layout.tsx", "utf8");
-    expect(css).toContain('font-family: "Bodoni Moda Variable"');
-    expect(layout).toContain('@fontsource-variable/bodoni-moda');
-    expect(layout).toContain('@fontsource-variable/bodoni-moda/wght-italic.css');
-    expect(css).toContain('font-style: italic');
+    expect(css).toContain('font-family: "Fraunces Variable", Georgia');
+    expect(layout).toContain('@fontsource-variable/fraunces');
   });
 
   it("puts the brand in the footer and on the 404 page", () => {
