@@ -78,12 +78,12 @@ export function BrandLockup({
       {showName && (
         <span
           className={cn(
-            "font-sans font-extrabold whitespace-nowrap leading-tight tracking-[-0.045em]",
+            "brand-wordmark whitespace-nowrap leading-tight",
             TEXT_CLASS[size],
             tone === "light" ? "text-white" : "text-ink",
           )}
         >
-          Pryva<span className={tone === "light" ? "text-lav-200" : "text-lav-700"}>Logs</span>
+          Pryva<span className={cn("brand-wordmark-accent", tone === "light" ? "text-lav-200" : "text-lav-700")}>Logs</span>
         </span>
       )}
     </span>

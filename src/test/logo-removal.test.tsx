@@ -47,6 +47,9 @@ describe("brand presentation", () => {
     expect(html).toContain("/images/brand/pryva-mark.png");
     expect(html.replace(/<[^>]+>/g, "").trim()).toBe("PryvaLogs");
     expect(html).toContain('aria-label="PryvaLogs home"');
+    expect(html).toContain("brand-wordmark");
+    expect(html).toContain("brand-wordmark-accent");
+    expect(html).toContain("text-lav-700");
 
     const markOnly = decodeURIComponent(renderToStaticMarkup(<BrandMark size="sm" />));
     expect(markOnly).toContain("/images/brand/pryva-mark.png");
