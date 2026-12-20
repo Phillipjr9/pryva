@@ -33,9 +33,9 @@ describe("verification listing artwork", () => {
     const items = bitcallOtpItemsForCountry(offers, "us", "United States");
     expect(items).toHaveLength(apps.length);
     expect(items.every(i => i.stock === 3 && i.action !== null && i.artwork.kind === "verified-brand-logo")).toBe(true);
-    // The dashboard card is text-only: the reviewed mark is metadata, not markup.
+    // Reviewed marks appear beside the listing name.
     const html = renderToStaticMarkup(<ServiceCard item={items.find(i => i.name === "Adobe")!} countryName="United States" />);
-    expect(html).not.toContain("<img");
+    expect(html).toContain('/verification-logos/adobe.svg');
     expect(html).toContain("Adobe");
   });
 

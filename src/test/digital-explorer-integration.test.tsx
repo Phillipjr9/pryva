@@ -67,24 +67,18 @@ describe("digital listings in service categories", () => {
     expect(screen.queryByRole("heading", { name: "Mystery code" })).toBeNull();
     expect(screen.queryByText("Wallet gift manager")).toBeNull();
   });
-  /**
-   * The dashboard listing is text-only. Artwork metadata is still produced
-   * server-side for other surfaces, but no card may render a product image, and
-   * an unrecognised product must not look different from a recognised one.
-   */
-  it("renders every top-up card as text, with or without curated artwork", async () => {
+  it("renders curated artwork alongside top-up details", async () => {
     vi.stubGlobal("fetch", vi.fn(async (url: string) => {
       const root = new URL(url, "https://example.test").searchParams.get("category");
       return response({ ok: true, items: root === "topups" ? [{ id: id("a"), name: "80 + 8 CP", stock: "reported", artwork: { kind: "local", key: "call-of-duty-mobile" } }] : [], nextCursor: null });
     }));
     render(<ServiceExplorer initialCountry="ng" initialCategory="topups" enableDigitalCatalogue />);
     const card = (await screen.findByRole("heading", { name: "80 + 8 CP" })).closest("article")!;
-    expect(card.querySelector("img")).toBeNull();
-    expect(card.querySelector("svg")).toBeNull();
+    expect(card.querySelector("img")?.getAttribute("src")).toBe("/digital-brand-icons/call-of-duty-mobile.png");
     expect(within(card).getByRole("heading", { name: "80 + 8 CP" })).toBeTruthy();
   });
 
-  it("keeps known and unknown top-ups identical apart from their own details", async () => {
+  it("uses reviewed top-up art without loading untrusted artwork", async () => {
     const poolNames = ["Golden Spin", "5 Scratchers", "20 000 Coins", "20 Cash", "3 Golden Shots"];
     vi.stubGlobal("fetch", vi.fn(async (url: string) => {
       const root = new URL(url, "https://example.test").searchParams.get("category");
@@ -98,9 +92,10 @@ describe("digital listings in service categories", () => {
     render(<ServiceExplorer initialCountry="ng" initialCategory="topups" enableDigitalCatalogue />);
     for (const name of ["3550 Coins (40% more value)", ...poolNames, "Unknown 20 Coins"]) {
       const card = (await screen.findByRole("heading", { name })).closest("article")!;
-      // No remote tracker, no bundled image: the card is its text.
-      expect(card.querySelector("img")).toBeNull();
-      expect(card.querySelector("svg")).toBeNull();
+      const src = card.querySelector("img")?.getAttribute("src");
+      if (name === "Unknown 20 Coins") expect(src).toBeUndefined();
+      else expect(src).toBe(name.startsWith("3550") ? "/digital-game-icons/oxide-survival-island.webp" : "/digital-game-icons/8-ball-pool.webp");
+      expect(card.innerHTML).not.toContain("evil.test");
     }
     // Purchase paths are unchanged: each screenshot top-up keeps its own link.
     const goldenSpin = (await screen.findByRole("heading", { name: "Golden Spin" })).closest("article")!;

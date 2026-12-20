@@ -113,6 +113,10 @@ describe("curated digital product artwork", () => {
     expect(parseDigitalArtwork({ kind: "indexed", key: "../../evil" })).toBeNull();
     expect(parseDigitalArtwork({ kind: "simple", key: "https://evil.test/a.svg" })).toBeNull();
   });
+  it("serves indexed brand marks locally", () => {
+    const { container } = render(<DigitalProductIcon name="Nike Gift Card 100 EUR (Germany)" />);
+    expect(container.querySelector("img")?.getAttribute("src")).toBe("/api/brand-icons/nike");
+  });
   it("renders selected artwork without a referrer and falls back if loading fails", () => {
     const { container } = render(<DigitalProductIcon name="Call of Duty Mobile" />);
     const image = container.querySelector("img")!;

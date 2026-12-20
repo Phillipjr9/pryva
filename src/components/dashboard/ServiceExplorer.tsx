@@ -1,5 +1,6 @@
 "use client";
 import { PopularPlatforms } from "@/components/PopularPlatforms";
+import { ListingArtwork } from "@/components/dashboard/ListingArtwork";
 import { visibleItem } from "@/lib/services/visibility";
 
 import { useEffect, useMemo, useState } from "react";
@@ -91,7 +92,10 @@ export function ServiceCard({ item, countryName, demo = false }: { item: Explore
           <span className="text-lav-700">{kind}</span>
           <span className="text-ink-3">{sourceLabel}</span>
         </div>
-        <h3 className="mt-1 text-sm font-semibold leading-snug text-ink sm:text-base">{item.name}</h3>
+        <div className="mt-2 flex min-w-0 items-center gap-2.5">
+          <ListingArtwork artwork={item.artwork} name={item.name} />
+          <h3 className="min-w-0 text-sm font-semibold leading-snug text-ink sm:text-base">{item.name}</h3>
+        </div>
         {item.description !== item.name && item.description !== kind && <p className="mt-1 text-meta text-ink-2">{item.description}</p>}
         <p className="mt-1 text-meta text-ink-3">{item.detail ?? coverage}</p>
       </div>
