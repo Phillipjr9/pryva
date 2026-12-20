@@ -126,6 +126,9 @@ export async function reconcileTopUpPayment(input: {
     typeof payment.requested_amount === "number" && Number.isSafeInteger(payment.requested_amount)
       ? payment.requested_amount
       : grossKobo;
+  if (payment.status === "success" && grossKobo === null) {
+    mismatches.push("amount: successful payment has no valid gross amount");
+  }
   if (requestedKobo === null) {
     mismatches.push(
       `amount: no usable integer, provider sent requested_amount ${JSON.stringify(payment.requested_amount)} and amount ${JSON.stringify(payment.amount)} (typeof ${typeof payment.amount})`,

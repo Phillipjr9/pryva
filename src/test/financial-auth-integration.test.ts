@@ -349,23 +349,38 @@ describe("withdrawal request idempotency on embedded PostgreSQL", () => {
     expect((await database.select().from(schema.users))[0].walletBalance).toBe(3940);
   });
 
-  it("refunds instead of leaving the money stranded when the provider refuses the payout", async () => {
+  it("holds an initiation rejection for reconciliation instead of risking a duplicate payout", async () => {
     await addBank();
-    mocks.initiateTransfer.mockResolvedValueOnce({
-      status: false, message: "Your balance is not enough to process this transfer", data: undefined as never,
-    } as never);
+    mocks.initiateTransfer.mockResolvedValueOnce({ status: false, message: "duplicate reference", data: undefined as never } as never);
     const submitted = await withdrawalRoute.POST(withdrawalRequest());
     expect(submitted.status).toBe(200);
-    const body = await submitted.json();
-    expect(body.withdrawal.status).toBe("failed");
-    expect(body.message).toContain("returned to your wallet");
-    expect(body.newBalance).toBe(10000);
     const [stored] = await database.select().from(schema.withdrawals);
-    expect(stored.status).toBe("failed");
-    expect(stored.failureReason).toContain("refused");
-    const ledger = await database.select().from(schema.walletTransactions);
-    expect(ledger).toHaveLength(2);
-    expect(ledger[1]).toMatchObject({ type: "refund", amount: stored.amount + stored.fee, balanceAfter: 10000 });
+    expect(stored.status).toBe("processing");
+    expect((await database.select().from(schema.users))[0].walletBalance).toBe(3940);
+    expect(await database.select().from(schema.walletTransactions)).toHaveLength(1);
+  });
+
+  it("blocks a second distinct withdrawal while the first remains in flight", async () => {
+    await addBank();
+    const first = await withdrawalRoute.POST(withdrawalRequest());
+    expect(first.status).toBe(200);
+    const second = await withdrawalRoute.POST(withdrawalRequest(OTHER_REQUEST_ID));
+    expect(second.status).toBe(409);
+    expect(mocks.initiateTransfer).toHaveBeenCalledTimes(1);
+    expect(await database.select().from(schema.withdrawals)).toHaveLength(1);
+    expect(await database.select().from(schema.walletTransactions)).toHaveLength(1);
+  });
+
+  it("serializes simultaneous different withdrawal requests", async () => {
+    await addBank();
+    const responses = await Promise.all([
+      withdrawalRoute.POST(withdrawalRequest()),
+      withdrawalRoute.POST(withdrawalRequest(OTHER_REQUEST_ID, 2000)),
+    ]);
+    expect(responses.map(response => response.status).sort()).toEqual([200, 409]);
+    expect(mocks.initiateTransfer).toHaveBeenCalledTimes(1);
+    expect(await database.select().from(schema.withdrawals)).toHaveLength(1);
+    expect(await database.select().from(schema.walletTransactions)).toHaveLength(1);
   });
 
   it("never refunds a payout whose outcome it could not confirm", async () => {
@@ -424,6 +439,7 @@ describe("withdrawal request idempotency on embedded PostgreSQL", () => {
   it("enforces unique Paystack transfer references in the migrated database", async () => {
     await addBank();
     const { withdrawal: first } = await (await withdrawalRoute.POST(withdrawalRequest())).json();
+    await database.update(schema.withdrawals).set({ status: "completed" }).where(eq(schema.withdrawals.id, first.id));
     const { withdrawal: second } = await (await withdrawalRoute.POST(withdrawalRequest(OTHER_REQUEST_ID, 2000))).json();
     const reference = `wd-${first.id.replace(/-/g, "")}`;
     await database.update(schema.withdrawals).set({ paystackReference: reference }).where(eq(schema.withdrawals.id, first.id));
@@ -1728,6 +1744,20 @@ describe("Paystack top-up safety", () => {
     expect(await database.select().from(schema.walletTransactions)).toHaveLength(1);
   });
 
+  it.each([240000, null])("rejects a short or missing gross charge even with matching requested amount %s", async gross => {
+    const reference = "TOP-short-webhook";
+    await database.insert(schema.paymentTopups).values({ reference, userId: USER, amount: 2500 });
+    const payment = { status: "success", reference, amount: gross, requested_amount: 250000, currency: "NGN", customer: { email: "buyer@example.com" }, metadata: { userId: USER, type: "wallet_topup" } };
+    const body = JSON.stringify({ event: "charge.success", data: payment });
+    const signature = createHmac("sha512", "test-secret").update(body).digest("hex");
+    const response = await webhookRoute.POST(new NextRequest("https://pryva.test/api/webhooks/payment", { method: "POST", headers: { "x-paystack-signature": signature }, body }));
+    expect(response.status).toBe(400);
+    mocks.verifyPayment.mockResolvedValueOnce({status: true, data: payment});
+    expect((await verifyTopUpRoute.POST(request("/verify", { reference }))).status).toBe(409);
+    expect((await database.select().from(schema.users))[0].walletBalance).toBe(10000);
+    expect(await database.select().from(schema.walletTransactions)).toHaveLength(0);
+  });
+
   it("lets a signed webhook credit first and returns the same ledger receipt on callback", async () => {
     const reference = "TOP-webhook-first";
     await database.insert(schema.paymentTopups).values({ reference, userId: USER, amount: 2500 });
@@ -1819,7 +1849,7 @@ describe("payout settlement from the provider's own events", () => {
     expect(row.completedAt).toBeNull();
 
     const first = await send("transfer.success", {
-      status: "success", reference: providerReference, amount: 500000, currency: "NGN", transfer_code: "TRF-1",
+      status: "success", reference: providerReference, amount: 500000, currency: "NGN", transfer_code: "TRF-auto",
     });
     expect(first.status).toBe(200);
     expect(await first.json()).toMatchObject({ ok: true, outcome: "settled" });
@@ -1827,13 +1857,13 @@ describe("payout settlement from the provider's own events", () => {
     const [settled] = await database.select().from(schema.withdrawals).where(eq(schema.withdrawals.id, row.id));
     expect(settled.status).toBe("completed");
     expect(settled.completedAt).toBeInstanceOf(Date);
-    expect(settled.transferReference).toBe("TRF-1");
+    expect(settled.transferReference).toBe("TRF-auto");
     // Settlement moves money out of our balance, not back into the wallet.
     expect(await balance()).toBe(afterRequest);
     expect(await database.select().from(schema.walletTransactions)).toHaveLength(1);
 
     const replay = await send("transfer.success", {
-      status: "success", reference: providerReference, amount: 500000, currency: "NGN", transfer_code: "TRF-1",
+      status: "success", reference: providerReference, amount: 500000, currency: "NGN", transfer_code: "TRF-auto",
     });
     expect(await replay.json()).toMatchObject({ ok: true, outcome: "already_settled" });
     expect(await database.select().from(schema.walletTransactions)).toHaveLength(1);
@@ -1847,7 +1877,7 @@ describe("payout settlement from the provider's own events", () => {
 
     const failed = await send("transfer.failed", {
       status: "failed", reference: providerReference, amount: 500000, currency: "NGN",
-      transfer_code: "TRF-2", reason: "declined by the recipient bank",
+      transfer_code: "TRF-auto", reason: "declined by the recipient bank",
     });
     expect(failed.status).toBe(200);
     expect(await failed.json()).toMatchObject({ ok: true, outcome: "refunded" });
@@ -1864,7 +1894,7 @@ describe("payout settlement from the provider's own events", () => {
     expect(ledger[1]).toMatchObject({ type: "refund", amount: row.amount + row.fee, balanceAfter: 10000 });
 
     const replay = await send("transfer.failed", {
-      status: "failed", reference: providerReference, amount: 500000, currency: "NGN", transfer_code: "TRF-2",
+      status: "failed", reference: providerReference, amount: 500000, currency: "NGN", transfer_code: "TRF-auto",
     });
     expect(await replay.json()).toMatchObject({ ok: true, outcome: "already_failed" });
     expect(await database.select().from(schema.walletTransactions)).toHaveLength(2);
@@ -1873,12 +1903,12 @@ describe("payout settlement from the provider's own events", () => {
 
   it("refunds a payout the bank reverses after it looked settled", async () => {
     const { row, providerReference } = await inFlightPayout(4000, "5c2a1f0e-0000-4000-8000-000000000003");
-    await send("transfer.success", { status: "success", reference: providerReference, amount: 400000, currency: "NGN", transfer_code: "TRF-3" });
+    await send("transfer.success", { status: "success", reference: providerReference, amount: 400000, currency: "NGN", transfer_code: "TRF-auto" });
     const [completed] = await database.select().from(schema.withdrawals).where(eq(schema.withdrawals.id, row.id));
     expect(completed.status).toBe("completed");
 
     const reversal = await send("transfer.reversed", {
-      status: "reversed", reference: providerReference, amount: 400000, currency: "NGN", transfer_code: "TRF-3",
+      status: "reversed", reference: providerReference, amount: 400000, currency: "NGN", transfer_code: "TRF-auto",
     });
     expect(await reversal.json()).toMatchObject({ ok: true, outcome: "refunded" });
     expect(await balance()).toBe(10000);
@@ -1889,13 +1919,13 @@ describe("payout settlement from the provider's own events", () => {
 
   it("refuses a contradictory event rather than crediting on it", async () => {
     const { row, providerReference } = await inFlightPayout(3000, "5c2a1f0e-0000-4000-8000-000000000004");
-    await send("transfer.success", { status: "success", reference: providerReference, amount: 300000, currency: "NGN", transfer_code: "TRF-4" });
+    await send("transfer.success", { status: "success", reference: providerReference, amount: 300000, currency: "NGN", transfer_code: "TRF-auto" });
     const settledBalance = await balance();
 
     // A plain failure cannot follow a success. The wallet is not credited and the
     // row is left as it was for a person to read.
     const contradictory = await send("transfer.failed", {
-      status: "failed", reference: providerReference, amount: 300000, currency: "NGN", transfer_code: "TRF-4",
+      status: "failed", reference: providerReference, amount: 300000, currency: "NGN", transfer_code: "TRF-auto",
     });
     expect(await contradictory.json()).toMatchObject({ ok: true, outcome: "held" });
     expect(await balance()).toBe(settledBalance);
@@ -1919,6 +1949,15 @@ describe("payout settlement from the provider's own events", () => {
     const [after] = await database.select().from(schema.withdrawals).where(eq(schema.withdrawals.id, row.id));
     expect(after.status).toBe("processing");
     expect(after.completedAt).toBeNull();
+    expect(await balance()).toBe(before);
+  });
+
+  it.each([{status: "success", transfer_code: "TRF-auto"}, {status: "failed", transfer_code: "TRF-other"}])("holds conflicting transfer events %j", async details => {
+    const { row, providerReference } = await inFlightPayout(2500);
+    const before = await balance();
+    const response = await send("transfer.failed", { reference: providerReference, amount: 250000, currency: "NGN", ...details });
+    expect(response.status).toBe(400);
+    expect((await database.select().from(schema.withdrawals).where(eq(schema.withdrawals.id, row.id)))[0].status).toBe("processing");
     expect(await balance()).toBe(before);
   });
 
@@ -1967,10 +2006,26 @@ describe("payout settlement from the provider's own events", () => {
     expect(settled.completedAt).toBeInstanceOf(Date);
   });
 
+  it.each([
+    { reference: "wrong", amount: 500000, currency: "NGN" },
+    { amount: 1, currency: "NGN" },
+    { amount: 500000, currency: "USD" },
+  ])("does not settle or refund a payout from mismatched verification %j", async mismatch => {
+    const { row, providerReference } = await inFlightPayout(5000, "5c2a1f0e-0000-4000-8000-000000000019");
+    await database.update(schema.withdrawals).set({ createdAt: new Date(Date.now() - 30 * 60_000) }).where(eq(schema.withdrawals.id, row.id));
+    mocks.verifyTransfer.mockResolvedValueOnce({ status: true, data: { transfer_code: "TRF-auto", status: "failed", reference: providerReference, ...mismatch } });
+    const payouts = await import("@/lib/payments/payouts");
+    const result = await payouts.reconcileInFlightPayouts();
+    expect(result.refunded).toBe(0);
+    expect(result.settled).toBe(0);
+    expect((await database.select().from(schema.withdrawals).where(eq(schema.withdrawals.id, row.id)))[0].status).toBe("processing");
+    expect(await balance()).toBe(5000);
+  });
+
   it("records every delivery, and records nothing from a body it does not trust", async () => {
     const { providerReference } = await inFlightPayout(5000, "5c2a1f0e-0000-4000-8000-000000000008");
     await send("transfer.success", {
-      status: "success", reference: providerReference, amount: 500000, currency: "NGN", transfer_code: "TRF-8",
+      status: "success", reference: providerReference, amount: 500000, currency: "NGN", transfer_code: "TRF-auto",
     });
     const recorded = await database.select().from(schema.webhookEvents);
     expect(recorded).toHaveLength(1);

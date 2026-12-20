@@ -23,10 +23,8 @@ type Withdrawal = typeof withdrawals.$inferSelect;
  * 1. **The provider accepted it.** The row stays `processing` with the transfer
  *    code stored; a signed `transfer.success` (or the reconciliation sweep, if
  *    that event never arrives) completes it. Money has genuinely left.
- * 2. **The provider refused it.** Paystack answered `status: false` with a
- *    reason — insufficient provider balance, a blocked recipient, an invalid
- *    account. Nothing left, so the wallet is refunded immediately with a ledger
- *    row and the customer is told why. The row is `failed`.
+ * 2. **The provider rejected initiation.** Without transfer-specific evidence,
+ *    this is unconfirmed: the reference may already exist. Reconcile first.
  * 3. **We do not know.** A timeout, a 5xx, or a response we cannot check against
  *    our own record. This is the case that must never be guessed: a refund here
  *    could pay twice, so the row stays `processing` with a note, the wallet stays
@@ -46,14 +44,6 @@ export type PayoutOutcome =
   | { outcome: "unconfirmed"; reason: string };
 
 const ACCEPTED_STATUSES = ["pending", "processing", "queued"];
-
-function refusalReason(message: unknown): string {
-  const text = typeof message === "string" ? message.replace(/[\r\n\t]+/g, " ").trim().slice(0, 200) : "";
-  return (
-    `The payment provider refused this payout${text ? ` (${text})` : ""}. ` +
-    "The amount and fee were returned to your wallet."
-  ).slice(0, 1_000);
-}
 
 /**
  * Send one withdrawal's money, given a row that is already `processing` and
@@ -89,26 +79,14 @@ export async function sendPayout(withdrawal: Withdrawal): Promise<PayoutOutcome>
     return { outcome: "unconfirmed", reason: "The provider did not confirm the transfer." };
   }
 
-  // A clean `status: false` is a refusal: Paystack answered, and the answer was
-  // no. Anything structural we cannot verify against our own row is treated as
-  // "unknown" instead, because a transfer may exist that we failed to read.
+  // A rejection can also mean this reference was already submitted. Without
+  // transfer-specific evidence, refunding here could both return the wallet
+  // balance and leave a real payout in flight. Reconcile; never resend here.
   if (transfer?.status !== true) {
-    const reason = refusalReason(transfer?.message);
-    const refund = await refundWithdrawal({
-      withdrawalId: withdrawal.id,
-      from: ["processing"],
-      to: "failed",
-      note: reason,
-    });
-    if (!refund) {
-      return { outcome: "unconfirmed", reason: "The payout could not be sent, and its row had already changed." };
-    }
-    logger.warn("Payout refused by the provider and refunded", {
-      withdrawalId: withdrawal.id,
-      reference: withdrawal.reference,
-      amount: refund.amount,
-    });
-    return { outcome: "refunded", reason, refunded: refund.amount };
+    await db.update(withdrawals)
+      .set({ failureReason: "Provider did not confirm initiation. Reconcile before refunding or retrying." })
+      .where(and(eq(withdrawals.id, withdrawal.id), eq(withdrawals.status, "processing")));
+    return { outcome: "unconfirmed", reason: "The provider did not confirm the transfer. It will be reconciled before any refund." };
   }
 
   const data = transfer.data;
@@ -220,16 +198,20 @@ export async function reconcileInFlightPayouts(options: { olderThanMinutes?: num
         continue;
       }
 
+      if (data.reference !== row.paystackReference || data.amount !== row.amount * 100 || data.currency !== "NGN" ||
+          (row.transferReference && data.transfer_code !== row.transferReference)) {
+        logger.error("Payout verification did not match recorded transfer", { withdrawalId: row.id, reference: row.reference });
+        result.failed += 1;
+        continue;
+      }
+
       if (providerStatus === "success" || providerStatus === "failed" || providerStatus === "reversed" || providerStatus === "abandoned") {
         const event = `transfer.${providerStatus}` as "transfer.success" | "transfer.failed" | "transfer.reversed" | "transfer.abandoned";
         const applied = await settleTransferEvent({
           event,
           reference: row.paystackReference!,
-          // The provider is authoritative about this transfer, but our amount is
-          // what the ledger was written with — a disagreement is reported by the
-          // settlement path rather than silently applied.
-          amountKobo: row.amount * 100,
-          currency: "NGN",
+          amountKobo: data.amount,
+          currency: data.currency,
           providerStatus,
           transferCode: typeof data?.transfer_code === "string" ? data.transfer_code : row.transferReference,
           reason: typeof (data as unknown as { reason?: unknown })?.reason === "string" ? (data as unknown as { reason: string }).reason : null,

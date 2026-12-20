@@ -121,7 +121,8 @@ export async function POST(request: NextRequest) {
     typeof userId !== "string" ||
     !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(userId) ||
     typeof reference !== "string" || reference.length > 40 || reference.length === 0 ||
-    typeof kobo !== "number" || !Number.isSafeInteger(kobo) || kobo < HISTORICAL_TOPUP_MIN_NGN * 100 || kobo > WALLET_TOPUP_MAX_NGN * 100 || kobo % 100 !== 0
+    typeof kobo !== "number" || !Number.isSafeInteger(kobo) || kobo < HISTORICAL_TOPUP_MIN_NGN * 100 || kobo > WALLET_TOPUP_MAX_NGN * 100 || kobo % 100 !== 0 ||
+    typeof chargedKobo !== "number" || !Number.isSafeInteger(chargedKobo) || chargedKobo < kobo
   ) {
     // This rejection previously returned 400 with nothing logged, so a webhook
     // that refused to credit a real payment left no evidence anywhere -- not in

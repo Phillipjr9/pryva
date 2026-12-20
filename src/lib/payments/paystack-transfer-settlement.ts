@@ -126,7 +126,10 @@ export async function settleTransferEvent(input: TransferEventInput): Promise<Tr
   }
 
   const expectedKobo = row.amount * 100;
-  if (input.currency !== "NGN" || input.amountKobo !== expectedKobo) {
+  const expectedStatus = input.event.slice("transfer.".length);
+  if (input.providerStatus.toLowerCase() !== expectedStatus ||
+      (row.transferReference && input.transferCode && row.transferReference !== input.transferCode) ||
+      input.currency !== "NGN" || input.amountKobo !== expectedKobo) {
     // Recorded as an error rather than a warning: an amount or currency that does
     // not match our own row is either a provider incident or a forged body that
     // somehow carried a valid signature. Neither should pass quietly.

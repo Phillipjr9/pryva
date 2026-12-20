@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
-import { and, eq, gte, isNull, sql } from "drizzle-orm";
+import { and, eq, gte, inArray, isNull, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { users, withdrawals, walletTransactions, bankAccounts } from "@/db/schema";
 import { getCurrentUser } from "@/lib/identity/auth";
@@ -22,6 +22,7 @@ export const dynamic = "force-dynamic";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 class InsufficientWithdrawalBalance extends Error {}
+class WithdrawalAlreadyInFlight extends Error {}
 type Withdrawal = typeof withdrawals.$inferSelect;
 
 /**
@@ -166,6 +167,15 @@ export async function POST(request: NextRequest) {
     const reference = `WD-${randomBytes(12).toString("hex")}`;
 
     const result = await db.transaction(async (tx) => {
+      // Serialize this customer's withdrawal decisions even when two requests
+      // carry different IDs. Keep retries of the same ID replayable.
+      await tx.select({ id: users.id }).from(users).where(eq(users.id, user.id)).for("update");
+      const [retry] = await tx.select().from(withdrawals).where(requestCondition).limit(1);
+      if (retry) return { withdrawal: retry, replayed: true as const };
+      const [inFlight] = await tx.select({ id: withdrawals.id }).from(withdrawals)
+        .where(and(eq(withdrawals.userId, user.id), inArray(withdrawals.status, ["pending", "processing"]))).limit(1);
+      if (inFlight) throw new WithdrawalAlreadyInFlight();
+
       // The unique customer/request key arbitrates concurrent retries. The row,
       // debit and ledger all commit together; failure rolls back the key too.
       const [created] = await tx.insert(withdrawals).values({
@@ -274,6 +284,9 @@ export async function POST(request: NextRequest) {
       currentBalance?.balance,
     );
   } catch (error) {
+    if (error instanceof WithdrawalAlreadyInFlight) {
+      return NextResponse.json({ error: "You already have a withdrawal being processed. Check its status before requesting another." }, { status: 409 });
+    }
     if (error instanceof InsufficientWithdrawalBalance) {
       return NextResponse.json({ error: "Your withdrawable balance cannot cover the amount and fee. Funds held for an order in progress, non-withdrawable referral credit, or a source-of-funds review can make your available balance lower than your total. Check your wallet for held funds and contact support if your balance needs review." }, { status: 400 });
     }

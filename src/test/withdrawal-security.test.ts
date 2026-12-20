@@ -51,7 +51,7 @@ function fakeDatabase() {
       where: (condition: SQL) => {
         const limit = async () => {
           const params = dialect.sqlToQuery(condition).params;
-          if (table === withdrawals) return state.withdrawals.filter((row) => row.userId === params[0] && row.requestId === params[1]);
+          if (table === withdrawals) return state.withdrawals.filter((row) => row.userId === params[0] && (params.length > 2 ? ["pending", "processing"].includes(String(row.status)) : row.requestId === params[1]));
           if (table === bankAccounts) return params[0] === state.bank.id && params[1] === state.bank.userId ? [{ ...state.bank }] : [];
           // depositorNameFor() reads the frozen payer name, oldest deposit first.
           if (table === users) return params[0] === "user-id" ? [{ balance: state.balance }] : [];
@@ -65,7 +65,7 @@ function fakeDatabase() {
           return [];
         };
         // The payout-name lookup orders by paid_at; the others do not.
-        return { limit, orderBy: () => ({ limit }) };
+        return { limit, for: async () => limit(), orderBy: () => ({ limit }) };
       },
     }),
   }));
@@ -231,7 +231,7 @@ describe("withdrawal requests", () => {
   it("reserves the balance once and refuses a second withdrawal that would overdraw it", async () => {
     const state = fakeDatabase();
     expect((await POST(request(6000))).status).toBe(200);
-    expect((await POST(request(6000, "https://pryva.test", OTHER_REQUEST_ID))).status).toBe(400);
+    expect((await POST(request(6000, "https://pryva.test", OTHER_REQUEST_ID))).status).toBe(409);
     expect(state.balance).toBe(940);
     expect(state.withdrawals).toHaveLength(1);
     expect(state.ledger).toHaveLength(1);
