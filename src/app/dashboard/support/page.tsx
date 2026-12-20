@@ -124,7 +124,7 @@ export default async function SupportPage() {
             </div>
             <ul className="mt-3 grid gap-2 text-meta text-ink-2">
               {[
-                { text: "Re-check a deposit with Paystack and credit it if the money really arrived" },
+                { text: "Re-check a deposit and credit it if the payment is confirmed" },
                 { text: "Send a fresh email-verification link" },
                 { text: "Stop a scheduled order before it takes anything again" },
                 { text: "Explain what happened to an order, refund, gift card or withdrawal, from your own records" },

@@ -16,7 +16,7 @@ export const dynamic = "force-dynamic";
 
 type Row = { name: string; detail: string; state: ServiceState; href?: string };
 const statusLabels: Record<ServiceState, string> = {
-  buy: "Ordering configured", free: "Configured", paused: "Ordering paused", preview: "Catalogue only",
+  buy: "Set up for ordering", free: "Configured", paused: "Ordering paused", preview: "Catalogue only",
   unavailable: "Not connected", demo: "Preview only",
 };
 

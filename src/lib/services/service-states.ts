@@ -22,7 +22,7 @@ export const SERVICE_STATE_LABEL: Record<ServiceState, string> = {
 /** Where the state comes from, for the hub's summary line and the audit doc. */
 export const SERVICE_STATE_NOTE: Record<ServiceState, string> = {
   demo: "this preview does not process orders",
-  buy: "ordering is configured; availability is checked for each listing",
+  buy: "ordering is set up; availability is checked for each listing",
   preview: "listings can be browsed; checkout is not open",
   free: "no payment involved",
   paused: "new orders are temporarily on hold",

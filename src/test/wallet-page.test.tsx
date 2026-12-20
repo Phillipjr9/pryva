@@ -25,13 +25,16 @@ describe("wallet dashboard", () => {
     const id = randomUUID();
     await database.db.insert(schema.users).values({ id, name: "Wallet Tester", email: `${id}@example.test`, passwordHash: "hash", walletBalance: 5500 });
     for (const row of [
-      { type: "credit", amount: 10000, balanceAfter: 10000, reference: "credit", description: "Top-up" },
+      { type: "credit", amount: 10000, balanceAfter: 10000, reference: "credit", description: "Paystack wallet top-up" },
       { type: "debit", amount: 2000, balanceAfter: 8000, reference: "debit", description: "Purchase" },
       { type: "withdrawal", amount: 3000, balanceAfter: 5000, reference: "withdrawal", description: "Withdrawal" },
       { type: "refund", amount: 500, balanceAfter: 5500, reference: "refund", description: "Refund" },
     ]) await database.db.insert(schema.walletTransactions).values({ ...row, userId: id });
     mocks.user.mockResolvedValue({ id, walletBalance: 5500 });
     const html = renderToStaticMarkup(await WalletPage({ searchParams: Promise.resolve({}) }));
+    expect(html).not.toContain("Paystack");
+    expect(html).toContain("Payment provider wallet top-up");
+    expect(html).not.toContain("How money moves");
     expect(html).toContain("₦10,500"); // credits plus refunds only
     expect(html).toContain("₦2,000"); // purchases only
     expect(html).toContain("−₦3,000"); // withdrawal is outgoing

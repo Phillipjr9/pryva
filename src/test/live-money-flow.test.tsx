@@ -55,12 +55,12 @@ describe("real Paystack top-up flow", () => {
     fireEvent.click(screen.getByRole("button", { name: "Review details" }));
     expect(screen.getByRole("alert").textContent).toContain("whole-naira");
     topupReview();
-    expect(screen.getByText("Choose in Paystack")).toBeTruthy();
+    expect(screen.getByText("Choose at checkout")).toBeTruthy();
     expect(screen.queryByLabelText(/PIN|card number/i)).toBeNull();
     expect(fetchMock).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "Continue to Paystack" }));
+    fireEvent.click(screen.getByRole("button", { name: "Continue to checkout" }));
     expect(JSON.parse(fetchMock.mock.calls[0][1]?.body as string)).toEqual({ amount: 2000 });
-    expect(screen.getByRole("heading", { name: "Opening Paystack checkout" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Opening secure checkout" })).toBeTruthy();
     expect(screen.queryByText(/Funds added to your wallet/i)).toBeNull();
     expect(mocks.navigate).not.toHaveBeenCalled();
     await act(async () => { resolve(response({ ok: true, authorizationUrl: "https://checkout.paystack.com/session", reference })); });
@@ -84,7 +84,7 @@ describe("real Paystack top-up flow", () => {
     vi.stubGlobal("fetch", fetchMock);
     const first = render(<PaystackTopUpFlow balance={5000} userId={userId} onClose={vi.fn()} />);
     topupReview();
-    fireEvent.click(screen.getByRole("button", { name: "Continue to Paystack" }));
+    fireEvent.click(screen.getByRole("button", { name: "Continue to checkout" }));
     await screen.findByRole("alert");
     expect(mocks.navigate).not.toHaveBeenCalled();
     expect(localStorage.length).toBe(0);
@@ -92,7 +92,7 @@ describe("real Paystack top-up flow", () => {
     vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new Error("Storage blocked"); });
     render(<PaystackTopUpFlow balance={5000} userId={userId} onClose={vi.fn()} />);
     topupReview();
-    fireEvent.click(screen.getByRole("button", { name: "Continue to Paystack" }));
+    fireEvent.click(screen.getByRole("button", { name: "Continue to checkout" }));
     expect((await screen.findByRole("alert")).textContent).toContain("No payment was opened");
     expect(mocks.navigate).not.toHaveBeenCalled();
   });
@@ -156,7 +156,7 @@ describe("Paystack return confirmation", () => {
   });
 
   it.each([
-    [402, { ok: false, status: "failed", error: "Paystack reports this payment failed." }, "Payment needs attention"],
+    [402, { ok: false, status: "failed", error: "The payment provider reports this payment failed." }, "Payment needs attention"],
     [409, { error: "Payment details could not be verified." }, "Payment not confirmed yet"],
     [502, { error: "Provider unavailable." }, "Payment not confirmed yet"],
   ])("does not show a receipt for HTTP %s", async (status, body, heading) => {
@@ -170,13 +170,13 @@ describe("Paystack return confirmation", () => {
 
   it("clearly marks test-key checkout and confirmed test receipts as not real payments", async () => {
     const dialog = render(<PaystackTopUpFlow balance={5000} userId={userId} testMode onClose={vi.fn()} />);
-    expect(screen.getByText(/PAYSTACK TEST MODE — use test data/)).toBeTruthy();
+    expect(screen.getByText(/PAYMENT TEST MODE — use test data/)).toBeTruthy();
     dialog.unmount();
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(response({ ok: true, status: "completed", credited: true, receipt: topupReceipt() })));
     render(<TopUpReturn status="return" reference={reference} userId={userId} testMode />);
     expect(await screen.findByRole("heading", { name: "Test funds added to your wallet" })).toBeTruthy();
     expect(screen.getByText(/no real payment was made/i)).toBeTruthy();
-    expect(screen.getByText("Paystack test checkout")).toBeTruthy();
+    expect(screen.getByText("test checkout")).toBeTruthy();
   });
 
   it("does not invent success when a callback has no reference", () => {

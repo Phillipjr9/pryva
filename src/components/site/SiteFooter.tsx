@@ -155,7 +155,7 @@ export function SiteFooter() {
             <div className="flex flex-wrap items-center gap-1.5 text-meta text-ink-3">
               <span className="inline-flex items-center gap-1.5 rounded-full border border-line bg-white/80 px-2.5 py-1.5">
                 <Shield className="h-3.5 w-3.5 text-lav-600" />
-                Paystack when configured
+                Checkout when available
               </span>
               <span className="inline-flex items-center gap-1.5 rounded-full border border-line bg-white/80 px-2.5 py-1.5">
                 <Check className="h-3.5 w-3.5 text-lav-600" />

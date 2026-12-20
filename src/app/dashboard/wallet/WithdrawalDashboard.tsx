@@ -487,11 +487,7 @@ export function WithdrawalDashboard({ balance, userId, testMode = false }: { bal
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h2 className="text-[1rem] font-semibold">Withdraw to your bank</h2>
-          <p className="mt-0.5 text-[0.8125rem] text-ink-2">
-            {testMode
-              ? "Test requests do not make real payouts; Paystack test transfers settle in its sandbox."
-              : "Payouts are sent to your bank immediately through Paystack Transfers. If a transfer cannot be sent, the amount and fee return to your wallet automatically."}
-          </p>
+          {testMode && <p className="mt-0.5 text-[0.8125rem] text-ink-2">Test requests do not make real payouts.</p>}
         </div>
         <span className="inline-flex items-center gap-1.5 rounded-full border border-line bg-white/70 px-2.5 py-1 text-micro text-ink-3">
            {formatNaira(balance)} withdrawable before fees
@@ -613,9 +609,6 @@ export function WithdrawalDashboard({ balance, userId, testMode = false }: { bal
                     </option>
                   ))}
                 </select>
-                <p className="mt-2 rounded-xl border border-lav-200 bg-lav-50 px-3 py-2.5 text-meta leading-relaxed text-lav-800">
-                  Withdrawals are checked against the profile name recorded with your first completed top-up or an approved payout name. This name check does not verify who made the payment. If your bank shows a fuller or surname-first version of your name, contact support for a payout-name review before withdrawing.
-                </p>
               </div>
 
               {recoveryState === "unavailable" && <p role="alert" className="text-sm text-rose-700">Withdrawal recovery storage is unavailable or unreadable. Contact support before starting a new request.</p>}
@@ -637,11 +630,6 @@ export function WithdrawalDashboard({ balance, userId, testMode = false }: { bal
                 )}
               </button>
 
-              <p className="flex items-start gap-2 rounded-xl bg-lav-50 px-3 py-2.5 text-meta leading-relaxed text-lav-800">
-
-                No approval step: your payout is sent as soon as you confirm. “Sent to bank” means the provider accepted it; the status changes to
-                “Paid out” when the bank confirms, and a transfer that fails is refunded to your wallet.
-              </p>
             </div>
           )}
         </div>

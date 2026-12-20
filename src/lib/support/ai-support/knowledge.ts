@@ -1,4 +1,5 @@
 import { formatCurrency } from "@/lib/platform/format";
+import { customerWalletDescription } from "@/lib/payments/wallet-activity";
 
 import type {
   AnswerContext,
@@ -271,7 +272,7 @@ const balanceWrong: Playbook = {
     if (!last) {
       return `Your wallet balance is ${formatCurrency(facts.account.walletBalance)}. I cannot see any recent wallet transactions; support can check the full history.`;
     }
-    return `Your wallet balance is ${formatCurrency(facts.account.walletBalance)}. The newest movement was ${last.type} of ${formatCurrency(last.amount)} — "${last.description}" — ${ago(facts.now, last.createdAt)}, which left the balance at ${formatCurrency(last.balanceAfter)}. Everything before that is on Wallet → History. If the arithmetic does not match what you expected, say what you expected and a person will go through it with you.`;
+    return `Your wallet balance is ${formatCurrency(facts.account.walletBalance)}. The newest movement was ${last.type} of ${formatCurrency(last.amount)} — "${customerWalletDescription(last.description)}" — ${ago(facts.now, last.createdAt)}, which left the balance at ${formatCurrency(last.balanceAfter)}. Everything before that is on Wallet → History. If the arithmetic does not match what you expected, say what you expected and a person will go through it with you.`;
   },
   needsHuman({ facts }) {
     const last = facts.ledger[0];

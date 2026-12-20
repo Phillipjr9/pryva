@@ -44,7 +44,7 @@ describe("public content integrity", () => {
     vi.stubEnv("BULKACC_API_KEY", "test-only");
     const html = renderToStaticMarkup(<StatusPage />);
     const row = html.split("Social &amp; Digital Accounts")[1]?.split("</section>")[0];
-    expect(row).toContain("Ordering configured");
+    expect(row).toContain("Set up for ordering");
     expect(row).not.toContain(">Available<");
     expect(row).toContain("does not mean every platform or listing is in stock");
     expect(row).toContain('href="/accounts"');

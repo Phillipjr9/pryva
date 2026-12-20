@@ -212,7 +212,7 @@ export default async function PricingPage() {
                 What payment methods do you accept?
               </h3>
               <p className="text-[0.875rem] text-ink-2">
-                Top-ups use Paystack. Paystack shows the payment methods available to you at checkout.
+                Payment methods are shown at checkout.
               </p>
             </div>
             <div className="rounded-2xl border border-line bg-white p-6">

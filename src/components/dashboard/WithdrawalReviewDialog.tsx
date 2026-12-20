@@ -74,7 +74,7 @@ export function WithdrawalReviewDialog({ review, onSubmit, onClose, testMode = f
         ? (refunded ? "Payout not sent" : sent ? "Payout sent" : "Payout requested")
         : "Payout needs attention";
   return <MoneyFlowDialog stage={stage === "unconfirmed" ? "processing" : stage} title={title} onClose={onClose} canClose={stage !== "processing"} centered={stage !== "review"}>
-    {testMode && <p className={styles.notice}>PAYSTACK TEST MODE — this is not a real bank payout.</p>}
+    {testMode && <p className={styles.notice}>PAYMENT TEST MODE — this is not a real bank payout.</p>}
     {stage === "review" && <>
       <p className={styles.description}>Confirm the payout details. The transfer is sent as soon as you confirm.</p>
       <p className={styles.small}>The account name above is the name the withdrawal is paid into. It must be the name that funded this wallet — a payout to a third-party account is refused.</p>

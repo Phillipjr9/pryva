@@ -1488,7 +1488,7 @@ describe("Paystack top-up safety", () => {
   it("does not silently ignore a selected method and leaves channel choice to Paystack", async () => {
     const rejected = await topUpRoute.POST(request("", { amount: 2500, method: "card" }));
     expect(rejected.status).toBe(400);
-    expect((await rejected.json()).error).toContain("Paystack checkout");
+    expect((await rejected.json()).error).toContain("at checkout");
     expect(mocks.initializePayment).not.toHaveBeenCalled();
     mocks.initializePayment.mockImplementationOnce(async ({ reference }: { reference: string }) => ({
       status: true, data: { authorization_url: "https://checkout.paystack.com/session", reference },

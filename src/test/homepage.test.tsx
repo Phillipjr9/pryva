@@ -106,9 +106,10 @@ describe("homepage promises", () => {
     expect(html).not.toContain("auto-refund is the part");
   });
 
-  it("describes refund review and payment reassurance", () => {
-    expect(html).toContain("Refund review");
-    expect(html).toContain("Payments via Paystack");
+  it("keeps checkout wording neutral and links to the refund policy", () => {
+    expect(html).not.toContain("Refund review:");
+    expect(html).not.toContain("Paystack");
+    expect(html).toContain("Secure checkout");
     expect(html).toContain('href="/refund-policy"');
   });
 });
@@ -133,7 +134,7 @@ describe("homepage SEO and navigation", () => {
   it("reports configured ordering paths without promising live stock or delivery", () => {
     const numbers = plansFor("numbers");
     const configured = numbers.filter((plan) => isNumberPlanOrderingConfigured(plan.slug)).length;
-    expect(html).toContain(configured ? `Ordering configured · ${configured} of ${numbers.length} plans` : "Ordering unavailable");
+    expect(html).toContain(configured ? `${configured} of ${numbers.length} plans set up` : "Ordering unavailable");
     expect(html).not.toContain(`Automatic · ${configured} of ${numbers.length} plans`);
   });
 

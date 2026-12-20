@@ -13,7 +13,7 @@ import { db } from "@/db";
 import { orders, walletTransactions } from "@/db/schema";
 import { requireUser } from "@/lib/identity/auth";
 import { formatNaira } from "@/lib/services/catalog";
-import { walletEntryDirection, walletEntrySign } from "@/lib/payments/wallet-activity";
+import { customerWalletDescription, walletEntryDirection, walletEntrySign } from "@/lib/payments/wallet-activity";
 
 import { LiveCodeCard, type LiveCode } from "@/components/dashboard/LiveCodeCard";
 import { BalanceHero } from "@/components/dashboard/BalanceHero";
@@ -370,7 +370,7 @@ export default async function DashboardOverviewPage() {
               {recentTx.map((tx) => (
                 <div key={tx.id} className="flex items-start justify-between gap-2 py-2.5">
                   <div className="min-w-0 flex-[1_1_10rem]">
-                    <p className="[overflow-wrap:anywhere] text-[0.8125rem] font-medium text-ink">{tx.description}</p>
+                    <p className="[overflow-wrap:anywhere] text-[0.8125rem] font-medium text-ink">{customerWalletDescription(tx.description)}</p>
                     <p className="text-micro text-ink-3">
                       {tx.reference} · Bal. {formatNaira(tx.balanceAfter)}
                     </p>

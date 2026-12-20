@@ -71,12 +71,12 @@ export function PaystackTopUpFlow({ balance, userId, onClose, testMode = false }
       const data: unknown = await response.json();
       const result = data && typeof data === "object" && !Array.isArray(data) ? data as Record<string, unknown> : {};
       if (!response.ok || result.ok !== true || typeof result.reference !== "string") {
-        const message = typeof result.error === "string" && result.error.length <= 240 ? result.error : "Could not prepare a secure Paystack checkout.";
+        const message = typeof result.error === "string" && result.error.length <= 240 ? result.error : "Could not prepare a secure checkout.";
         throw new Error(message);
       }
       if (!isSafePaystackCheckoutUrl(result.authorizationUrl)) {
         setStage("review");
-        setError("Could not prepare a secure Paystack checkout. No payment was opened here. Check your wallet history before trying again.");
+        setError("Could not prepare a secure checkout. No payment was opened here. Check your wallet history before trying again.");
         return;
       }
       // A user never leaves for payment until their non-secret reference is
@@ -107,11 +107,11 @@ export function PaystackTopUpFlow({ balance, userId, onClose, testMode = false }
   }
 
   const processing = stage === "processing";
-  const title = stage === "details" ? "Add funds to your wallet" : stage === "review" ? "Review your top-up" : returned ? "Payment not confirmed yet" : "Opening Paystack checkout";
+  const title = stage === "details" ? "Add funds to your wallet" : stage === "review" ? "Review your top-up" : returned ? "Payment not confirmed yet" : "Opening secure checkout";
   return <MoneyFlowDialog stage={stage} title={title} onClose={onClose} canClose={!processing || Boolean(checkoutUrl) || returned} centered={processing}>
-    {testMode && <p className={styles.notice}>PAYSTACK TEST MODE — use test data; no real payment is made.</p>}
+    {testMode && <p className={styles.notice}>PAYMENT TEST MODE — use test data; no real payment is made.</p>}
     {stage === "details" && <>
-      <p className={styles.description}>Choose an amount, then review it before continuing to Paystack.</p>
+      <p className={styles.description}>Choose an amount, then review it before continuing to checkout.</p>
       <form className={styles.form} onSubmit={review}>
         <label className={styles.field}>Amount (NGN)
           <input type="text" inputMode="numeric" autoComplete="off" value={amountText} onChange={(event) => { setAmountText(event.target.value); setError(null); }} placeholder="e.g. 5000" />
@@ -125,23 +125,23 @@ export function PaystackTopUpFlow({ balance, userId, onClose, testMode = false }
     {stage === "review" && <>
       <p className={styles.description}>Check the amount before opening secure checkout.</p>
       <div className={styles.amount}>{formatNaira(amount)}</div>
-      <MoneyRoute from="Paystack checkout" fromNote="Choose a payment method there" to="Your wallet" toNote="After confirmed payment" />
+      <MoneyRoute from="Secure checkout" fromNote="Choose a payment method there" to="Your wallet" toNote="After confirmed payment" />
       <div className={styles.summary}>
         <div className={styles.row}><span>Amount to add</span><strong>{formatNaira(amount)}</strong></div>
-        <div className={styles.row}><span>Payment method</span><strong>Choose in Paystack</strong></div>
+        <div className={styles.row}><span>Payment method</span><strong>Choose at checkout</strong></div>
         <div className={styles.row}><span>Charges</span><strong>Any applicable charges shown at checkout</strong></div>
         <div className={styles.row}><span>Current wallet balance</span><strong>{formatNaira(balance)}</strong></div>
       </div>
-      <p className={styles.hint} style={{ marginTop: 12 }}>Paystack may ask for additional bank or card authentication. Your wallet is credited only after payment is confirmed.</p>
+      <p className={styles.hint} style={{ marginTop: 12 }}>The payment provider may ask for additional bank or card authentication. Your wallet is credited only after payment is confirmed.</p>
       {error && <p role="alert" className={styles.error}>{error}</p>}
-      <div className={styles.actions}><button type="button" className={styles.button} onClick={() => { setError(null); setStage("details"); }}>Edit</button><button type="button" className={`${styles.button} ${styles.primary}`} onClick={() => void openCheckout()}>Continue to Paystack</button></div>
+      <div className={styles.actions}><button type="button" className={styles.button} onClick={() => { setError(null); setStage("details"); }}>Edit</button><button type="button" className={`${styles.button} ${styles.primary}`} onClick={() => void openCheckout()}>Continue to checkout</button></div>
     </>}
     {processing && (returned ? <>
       <p className={styles.description} style={{ textAlign: "center" }}>You returned without a confirmed payment. Check the saved reference before paying again.</p>
       <div className={styles.actions}><button type="button" className={`${styles.button} ${styles.primary}`} onClick={onClose}>Check payment status</button></div>
     </> : <>
-      <MoneyProcessing detail="Your wallet has not been charged or credited yet." from="Paystack checkout" fromNote="Secure checkout" to="Your wallet" toNote="After confirmation" current={checkoutUrl ? 2 : 1} steps={["Top-up details prepared", "Creating secure checkout", "Opening Paystack"]} />
-      {checkoutUrl && <p className={styles.small}>{embedded ? "Paystack checkout needs to open outside this embedded view. " : "If checkout does not open, "}<a href={checkoutUrl} target="_top" className="font-semibold underline">continue to Paystack</a>. Completing checkout is not itself confirmation of a wallet credit.</p>}
+      <MoneyProcessing detail="Your wallet has not been charged or credited yet." from="Secure checkout" fromNote="Secure checkout" to="Your wallet" toNote="After confirmation" current={checkoutUrl ? 2 : 1} steps={["Top-up details prepared", "Creating secure checkout", "Opening checkout"]} />
+      {checkoutUrl && <p className={styles.small}>{embedded ? "Secure checkout needs to open outside this embedded view. " : "If checkout does not open, "}<a href={checkoutUrl} target="_top" className="font-semibold underline">continue to checkout</a>. Completing checkout is not itself confirmation of a wallet credit.</p>}
     </>)}
   </MoneyFlowDialog>;
 }

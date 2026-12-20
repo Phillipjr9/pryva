@@ -68,7 +68,7 @@ const faqCategories = [
     questions: [
       {
         q: "How do I top up my wallet?",
-        a: "Open Wallet, choose an amount and follow the Paystack checkout instructions. Paystack shows the payment methods available to you at checkout, and your wallet is credited only once the payment is confirmed.",
+        a: "Open Wallet, choose an amount and follow the checkout instructions. Checkout shows the payment methods available to you at checkout, and your wallet is credited only once the payment is confirmed.",
       },
       {
         q: "Are there any fees for wallet top-up?",

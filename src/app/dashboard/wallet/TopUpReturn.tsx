@@ -59,7 +59,7 @@ export function TopUpReturn({ status, reference, userId, testMode = false }: { s
           try { forgetPaystackTopUp(window.localStorage, userId, reference!); notifyPaystackTopUpsChanged(); } catch { /* Receipt is still valid; retain recovery state if it cannot be cleared. */ }
         } else if (response.status === 402 && result.status === "failed") {
           setState("failed");
-          setMessage(typeof result.error === "string" ? result.error : "Paystack reports this payment failed. Check your wallet history or contact support before paying again.");
+          setMessage(typeof result.error === "string" ? result.error : "The payment provider reports this payment failed. Check your wallet history or contact support before paying again.");
         } else {
           setState("pending");
           setMessage(typeof result.message === "string" ? result.message : typeof result.error === "string" ? result.error : "We couldn't confirm the payment yet. Check your wallet history or contact support with the reference before paying again.");
@@ -92,7 +92,7 @@ export function TopUpReturn({ status, reference, userId, testMode = false }: { s
       `Reference: ${receipt.reference}`,
       `Wallet credit recorded: ${moneyDate(receipt.creditedAt)}`,
       `Amount added: ${formatNaira(receipt.amount)}`,
-      testMode ? "Payment: Paystack test checkout" : "Payment: Paystack checkout",
+      testMode ? "Payment: test checkout" : "Payment: secure checkout",
       `Wallet balance at credit: ${formatNaira(receipt.balanceAfter)}`,
       testMode ? "This is a test-mode wallet credit; no real payment was made." : "This confirms the wallet credit; it is not a bank or card statement.",
     ].join("\n"));
@@ -106,9 +106,9 @@ export function TopUpReturn({ status, reference, userId, testMode = false }: { s
   const verifying = state === "verifying";
   const title = verifying ? "Confirming your payment" : state === "credited" ? (testMode ? "Test funds added to your wallet" : "Funds added to your wallet") : state === "failed" ? "Payment needs attention" : "Payment not confirmed yet";
   return <MoneyFlowDialog stage={state === "credited" ? "done" : "processing"} title={title} onClose={close} centered>
-    {testMode && <p className={styles.notice}>PAYSTACK TEST MODE — no real payment is made.</p>}
+    {testMode && <p className={styles.notice}>PAYMENT TEST MODE — no real payment is made.</p>}
     {verifying && <>
-      <MoneyProcessing detail="The return from checkout is not confirmation of payment." from="Paystack" fromNote="Payment status" to="Your wallet" toNote="Credit after confirmation" steps={["Payment reference received", "Verifying payment and wallet credit", "Receipt after confirmation"]} />
+      <MoneyProcessing detail="The return from checkout is not confirmation of payment." from="Checkout" fromNote="Payment status" to="Your wallet" toNote="Credit after confirmation" steps={["Payment reference received", "Verifying payment and wallet credit", "Receipt after confirmation"]} />
       {reference && <p className={styles.small}>Reference: {reference}</p>}
     </>}
     {state === "credited" && receipt && <>
@@ -116,7 +116,7 @@ export function TopUpReturn({ status, reference, userId, testMode = false }: { s
       <div className={styles.receipt}>
         <div className={styles.row}><span>Reference</span><strong>{receipt.reference}</strong></div>
         <div className={styles.row}><span>Wallet credit recorded</span><strong>{moneyDate(receipt.creditedAt)}</strong></div>
-        <div className={styles.row}><span>Payment</span><strong>{testMode ? "Paystack test checkout" : "Paystack checkout"}</strong></div>
+        <div className={styles.row}><span>Payment</span><strong>{testMode ? "test checkout" : "secure checkout"}</strong></div>
         <div className={styles.row}><span>Balance at credit</span><strong>{formatNaira(receipt.balanceAfter)}</strong></div>
       </div>
       <p className={styles.small}>{testMode ? "This is a test-mode wallet credit, not a real payment." : "This records the wallet credit, not a bank or card statement."} Your current balance may have changed.</p>

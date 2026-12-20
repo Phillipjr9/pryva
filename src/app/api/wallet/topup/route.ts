@@ -40,7 +40,7 @@ export async function POST(request: NextRequest) {
     // Available channels are chosen in Paystack's hosted checkout. Do not
     // silently pretend a client-supplied method restricts the payment channel.
     if (Object.hasOwn(body, "method")) {
-      return NextResponse.json({ error: "Choose the payment method in Paystack checkout." }, { status: 400 });
+      return NextResponse.json({ error: "Choose the payment method at checkout." }, { status: 400 });
     }
     const { amount } = body as { amount?: unknown };
     if (typeof amount !== "number" || !Number.isSafeInteger(amount) || amount < WALLET_TOPUP_MIN_NGN || amount > WALLET_TOPUP_MAX_NGN) {

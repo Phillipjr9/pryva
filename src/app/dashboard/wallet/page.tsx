@@ -6,7 +6,7 @@ import { db } from "@/db";
 import { users, walletTransactions } from "@/db/schema";
 import { requireUser } from "@/lib/identity/auth";
 import { formatNaira } from "@/lib/services/catalog";
-import { walletEntryDirection, walletEntrySign } from "@/lib/payments/wallet-activity";
+import { customerWalletDescription, walletEntryDirection, walletEntrySign } from "@/lib/payments/wallet-activity";
 import { openHolds } from "@/lib/payments/reservations";
 import { TopUpForm } from "@/components/dashboard/TopUpForm";
 import { ExportTransactionsButton } from "@/components/dashboard/ExportTransactionsButton";
@@ -78,7 +78,7 @@ export default async function WalletPage({
         </p>
       </div>
 
-      {paystackTestMode && <p role="note" className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-[0.8125rem] leading-relaxed text-amber-900"><strong>Paystack test mode.</strong> A test key cannot take real payments. Production checkout is disabled with this key; use an isolated staging database for testing.</p>}
+      {paystackTestMode && <p role="note" className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-[0.8125rem] leading-relaxed text-amber-900"><strong>Payment test mode.</strong> A test key cannot take real payments. Production checkout is disabled with this key; use an isolated staging database for testing.</p>}
       {!provenanceKnown && <p role="note" className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-[0.8125rem] text-amber-900">Your wallet funds need a source-of-funds review before withdrawal. Your balance remains available for eligible purchases and refunds. Contact support for help.</p>}
       {holds.total > 0 && <p role="note" className="rounded-2xl border border-line bg-cream/70 px-4 py-3 text-[0.8125rem] leading-relaxed text-ink-2"><strong>{formatNaira(holds.total)} is held.</strong> That money is reserved for {holds.holdCount === 1 ? "an order" : "orders"} still being completed and is not available to spend again. It is charged only if the order is delivered; if it fails, the hold is released automatically and nothing leaves your wallet.{holds.review > 0 ? " Part of it is waiting on a support check." : ""}</p>}
       {provenanceKnown && source.referral > 0 && <p role="note" className="rounded-2xl border border-lav-200 bg-lav-50 px-4 py-3 text-[0.8125rem] text-lav-900">{formatNaira(source.referral)} of your balance is nonwithdrawable referral credit. Withdrawable balance: {formatNaira(withdrawable)} before fees.</p>}
@@ -144,7 +144,7 @@ export default async function WalletPage({
                 content: (
                   <div key={tx.id} className="flex items-start justify-between gap-3 py-2.5">
                     <div className="min-w-0">
-                      <p className="[overflow-wrap:anywhere] text-[0.8125rem] font-medium text-ink">{tx.description}</p>
+                      <p className="[overflow-wrap:anywhere] text-[0.8125rem] font-medium text-ink">{customerWalletDescription(tx.description)}</p>
                       <p className="[overflow-wrap:anywhere] text-micro text-ink-3">
                         {tx.reference} ·{" "}
                         {new Date(tx.createdAt).toLocaleString("en-NG", {
@@ -173,32 +173,7 @@ export default async function WalletPage({
             )}
           </div>
 
-          <div className="rounded-[1.5rem] border border-lav-200 bg-gradient-to-br from-lav-50 to-white p-5">
-            <p className="flex items-center gap-2 text-[0.875rem] font-semibold text-ink">
-               How money moves
-            </p>
-            <ul className="mt-2.5 grid gap-2 text-[0.8125rem] text-ink-2">
-              <li className="flex items-start gap-2">
 
-                Top-ups use Paystack checkout.
-              </li>
-              <li className="flex items-start gap-2">
-
-                Order refunds require support review.
-              </li>
-              <li className="flex items-start gap-2">
-
-                Withdrawal requests reserve funds; a payout that fails or is rejected is refunded to your wallet.
-              </li>
-            </ul>
-            <Link
-              href="/dashboard/orders"
-              className="mt-3.5 inline-flex items-center gap-1.5 text-meta font-semibold text-lav-700 hover:underline"
-            >
-              View your orders
-
-            </Link>
-          </div>
         </div>
       </div>
       <WithdrawalDashboard balance={withdrawable} userId={user.id} testMode={paystackTestMode} />
