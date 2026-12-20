@@ -1,3 +1,4 @@
+import { validProxyReceipt } from "@/lib/services/proxies/receipt";
 import { checkMargin, MARGIN_BLOCKED_MESSAGE } from "@/lib/services/margin-guard";
 import { salesPaused, pausedResponse } from "@/lib/services/sales-controls";
 import { createHash, randomUUID } from "node:crypto";
@@ -58,7 +59,7 @@ export async function POST(request: Request) {
   const plan = catalogue.plans.find((item) => item.id === planId);
   const destination = catalogue.countries.find((item) => item.code === country);
   const retail = plan ? priceFromCost(plan.priceNgn, { service: "proxies" }).priceNgn : null;
-  if (!catalogue.status.enabled || !plan || !destination || retail === null || !destination.states.includes(normalizedState) || retail !== expectedPriceNgn) {
+  if (!catalogue.status.enabled || !plan || !destination || retail === null || !destination.states.includes(normalizedState) || !catalogue.categories.some((category) => category.type === proxyType) || retail !== expectedPriceNgn) {
     return NextResponse.json({ ok: false, error: "Plan, destination, or price changed. Refresh the proxy catalogue." }, { status: 409 });
   }
   if (!checkMargin(retail, plan.priceNgn).ok) return NextResponse.json({ ok: false, error: MARGIN_BLOCKED_MESSAGE }, { status: 409 });
@@ -88,17 +89,22 @@ export async function POST(request: Request) {
   try {
     const result = await buyFleexaProxy({ planId: plan.id, country, state: normalizedState, proxyType, idempotencyKey: id });
     const rows = result.slots;
-    const validReceipt = result.currency === "NGN" && result.amountPaid === plan.priceNgn && rows.length === plan.quantity && rows.every((slot) => slot.country === country && slot.currency === "NGN");
+    const validReceipt = validProxyReceipt(result, { cost: plan.priceNgn, quantity: plan.quantity, country, proxyType });
     await db.transaction(async (tx) => {
-      if (rows.length) await tx.insert(proxySlots).values(rows.map((slot) => ({
-        orderId: id, providerSlotId: slot.id, country: slot.country, state: normalizedState,
-        proxyType, status: slot.status, expiresAt: slot.expiresAt ? new Date(slot.expiresAt) : null,
-      }))).onConflictDoNothing({ target: proxySlots.providerSlotId });
-      await tx.update(orders).set({
+      const [claimed] = await tx.update(orders).set({
         status: validReceipt ? "active" : "review", providerRequestId: result.transactionId,
         providerCostNgn: result.amountPaid,
         reconciliationNote: validReceipt ? "Proxy purchased; each slot must be extracted before credentials are available." : "Supplier receipt did not match the live quote; reconcile before further purchase or refund.",
-      }).where(and(eq(orders.id, id), eq(orders.status, "processing"), isNull(orders.refundedAt)));
+      }).where(and(eq(orders.id, id), eq(orders.status, "processing"), isNull(orders.refundedAt))).returning({ id: orders.id });
+      if (!claimed || !validReceipt) return;
+      const inserted = await tx.insert(proxySlots).values(rows.map((slot) => ({
+        orderId: id, providerSlotId: slot.id, country: slot.country, state: normalizedState,
+        proxyType, status: slot.status, expiresAt: slot.expiresAt ? new Date(slot.expiresAt) : null,
+      }))).onConflictDoNothing({ target: proxySlots.providerSlotId }).returning({ id: proxySlots.id });
+      if (inserted.length !== rows.length) {
+        await tx.update(orders).set({ status: "review", reconciliationNote: "Supplier returned an already assigned proxy slot; reconcile before further purchase or refund." })
+          .where(and(eq(orders.id, id), eq(orders.status, "active"), isNull(orders.refundedAt)));
+      }
     });
   } catch (error) {
     // The provider accepts an idempotency key, but an exception can still mean

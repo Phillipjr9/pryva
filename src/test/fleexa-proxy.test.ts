@@ -101,3 +101,18 @@ it("never reveals another slot's credentials", async () => {
   vi.stubGlobal("fetch", vi.fn(async () => Response.json({ success: true, data: { id: "other", status: "active", country: "US", credentials } })));
   await expect(revealFleexaProxy("slot-1")).rejects.toMatchObject({ code: "INVALID_PROXY_RESPONSE" });
 });
+
+it.each([{ country: "GB" }, { proxy_type: 3 }])("rejects conflicting slot details without returning credentials %j", async conflicting => {
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json({ success: true, data: {
+    id: "slot-1", status: "active", country: "US", proxy_type: 2,
+    expires_at: new Date(Date.now() + 3600000).toISOString(), credentials, ...conflicting,
+  } })));
+  await expect(revealFleexaProxy("slot-1", {country:"US", proxyType:2})).rejects.toMatchObject({code:"INVALID_PROXY_RESPONSE"});
+});
+it.each([{country:"GB"},{proxy_type:3},{plan:{id:"other"}}])("rejects conflicting purchase receipt %j",async conflicting => {
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json({ success:true, data:{
+    transaction_id:"transaction-1",reference:"ref-1",amount_paid:580,currency:"NGN",country:"US",proxy_type:2,
+    slots:[{id:"slot-1",status:"purchased"}], ...conflicting,
+  }})));
+  await expect(buyFleexaProxy({planId:"plan-1",country:"US",state:"Random",proxyType:2,idempotencyKey:"id"})).rejects.toMatchObject({code:"INVALID_PROXY_RESPONSE"});
+});

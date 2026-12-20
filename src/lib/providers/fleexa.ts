@@ -791,6 +791,10 @@ function parseProxySlot(value: unknown, defaults: { country?: string; amountPaid
   if (status !== "purchased" && status !== "active" && status !== "expired" && status !== "stopped") throw new FleexaError("Invalid proxy response", 502, "INVALID_PROXY_RESPONSE");
   const expiresAt = row.expires_at;
   if (expiresAt !== null && expiresAt !== undefined && (typeof expiresAt !== "string" || !Number.isFinite(Date.parse(expiresAt)))) throw new FleexaError("Invalid proxy response", 502, "INVALID_PROXY_RESPONSE");
+  if ((row.country !== undefined && defaults.country && (typeof row.country !== "string" || row.country.toUpperCase() !== defaults.country.toUpperCase())) ||
+      (row.proxy_type !== undefined && defaults.proxyType !== undefined && proxyInt(row.proxy_type, 2, 3) !== defaults.proxyType)) {
+    throw new FleexaError("Conflicting proxy slot", 502, "INVALID_PROXY_RESPONSE");
+  }
   return {
     id: proxyString(row.id, 100), status, country: proxyString(row.country ?? defaults.country, 2).toUpperCase(),
     amountPaid: proxyInt(row.amount_paid ?? defaults.amountPaid ?? 0, 0), currency: proxyString(row.currency ?? defaults.currency ?? "NGN", 3).toUpperCase(),
@@ -829,6 +833,12 @@ export async function buyFleexaProxy(input: { planId: string; country: string; s
   });
   const data = proxyData(result);
   if (!Array.isArray(data.slots)) throw new FleexaError("Invalid proxy order receipt", 502, "INVALID_PROXY_RESPONSE");
+  const plan = asRecord(data.plan);
+  if ((data.country !== undefined && (typeof data.country !== "string" || data.country.toUpperCase() !== input.country)) ||
+      (data.proxy_type !== undefined && proxyInt(data.proxy_type, 2, 3) !== input.proxyType) ||
+      (plan.id !== undefined && String(plan.id) !== input.planId)) {
+    throw new FleexaError("Conflicting proxy receipt", 502, "INVALID_PROXY_RESPONSE");
+  }
   return {
     transactionId: proxyString(data.transaction_id, 100), reference: proxyString(data.reference, 160),
     amountPaid: proxyInt(data.amount_paid, 1), currency: proxyString(data.currency, 3).toUpperCase(),
