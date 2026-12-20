@@ -9,7 +9,7 @@ interface Command {
   id: string;
   label: string;
   hint?: string;
-  group: "Navigate" | "Manage" | "Orders" | "Gift cards" | "Wallet activity";
+  group: "Navigate" | "Manage" | "Orders" | "Wallet activity";
   href: string;
 }
 
@@ -27,7 +27,6 @@ const COMMANDS: Command[] = [
   { id: "accounts", label: "Digital accounts", group: "Navigate", href: "/dashboard/accounts" },
   { id: "digital", label: "Subscriptions", group: "Navigate", href: "/dashboard/services?category=subscriptions" },
   { id: "gift-cards", label: "Gift cards", group: "Navigate", href: "/dashboard/services?category=gift-cards" },
-  { id: "pryva-gift-cards", label: "Pryva gift cards", group: "Manage", href: "/dashboard/gift-cards" },
   { id: "bulk", label: "Bulk orders", group: "Navigate", href: "/dashboard/bulk-orders" },
   { id: "scheduled", label: "Scheduled orders", group: "Navigate", href: "/dashboard/scheduled" },
   { id: "notifications", label: "Notifications", group: "Manage", href: "/dashboard/notifications" },
@@ -49,7 +48,7 @@ type Row = {
  * Dashboard command palette (⌘K / Ctrl+K).
  *
  * It used to hold eight hard-coded navigation entries while `/api/search` —
- * which searches this user's orders, wallet transactions and gift cards — had no
+ * which searches this user's orders and wallet transactions — had no
  * caller at all. Typing an order reference did nothing. Results now come from
  * that endpoint, with arrow-key navigation and a click-outside close.
  */
@@ -102,7 +101,7 @@ export function CommandPalette({ hidden = [], isOpen, onClose }: CommandPaletteP
 
   const matches = useMemo(() => {
     const needle = search.trim().toLowerCase();
-    const commands = COMMANDS.filter(c => !hidden.includes(c.id === "digital" ? "subscriptions" : c.id === "pryva-gift-cards" ? "gift-cards" : c.id)).filter((command) => !needle || command.label.toLowerCase().includes(needle));
+    const commands = COMMANDS.filter(c => !hidden.includes(c.id === "digital" ? "subscriptions" : c.id)).filter((command) => !needle || command.label.toLowerCase().includes(needle));
     return [...commands.map((command) => ({ ...command, hint: command.hint ?? "" })), ...rows];
   }, [search, rows, hidden]);
 
@@ -143,7 +142,6 @@ export function CommandPalette({ hidden = [], isOpen, onClose }: CommandPaletteP
         results?: {
           orders?: Array<{ id: string; reference: string; productName: string; amount: number; status: string }>;
           transactions?: Array<{ id: string; type: string; amount: number; description: string; reference: string }>;
-          giftCards?: Array<{ id: string; code: string; amount: number; status: string }>;
         };
       };
       if (current !== requestId.current) return;
@@ -159,13 +157,6 @@ export function CommandPalette({ hidden = [], isOpen, onClose }: CommandPaletteP
           hint: `${order.reference} · ${formatNaira(order.amount)} · ${order.status}`,
           group: "Orders" as const,
           href: `/dashboard/orders/${order.id}`,
-        })),
-        ...(data.results.giftCards ?? []).map((card) => ({
-          id: `gift-${card.id}`,
-          label: `Gift card ${card.code.slice(0, 4)}…`,
-          hint: `${formatNaira(card.amount)} · ${card.status}`,
-          group: "Gift cards" as const,
-          href: "/dashboard/gift-cards",
         })),
         ...(data.results.transactions ?? []).map((transaction) => ({
           id: `tx-${transaction.id}`,

@@ -90,7 +90,7 @@ export async function applySalesControls(entries: ServiceReadinessEntry[]) {
 }
 
 export function controlList() {
-  return Object.entries(switches).filter(([key]) => !["source:foxreload", "codes"].includes(key) && !retiredFamilies.has(key.replace(/^(hide|show):/, ""))).map(([key, label]) => {
+  return Object.entries(switches).filter(([key]) => !["source:foxreload", "codes", "wallet"].includes(key) && !retiredFamilies.has(key.replace(/^(hide|show):/, ""))).map(([key, label]) => {
     const single = defaults[key as Lane];
     const routes = key === "accounts" ? ["source:p1", "source:p2"] : key === "esim" ? ["source:bitcall"] : single ? [single] : [];
     return { key, label, routes };

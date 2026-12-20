@@ -10,7 +10,6 @@ const routes = [
   "/proxies",
   "/email-otp",
   "/accounts",
-  "/gift-cards",
   "/digital-services",
   "/blog",
   "/help",
@@ -37,7 +36,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const hidden = await storefrontHidden();
   const base = canonicalSiteUrl();
   const services = new Map([["/virtual-numbers", "numbers"], ["/esim", "esim"], ["/accounts", "accounts"], ["/proxies", "proxies"], ["/email-otp", "email"]]);
-  const staticRoutes = routes.filter(route => !hidden.includes(services.get(route) ?? "") && !(route === "/gift-cards" && hidden.includes("gift-cards")) && !(route === "/digital-services" && hidden.includes("subscriptions"))).map((route) => ({
+  const staticRoutes = routes.filter(route => !hidden.includes(services.get(route) ?? "") && !(route === "/digital-services" && hidden.includes("subscriptions"))).map((route) => ({
     url: `${base}${route}`,
     lastModified: new Date(),
     changeFrequency: (route === "" ? "weekly" : "monthly") as "weekly" | "monthly",

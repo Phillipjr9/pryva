@@ -118,8 +118,8 @@ const clauses: Clause[] = [
           PryvaLogs runs on a prepaid wallet in Nigerian Naira. You top up through our payment
           provider by bank transfer or card, and orders are paid from the balance. Wallet credit is
           a record of what you have paid us for future orders. It is not a bank deposit, it earns no
-          interest, and it is not a stored-value instrument you can transfer to someone else —
-          except through a gift card, which is ours to issue and which carries credit.
+          interest, and new wallet-credit transfers are no longer offered. Previously issued credit can
+          still be redeemed under its existing terms.
         </p>
         <p>
           A top-up is credited once the payment is confirmed to us, never on the strength of a
@@ -157,15 +157,15 @@ const clauses: Clause[] = [
           The catalogue lists what PryvaLogs can currently sell: virtual numbers for receiving SMS
           verification codes, number rentals, eSIM data, residential proxies, temporary inboxes,
           digital accounts, streaming subscriptions, data and airtime, bulk and scheduled orders,
-          and gift cards. Prices are shown in Naira and include our margin; they may change at any
+          and other services. Prices are shown in Naira and include our margin; they may change at any
           time, and the price shown at checkout is the price that applies.
         </p>
         <p>
           Some products are listed but switched off while we cannot deliver them reliably. Those
           products cannot be ordered and cannot be charged — the checkout refuses rather than
           taking money for something it cannot fulfil. The{" "}
-          <Link href="/status">status page</Link> says which products are orderable today, and it
-          is generated from the same switch the checkout uses.
+          <Link href="/status">status page</Link> describes service configuration, not live stock or
+          provider uptime. Check the individual offer before ordering.
         </p>
       </>
     ),
@@ -222,10 +222,6 @@ const clauses: Clause[] = [
           will review it against what the delivery side reports. Eligible single-number refunds can
           be processed after the delivery window when a final status confirms no code was delivered.
           An unknown or still-pending outcome requires further checking.
-        </p>
-        <p>
-          Gift cards are not refundable whether or not they have been redeemed. That is enforced in
-          the code, not only in this paragraph.
         </p>
         <p>
           If you believe a charge is wrong, contact us first. Raising a chargeback instead of
@@ -309,8 +305,8 @@ const clauses: Clause[] = [
     body: (
       <>
         <p>
-          We work to keep the site up, and we publish planned and current status on the{" "}
-          <Link href="/status">status page</Link>. We do not promise uninterrupted service: parts of
+          We work to keep the site up. The <Link href="/status">status page</Link> describes service
+          configuration but does not monitor incidents or uptime. We do not promise uninterrupted service: parts of
           it depend on payment processors, networks and other providers, and a product can become
           unavailable without notice.
         </p>
@@ -457,8 +453,7 @@ export default function TermsPage() {
                     an account.
                   </li>
                   <li>
-                    Refunds are reviewed against what actually happened to the order, and gift cards
-                    are never refundable.
+                    Refunds are reviewed against what actually happened to the order.
                   </li>
                   <li>
                     Fraud, ban evasion and attacks on the service cost you the account.

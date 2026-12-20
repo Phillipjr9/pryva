@@ -1382,12 +1382,10 @@ describe("gift-card SQL and bearer-code safety", () => {
 
   it("debits the purchaser, checks without URL secrets, and credits a card exactly once", async () => {
     await database.insert(schema.users).values({ id: RECIPIENT, name: "Recipient", email: "recipient@example.com", passwordHash: "hash", walletBalance: 0 });
-    const purchase = await giftPurchaseRoute.POST(giftRequest("purchase", { amount: 1000, requestId: crypto.randomUUID(), recipientEmail: "recipient@example.com" }));
-    expect(purchase.status).toBe(200);
-    expect(purchase.headers.get("cache-control")).toContain("no-store");
-    const { code } = await purchase.json();
+    const { createGiftCard } = await import("@/lib/services/gift-cards/credit");
+    // Model a previously issued card. New issuance through the API is retired.
+    const { code } = await createGiftCard({ userId: USER, amount: 1000, requestId: crypto.randomUUID(), recipientEmail: "recipient@example.com" });
     expect(code).toMatch(/^PRYVA-/);
-    expect(await database.select().from(schema.walletEmailOutbox).where(eq(schema.walletEmailOutbox.eventKind, "first_purchase"))).toMatchObject([{ userId: USER }]);
     expect((await giftCheckRoute.GET()).status).toBe(405);
     const checked = await giftCheckRoute.POST(giftRequest("check", { code }));
     expect(checked.status).toBe(200);
@@ -1403,44 +1401,16 @@ describe("gift-card SQL and bearer-code safety", () => {
     expect(await database.select().from(schema.walletTransactions)).toHaveLength(2);
   });
 
-  it("rolls back a paused gift card claim and still replays an issued card", async () => {
-    const body = { amount: 1000, requestId: crypto.randomUUID() };
-    const first = await giftPurchaseRoute.POST(giftRequest("purchase", body));
-    expect(first.status).toBe(200);
-    await database.update(schema.salesControls).set({ paused: ["wallet"] });
-    try {
-      const refused = await giftPurchaseRoute.POST(giftRequest("purchase", { ...body, requestId: crypto.randomUUID() }));
-      expect(refused.status).toBe(503);
-      const replayed = await giftPurchaseRoute.POST(giftRequest("purchase", body));
-      expect((await replayed.json()).code).toBe((await first.json()).code);
-      expect(await database.select().from(schema.giftCards)).toHaveLength(1);
-      expect(await database.select().from(schema.walletTransactions)).toHaveLength(1);
-    } finally { await database.update(schema.salesControls).set({ paused: [] }); }
-  });
-
-  it("replays a gift-card purchase without issuing or charging twice and rejects changed details", async () => {
-    const requestId = crypto.randomUUID();
-    const body = { amount: 1000, requestId, recipientEmail: "recipient@example.com" };
-    const first = await giftPurchaseRoute.POST(giftRequest("purchase", body));
-    const card = await first.json();
-    expect(first.status).toBe(200);
-    const replay = await giftPurchaseRoute.POST(giftRequest("purchase", body));
-    expect(replay.status).toBe(200);
-    expect((await replay.json()).code).toBe(card.code);
-    expect((await giftPurchaseRoute.POST(giftRequest("purchase", { ...body, amount: 2000 }))).status).toBe(409);
-    expect(await database.select().from(schema.giftCards)).toHaveLength(1);
-    expect(await database.select().from(schema.walletTransactions)).toHaveLength(1);
-    expect((await database.select().from(schema.users).where(eq(schema.users.id, USER)))[0].walletBalance).toBe(9000);
-  });
-
-  it("rejects invalid or cross-origin gift-card requests before changing funds", async () => {
-    expect((await giftPurchaseRoute.POST(giftRequest("purchase", { amount: 1000 }, "https://evil.pryva.test"))).status).toBe(403);
-    expect((await giftPurchaseRoute.POST(giftRequest("purchase", { amount: 1000, recipientEmail: "x".repeat(250) }))).status).toBe(400);
+  it("rejects new issuance without a debit or a card", async () => {
+    for (const request of [giftRequest("purchase", { amount: 1000, requestId: crypto.randomUUID() }), giftRequest("purchase", { amount: 1000 }, "https://evil.pryva.test")]) {
+      expect((await giftPurchaseRoute.POST(request)).status).toBe(410);
+    }
     expect((await giftRedeemRoute.POST(giftRequest("redeem", { code: "not-a-code" }))).status).toBe(400);
     expect(await database.select().from(schema.giftCards)).toHaveLength(0);
-    const [buyer] = await database.select().from(schema.users).where(eq(schema.users.id, USER));
-    expect(buyer.walletBalance).toBe(10000);
+    expect(await database.select().from(schema.walletTransactions)).toHaveLength(0);
+    expect((await database.select().from(schema.users).where(eq(schema.users.id, USER)))[0].walletBalance).toBe(10000);
   });
+
 });
 
 describe("Paystack top-up safety", () => {

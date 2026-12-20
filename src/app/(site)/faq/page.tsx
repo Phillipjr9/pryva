@@ -1,4 +1,3 @@
-import { storefrontHidden } from "@/lib/services/storefront";
 import { Metadata } from "next";
 import Link from "next/link";
 import { Accordion, AccordionItem } from "@/components/ui/Accordion";
@@ -22,7 +21,7 @@ const faqCategories = [
       },
       {
         q: "Is PryvaLogs safe to use?",
-        a: "Use a unique password and keep your verification codes and gift-card codes private. Passwords are stored as hashes. Contact support if you notice activity you do not recognize.",
+        a: "Use a unique password and keep your verification codes and financial details private. Passwords are stored as hashes. Contact support if you notice activity you do not recognize.",
       },
     ],
   },
@@ -85,28 +84,11 @@ const faqCategories = [
       },
     ],
   },
-  {
-    title: "Gift Cards",
-    questions: [
-      {
-        q: "How do gift cards work?",
-        a: "You purchase a gift card with a specific amount, receive a unique code, and share it with the recipient. They enter the code in their PryvaLogs account to redeem the credit.",
-      },
-      {
-        q: "Can I cancel or refund a gift card?",
-        a: "No, gift cards are non-refundable once purchased. Please ensure the amount and recipient details are correct before confirming.",
-      },
-      {
-        q: "How long are gift cards valid?",
-        a: "Gift cards are valid for 12 months from the date of purchase.",
-      },
-    ],
-  },
+
 ];
 
 export const dynamic = "force-dynamic";
 export default async function FAQPage() {
-  const hidden = await storefrontHidden();
   return (
     <div className="min-h-screen bg-cream">
       {/* Hero */}
@@ -125,7 +107,7 @@ export default async function FAQPage() {
       <section className="pb-16">
         <div className="shell max-w-3xl">
           <div className="space-y-8">
-            {faqCategories.filter(c => c.title !== "Gift Cards" || !hidden.includes("gift-cards")).map((category) => (
+            {faqCategories.map((category) => (
               <div key={category.title}>
                 <h2 className="text-[1.5rem] font-semibold text-ink mb-4">
                   {category.title}

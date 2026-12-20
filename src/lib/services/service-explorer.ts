@@ -303,13 +303,6 @@ function additionalItems(_country: ExplorerCountry): ExplorerItem[] {
       action: { label: "Browse Call of Duty top-ups", href: "/dashboard/call-of-duty-mobile" },
     },
     {
-      id: "pryva-wallet-gifts", category: "gift-cards", name: "Pryva gift cards",
-      description: "Send or redeem Pryva wallet credit", tag: "Wallet gift card",
-      artwork: { kind: "service", name: "gift-cards" }, source: "tool", coverage: "not-country-specific",
-      stock: null, myUnits: null, price: null,
-      action: { label: "Send or redeem Pryva credit", href: "/dashboard/gift-cards" },
-    },
-    {
       // A free tool rather than a product, shaped like the order tools below for
       // the same reason: no price because nothing is charged, no stock because
       // we do not sell units, no country because an address is not regional.

@@ -59,10 +59,9 @@ export const guides = {
     "Sign in to the intended account on the issuer’s official app or store. Choose Redeem code or Activate product, enter the code and review the item before confirming.",
     "Check your balance, library or purchase history. If the code is rejected, keep it private and report the error without sending the code.",
   ] },
-  wallet: { title: "Use a Pryva wallet gift card", steps: [
-    "Send the code privately to the intended recipient. Anyone with the code may be able to use it.",
-    "The recipient signs in to Pryva and opens Gift Cards → Redeem Code. Paste the code into Gift Card Code and confirm.",
-    "Check the wallet balance. This is Pryva credit, not a voucher for an external store.",
+  wallet: { title: "Check your wallet", steps: [
+    "Open your wallet to review your balance and transaction history.",
+    "Keep your payment reference and contact support if a transaction needs review.",
   ] },
   data: { title: "Use your mobile data", steps: [
     "Check the recipient number and network, then look for the network’s confirmation message or check your bundle balance in its app.",

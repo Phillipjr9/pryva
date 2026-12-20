@@ -40,7 +40,6 @@ export const PER_REQUEST_ROUTES: ReadonlySet<string> = new Set([
   "/contact",
   "/digital-services",
   "/faq",
-  "/gift-cards",
   "/esim",
   "/login",
   "/pricing",
