@@ -14,14 +14,14 @@
 /* A dedicated, locally hosted wordmark face keeps the brand distinctive without
    changing the legibility or sizing of the rest of the dashboard. */
 .brand-wordmark {
-  font-family: "Sora Variable", "Plus Jakarta Sans Variable", ui-sans-serif, system-ui, sans-serif;
-  font-weight: 750;
-  letter-spacing: -0.06em;
+  font-family: "Fraunces Variable", Georgia, "Times New Roman", serif;
+  font-weight: 650;
+  letter-spacing: -0.045em;
   font-feature-settings: "kern" 1;
 }
 
 .brand-wordmark-accent {
-  font-weight: 600;
+  font-weight: inherit;
 }
 
 @theme {

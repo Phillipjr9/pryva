@@ -18,11 +18,11 @@ type Size = "xs" | "sm" | "md" | "lg" | "xl";
 
 const MARK_PX: Record<Size, number> = { xs: 26, sm: 34, md: 42, lg: 52, xl: 72 };
 const TEXT_CLASS: Record<Size, string> = {
-  xs: "text-[0.9375rem]",
-  sm: "text-[1.25rem]",
-  md: "text-[1.35rem]",
-  lg: "text-[1.7rem]",
-  xl: "text-[2.2rem]",
+  xs: "text-[1.0625rem]",
+  sm: "text-[1.375rem]",
+  md: "text-[1.5rem]",
+  lg: "text-[1.875rem]",
+  xl: "text-[2.4rem]",
 };
 
 export function BrandMark({

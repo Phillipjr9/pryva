@@ -1,5 +1,5 @@
 import React from "react";
-import { existsSync, statSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { AuthForm } from "@/components/auth/AuthForm";
@@ -55,6 +55,13 @@ describe("brand presentation", () => {
     expect(markOnly).toContain("/images/brand/pryva-mark.png");
     // Decorative on its own — the wordmark carries the name.
     expect(markOnly).toContain('aria-hidden="true"');
+  });
+
+  it("uses a display serif for the wordmark, not the body sans-serif", () => {
+    const css = readFileSync("src/app/globals.css", "utf8");
+    const layout = readFileSync("src/app/layout.tsx", "utf8");
+    expect(css).toContain('font-family: "Fraunces Variable", Georgia');
+    expect(layout).toContain('@fontsource-variable/fraunces');
   });
 
   it("puts the brand in the footer and on the 404 page", () => {
