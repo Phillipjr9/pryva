@@ -46,6 +46,7 @@ vi.mock("@/lib/services/email-otp/disposable-inbox", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/services/email-otp/disposable-inbox")>();
   return {
     ...actual,
+    isInboxConfigured: () => state.configured,
     createFreeInbox: (...args: unknown[]) => state.create(...args),
     listInboxes: async () => state.inboxes,
   };

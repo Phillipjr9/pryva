@@ -17,16 +17,9 @@ import { readJsonWithLimit, RequestBodyTooLargeError } from "@/lib/platform/requ
 
 export const dynamic = "force-dynamic";
 
-/**
- * GET  /api/inbox — this customer's inboxes.
- * POST /api/inbox — buy a free one.
- *
- * Creating an inbox spends money with the supplier the moment it is accepted, so
- * the request is authenticated, same-origin, rate-limited per IP and refused
- * outright in a preview environment. The per-account daily cap is not enforced
- * here: it lives in a partial unique index, because two concurrent requests would
- * both pass a count and both buy.
- */
+/** List existing inboxes or create a public inbox. Supplier-funded creation is
+ * paused until there is a durable pre-purchase claim. */
+
 export async function GET() {
   try {
     const user = await requireAuthApi();
@@ -83,7 +76,7 @@ export async function POST(request: NextRequest) {
     // because every unidentifiable caller would otherwise share one "unknown"
     // bucket and three of them between them would lock the feature out for
     // everyone. Degrading to the account keeps a bound in place, and the database
-    // still enforces one free inbox per account per day regardless.
+    // still enforces one active free inbox per account.
     const ip = clientIp(request);
     if ((await storefrontHidden()).includes("email")) return hiddenResponse();
     const limitKey = ip === "unknown" ? `inbox-create:account:${user.id}` : `inbox-create:ip:${ip}`;

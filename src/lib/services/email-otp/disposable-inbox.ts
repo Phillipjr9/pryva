@@ -1,14 +1,11 @@
 import { createHash } from "node:crypto";
 import { and, desc, eq } from "drizzle-orm";
 import { db } from "@/db";
-import { disposableInboxes, inboxMessages } from "@/db/schema";
+import { disposableInboxes, inboxMessages, users } from "@/db/schema";
 import {
-  buyFleexaEmail,
   cancelFleexaEmail,
   checkFleexaEmail,
   FleexaError,
-  isFleexaConfigured,
-  listFleexaEmailProducts,
   type FleexaEmailMessage,
 } from "@/lib/providers/fleexa";
 import {
@@ -21,21 +18,8 @@ import {
 } from "@/lib/providers/tempmail";
 import { logger } from "@/lib/platform/logger";
 
-/**
- * The free disposable inbox.
- *
- * This is the one thing Pryva gives away, and it is built to be outgrown rather
- * than to compete with the paid catalogue: one inbox a day, alive until the
- * customer discards it, and nothing retained afterwards. The paid tier that will
- * sit beside it sells volume and history, not time — the supplier sets an
- * inbox's own lifetime and sells no duration, which is what made four
- * duration-based tiers undeliverable when they were tried.
- *
- * Two limits are enforced by the database rather than here, because both are
- * decided by two requests arriving at once and creating an inbox spends real
- * money the moment the supplier accepts it. What this module owns is reacting
- * correctly when the database says no.
- */
+/** Public inboxes are free; new supplier-funded inbox creation is paused until
+ * it can reserve a durable claim before any purchase. Existing inboxes remain readable. */
 
 export const INBOX_PROVIDER = "fleexa";
 
@@ -56,7 +40,8 @@ export function getInboxProvider(): "fleexa" | "tempmail" {
 export function isInboxConfigured(): boolean {
   const provider = getInboxProvider();
   if (provider === "fleexa") {
-    return isFleexaConfigured();
+    // Buying before a durable claim can spend repeatedly on retries or races.
+    return false;
   }
   return isTempMailConfigured();
 }
@@ -139,44 +124,6 @@ export type CreatedInbox = {
 };
 
 /**
- * Buy a free inbox.
- *
- * The supplier is called before the row is written, because the address and the
- * provider's handle only exist once it has accepted the purchase. That order is
- * the reason the compensation below exists: if the database then refuses the row
- * — the customer already used today's free inbox, or two requests raced — we are
- * holding an inbox we have paid for and cannot record. Cancelling it is what
- * keeps a limit from becoming a way to spend money on nothing.
- */
-/**
- * Which product to buy, when the feed sells more than one kind of inbox.
- *
- * `buyFleexaEmail()` was called with no parameters at all. That works only if the
- * feed has exactly one product or treats the purchase as "give me whatever is
- * cheapest" — an assumption nothing supports: the feed publishes a product list
- * with ids, prices and stock, which is the shape of an API that expects you to
- * name the product. A refusal there reached the customer as the generic
- * "Could not create an inbox", which is the least useful way to learn this.
- *
- * The cheapest listed product with stock is chosen, because a free inbox is free
- * to the customer and costs Pryva real money: the free tier is a marketing
- * expense, not a subsidy for the priciest inbox on the shelf. A missing or
- * unreadable product list is a hard stop: buying without an id could create a
- * different mailbox from the one the user expects to receive the OTP for.
- */
-async function cheapestEmailProduct(): Promise<string> {
-  const products = await listFleexaEmailProducts();
-  const usable = products
-    .filter((product) => Boolean(product.id) && (product.stock === null || product.stock > 0))
-    .sort((a, b) => (a.priceNgn ?? Number.POSITIVE_INFINITY) - (b.priceNgn ?? Number.POSITIVE_INFINITY));
-  const product = usable[0]?.id;
-  if (!product) {
-    throw new InboxError("PROVIDER_FAILED", 503, "No inbox products are currently available.");
-  }
-  return product;
-}
-
-/**
  * Whether a failed create might already have bought something.
  *
  * The distinction decides two things: whether the customer's daily attempt is
@@ -196,104 +143,33 @@ export function mayHaveSpentMoney(error: unknown): boolean {
 }
 
 export async function createFreeInbox(userId: string): Promise<CreatedInbox> {
-  const configuredProvider = getInboxProvider();
-  let provider: "fleexa" | "tempmail" = configuredProvider;
-
-  let emailId: string;
-  let address: string;
-  let expiresAt: string | null = null;
-  let domain: string | null = null;
-
-  if (provider === "fleexa") {
-    if (!isFleexaConfigured()) {
-      throw new InboxError("NOT_CONFIGURED", 503, "Temporary inboxes are not available yet.");
-    }
-    try {
-      const product = await cheapestEmailProduct();
-      const purchased = await buyFleexaEmail({ product });
-      emailId = purchased.emailId;
-      address = purchased.address;
-      expiresAt = purchased.expiresAt;
-    } catch (error) {
-      // Never replace a failed product-specific API purchase with a random public
-      // mailbox: it could create successfully but never receive the requested OTP.
-      logger.warn("Fleexa email purchase failed; no unrelated mailbox was substituted", {
-        reason: error instanceof Error ? error.message : String(error),
-      });
-      throw error;
-    }
-  } else {
-    // Before creating a new inbox, preserve any existing active inboxes as 'saved'
-    // so previous inboxes are kept and can be used again.
-    await db
-      .update(disposableInboxes)
-      .set({ status: "saved" })
-      .where(and(eq(disposableInboxes.userId, userId), eq(disposableInboxes.status, "active")));
-
-    const created = await createTempMailInbox();
-    emailId = created.id;
-    address = created.address;
-    expiresAt = created.expiresAt;
-    domain = created.domain;
+  if (getInboxProvider() === "fleexa") {
+    throw new InboxError("NOT_CONFIGURED", 503, "New supplier-funded inboxes are temporarily unavailable. Existing inboxes remain accessible.");
   }
-
-  // Tempmail inboxes are free and reusable; only Fleexa enforces the single dailyKey
-  const dailyKey = provider === "fleexa" ? dailyKeyFor(userId) : null;
-
+  const created = await createTempMailInbox();
   try {
-    const [row] = await db
-      .insert(disposableInboxes)
-      .values({
-        userId,
-        provider,
-        providerInboxId: emailId,
-        address,
-        domain,
-        tier: "free",
-        status: "active",
-        dailyKey,
-        expiresAt: parseExpiry(expiresAt),
-      })
-      .returning();
-
+    const row = await db.transaction(async (tx) => {
+      // One active inbox per user; rollback the old state if the insert fails.
+      await tx.select({ id: users.id }).from(users).where(eq(users.id, userId)).for("update");
+      await tx.update(disposableInboxes).set({ status: "saved" })
+        .where(and(eq(disposableInboxes.userId, userId), eq(disposableInboxes.status, "active")));
+      const [inserted] = await tx.insert(disposableInboxes).values({
+        userId, provider: "tempmail", providerInboxId: created.id, address: created.address,
+        domain: created.domain, tier: "free", status: "active", dailyKey: null,
+        expiresAt: parseExpiry(created.expiresAt),
+      }).returning();
+      if (!inserted) throw new Error("Inbox could not be recorded");
+      return inserted;
+    });
     return {
-      id: row.id,
-      address: row.address,
-      domain: row.domain,
-      tier: row.tier,
-      status: row.status,
-      expiresAt: row.expiresAt ? row.expiresAt.toISOString() : null,
-      createdAt: row.createdAt.toISOString(),
+      id: row.id, address: row.address, domain: row.domain, tier: row.tier, status: row.status,
+      expiresAt: row.expiresAt ? row.expiresAt.toISOString() : null, createdAt: row.createdAt.toISOString(),
     };
   } catch (error) {
     const code = classifyUniqueViolation(error);
     if (!code) throw error;
-
-    // Compensate: give the purchased/created inbox back so the refused request does not
-    // consume anything. A failure to cancel is logged and does not change the
-    // answer to the customer — the limit still stands either way.
-    try {
-      if (provider === "fleexa") {
-        await cancelFleexaEmail(emailId);
-      } else {
-        await cancelTempMail(emailId, address);
-      }
-    } catch (cancelError) {
-      logger.error("Could not cancel an inbox the daily limit refused", {
-        userId,
-        provider,
-        code,
-        reason: cancelError instanceof Error ? cancelError.message : String(cancelError),
-      });
-    }
-
-    throw new InboxError(
-      code,
-      429,
-      code === "DAILY_LIMIT"
-        ? `You have used your free inbox for today. The limit is ${FREE_INBOXES_PER_DAY} per day.`
-        : "You already have an active inbox. Discard it before creating another.",
-    );
+    await cancelTempMail(created.id, created.address).catch(() => undefined);
+    throw new InboxError(code, 429, "You already have an active inbox. Refresh your inboxes before trying again.");
   }
 }
 
@@ -360,22 +236,15 @@ export type PollResult = {
   warning?: string;
 };
 
-/**
- * Read what has arrived in an inbox.
- *
- * A free inbox is read live and never stored: keeping nothing is the difference
- * between the free tier and the paid one, and it is also what stops a free
- * mailbox from becoming a permanent store of somebody's verification codes. A
- * paid inbox retains every message, because that retention is the product, and
- * the fingerprint index makes re-reading it idempotent.
- */
+/** Read an owned inbox. Public-provider messages and paid messages are retained;
+ * other free supplier messages are read live. */
 export async function pollInbox(userId: string, inboxId: string): Promise<PollResult> {
   const row = await ownInbox(userId, inboxId);
-  if (row.status !== "active") {
+  if (row.status !== "active" || (row.expiresAt && row.expiresAt.getTime() <= Date.now())) {
     // A discarded or expired inbox can still have retained messages worth
     // showing, but there is nothing left to poll at the provider.
     const stored = await storedMessages(row.id);
-    return { inbox: viewOf(row), messages: stored, code: stored.find((m) => m.code)?.code ?? null, stored: true };
+    return { inbox: viewOf(row.status === "active" ? { ...row, status: "expired" } : row), messages: stored, code: stored.find((m) => m.code)?.code ?? null, stored: true };
   }
 
   let checked: { messages: (FleexaEmailMessage | TempMailMessage)[]; code: string | null };
@@ -451,41 +320,27 @@ async function storedMessages(inboxId: string): Promise<InboxMessageView[]> {
   }));
 }
 
-/**
- * Discard an inbox: cancel it at the supplier and mark it gone.
- *
- * The provider is called first and the row is only marked discarded once that
- * succeeds. The opposite order would let a failed cancellation leave the
- * customer looking at an inbox that is still alive and still receiving mail
- * somewhere they can no longer see — which for a verification code is the one
- * outcome worse than an error.
- *
- * Retained messages are deliberately not deleted: for a paid inbox they are what
- * was purchased, and they go when the account does, by cascade.
- */
-/**
- * Activate a saved inbox, setting it as the user's active inbox and marking any
- * previously active inbox as 'saved'.
- */
+/** Select a saved, unexpired inbox without reviving a discarded mailbox. */
 export async function activateInbox(userId: string, inboxId: string): Promise<InboxView> {
   const row = await ownInbox(userId, inboxId);
 
-  // Transition any currently active inbox for this user to 'saved'
-  await db
-    .update(disposableInboxes)
-    .set({ status: "saved" })
-    .where(and(eq(disposableInboxes.userId, userId), eq(disposableInboxes.status, "active")));
-
-  // Activate the selected inbox
-  const [activated] = await db
-    .update(disposableInboxes)
-    .set({ status: "active", discardedAt: null })
-    .where(and(eq(disposableInboxes.id, row.id), eq(disposableInboxes.userId, userId)))
-    .returning();
-
-  if (!activated) {
-    throw new InboxError("NOT_FOUND", 404, "Could not activate that inbox.");
+  if ((row.status !== "saved" && row.status !== "active") || (row.expiresAt && row.expiresAt.getTime() <= Date.now())) {
+    throw new InboxError("NOT_FOUND", 409, "This inbox is no longer available to activate.");
   }
+  if (row.status === "active") return viewOf(row);
+
+  const activated = await db.transaction(async (tx) => {
+    await tx.select({ id: users.id }).from(users).where(eq(users.id, userId)).for("update");
+    await tx.update(disposableInboxes).set({ status: "saved" })
+      .where(and(eq(disposableInboxes.userId, userId), eq(disposableInboxes.status, "active")));
+    const [selected] = await tx.update(disposableInboxes).set({ status: "active", discardedAt: null })
+      .where(and(eq(disposableInboxes.id, row.id), eq(disposableInboxes.userId, userId), eq(disposableInboxes.status, "saved")))
+      .returning();
+    if (!selected || (selected.expiresAt && selected.expiresAt.getTime() <= Date.now())) {
+      throw new InboxError("NOT_FOUND", 409, "This inbox is no longer available to activate.");
+    }
+    return selected;
+  });
 
   return viewOf(activated);
 }
