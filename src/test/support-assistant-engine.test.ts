@@ -145,7 +145,7 @@ describe("asking instead of guessing", () => {
     const result = await run("something is wrong with my payment");
     expect(result.outcome).toBe("awaiting_customer");
     expect(result.status).toBe("waiting_on_customer");
-    expect(result.reply.trim().endsWith("?")).toBe(true);
+    expect(result.reply).toContain("?");
   });
 
   it("does not pick between two schedules it cannot tell apart", async () => {
@@ -349,12 +349,13 @@ describe("how the reasoning is recorded", () => {
 
 
 describe("safe account-specific assistance", () => {
-  it("requires a reference even when there is only one recent payment", async () => {
+  it("hands an unidentified payment to support without asking for a reference", async () => {
     const remedy = vi.fn();
     const result = await run("I paid but my wallet was not credited", {
       topUps: [{ reference: "TOP-a", amount: 5000, status: "pending", createdAt: NOW, paidAt: null }],
     }, deps({ runRemedy: remedy }));
-    expect(result.outcome).toBe("awaiting_customer");
+    expect(result.outcome).toBe("escalated");
+    expect(result.reply).toContain("do not need to find an order number");
     expect(remedy).not.toHaveBeenCalled();
   });
   it("does not recheck a payment with an unmatched reference", async () => {
@@ -362,7 +363,7 @@ describe("safe account-specific assistance", () => {
     const result = await run("I paid TOP-other but my wallet was not credited", {
       topUps: [{ reference: "TOP-a", amount: 5000, status: "pending", createdAt: NOW, paidAt: null }],
     }, deps({ runRemedy: remedy }));
-    expect(result.outcome).toBe("awaiting_customer");
+    expect(result.outcome).toBe("escalated");
     expect(remedy).not.toHaveBeenCalled();
   });
   it("does not stop a schedule when cancellation is negated", async () => {

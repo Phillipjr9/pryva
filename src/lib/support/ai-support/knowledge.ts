@@ -105,7 +105,7 @@ const depositMissing: Playbook = {
     }
     return signals;
   },
-  ask: "Happy to check this. Which payment is it — the reference from your bank alert or the Paystack receipt, and roughly how much did you send?",
+  ask: "Happy to check this. What amount did you send and roughly when? Support can check your recent payments.",
   remedy(facts): RemedyPlan {
     const open = openDeposit(facts);
     if (open) {
@@ -128,8 +128,8 @@ const depositMissing: Playbook = {
       return `Your ${formatCurrency(completed.amount)} deposit (${completed.reference}) was confirmed. Check Wallet → History for the credit.`;
     }
     if (open) return `Your ${formatCurrency(open.amount)} deposit (${open.reference}) is still recorded as ${open.status}. I cannot confirm the payment has settled. Check Wallet → History and avoid paying again until the payment has been traced.`;
-    if (completed) return `A recent deposit (${completed.reference}) is marked completed. Check Wallet → History for its credit. If this is not the payment you mean, provide its reference for review.`;
-    return `I cannot find the payment in the recent records on this account. Please share its payment reference and amount with support, but never send your password, card details or verification codes.`;
+    if (completed) return `A recent deposit (${completed.reference}) is marked completed. Check Wallet → History for its credit. If this is not the payment you mean, tell support the amount and roughly when you paid.`;
+    return `I cannot find the payment in the recent records on this account. Tell support the amount and roughly when you paid, but never send your password, card details or verification codes.`;
   },
   verify(after, target) {
     if (target.kind !== "topup") return { ok: false, note: "Nothing to verify." };
@@ -180,10 +180,10 @@ const orderProblem: Playbook = {
     }
     return [{ weight: 0.4, note: `The most recent order (${order.reference}) is ${order.status}.` }];
   },
-  ask: "Which order is it? The reference from your orders page is fastest, but the service and the day you bought it is enough.",
+  ask: "Which product is it, and roughly when did you buy it? Support can check your recent orders.",
   answer({ facts }) {
     const order = facts.orders[0];
-    if (!order) return "I cannot find that order in your recent account records. Please share the order reference so support can check it; do not share passwords or verification codes.";
+    if (!order) return "I cannot find that order in your recent account records. Tell support the product and roughly when you bought it; do not share passwords or verification codes.";
     const summary = `Order ${order.reference} (${order.productName}) is marked ${order.status}.`;
     if (order.status === "refunded") {
       const refund = facts.ledger.find(entry => entry.type === "refund" && order.id && entry.orderId === order.id);
@@ -229,10 +229,10 @@ const refundMissing: Playbook = {
     }
     return signals;
   },
-  ask: "Which order was refunded? If you have the reference from your orders page, paste it here.",
+  ask: "Which product was refunded, and roughly when did you buy it? Support can check your recent orders.",
   answer({ facts }) {
     const order = facts.orders[0];
-    if (!order) return "I cannot identify the order from your recent records. Please provide its order reference so support can investigate; do not share verification codes.";
+    if (!order) return "I cannot identify the order from your recent records. Tell support the product and roughly when you bought it; do not share verification codes.";
     const refund = facts.ledger.find(entry => entry.type === "refund" && !!order.id && entry.orderId === order.id);
     if (refund) return `A wallet refund of ${formatCurrency(refund.amount)} is recorded for order ${order.reference}. Check Wallet → History for the entry.`;
     return `I cannot confirm a matching wallet refund for order ${order.reference} in the recent entries. This does not prove one is missing; support can check the full ledger and the order outcome.`;
@@ -395,7 +395,7 @@ const suspiciousActivity: Playbook = {
     return `Please do these three things now, in this order:
 1. Change your password on Settings, and do it from a device only you use.
 2. Turn on two-factor on Settings → Security and sign out the other sessions listed there.
-3. If any money moved that was not you, reply with the transaction reference.
+3. If any money moved that was not you, tell support the amount and roughly when it happened.
 
 I am a support assistant: I can see what happened on your account but not who was at the keyboard, so I am not going to guess at that. A person will review this thread; I cannot confirm who accessed the account or see all sign-in activity here.`;
   },
@@ -497,7 +497,7 @@ const giftCardIssue: Playbook = {
   corroborate() { return []; },
   ask: "What error do you see when using a previously issued code? Please do not send the code itself.",
   answer() {
-    return "New wallet gift cards are no longer offered. Previously issued codes can still be checked on the legacy redemption page. Do not paste the code into chat; tell support the error and purchase reference instead.";
+    return "New wallet gift cards are no longer offered. Previously issued codes can still be checked on the legacy redemption page. Do not paste the code into chat; tell support the error and roughly when you bought it instead.";
   },
   needsHuman() { return "Previously issued wallet credit needs a person to review the reported issue."; },
 };
@@ -525,7 +525,7 @@ const withdrawalPending: Playbook = {
   ask: "Is this about a withdrawal you have already requested? If so, roughly when, and how much?",
   answer({ facts }) {
     const withdrawal = facts.withdrawals[0];
-    if (!withdrawal) return "I cannot find a withdrawal in the recent records on this account. Share the withdrawal reference with support, but never your password or verification code.";
+    if (!withdrawal) return "I cannot find a withdrawal in the recent records on this account. Tell support the amount and roughly when you requested it, but never your password or verification code.";
     const reference = withdrawal.reference ? ` (${withdrawal.reference})` : "";
     if (withdrawal.status === "processing" || withdrawal.status === "pending") return `Your ${formatCurrency(withdrawal.amount)} withdrawal${reference} is marked ${withdrawal.status}. Bank settlement is not confirmed yet. Avoid submitting the same withdrawal again while it is being checked.`;
     if (withdrawal.status === "completed") return `Your ${formatCurrency(withdrawal.amount)} withdrawal${reference} is marked completed. If it has not reached your bank, support can check the transfer reference with you.`;
@@ -666,7 +666,7 @@ const productGuides: Playbook[] = [
       { label: "question", pattern: /\b(install|activate|activation|travel|setup|not working|missing|where|how|qr)\b/, weight: 0.2 },
     ],
     corroborate: () => [], ask: "Is the issue finding the activation details, installing the eSIM, or getting data after installation?",
-    answer: () => "Open the eSIM order to view its activation details. Check that your device supports eSIM and is unlocked, follow its installation steps, and check the plan's coverage and data settings. Do not share the QR code or activation details in chat. If the order is pending or installation fails, avoid buying again and share only the order reference and error with support.",
+    answer: () => "Open the eSIM order to view its activation details. Check that your device supports eSIM and is unlocked, follow its installation steps, and check the plan's coverage and data settings. Do not share the QR code or activation details in chat. If the order is pending or installation fails, avoid buying again and tell support the error and roughly when you bought it.",
     needsHuman: ({message}) => /\b(fail|failed|error|not working|missing|pending|charged|stuck|unable|can'?t|cannot)\b/i.test(message) ? "The eSIM issue needs an order-specific review." : null,
   },
   {
@@ -676,7 +676,7 @@ const productGuides: Playbook[] = [
       { label: "question", pattern: /\b(extract|connect|credentials|rotation|rotate|expired|password|setup|not working|how)\b/, weight: 0.2 },
     ],
     corroborate: () => [], ask: "Is the issue extracting a proxy, connecting, or its expiry?",
-    answer: () => "Open your proxy slots and extract a purchased slot to reveal its connection details. Check the protocol, host, port and expiry in the application you are using. Keep the username and password private. If it still fails, send support the order reference, destination and error—not the credentials—and do not repurchase until checked.",
+    answer: () => "Open your proxy slots and extract a purchased slot to reveal its connection details. Check the protocol, host, port and expiry in the application you are using. Keep the username and password private. If it still fails, tell support the destination and error—not the credentials—and do not repurchase until checked.",
     needsHuman: ({message}) => /\b(fail|failed|error|not working|wrong|missing|charged|stuck|unable|can'?t|cannot)\b/i.test(message) ? "The proxy issue needs an order-specific review." : null,
   },
   {
@@ -693,15 +693,15 @@ const productGuides: Playbook[] = [
     intents: [
       { label: "verification code", pattern: /\b(otp|sms code|verification code|verification number)\b/, weight: 0.85 },
     ],
-    corroborate: () => [], ask: "Which order are you checking? Please send the order reference, not the verification code.",
+    corroborate: () => [], ask: "Which service are you checking, and roughly when did you buy it? Never share the verification code.",
     answer: () => "Open the number order to check its current status and timer. Enter the number with the correct country code in the intended service, then wait for the message. Refund eligibility depends on the order and confirmed delivery outcome; a pending outcome needs checking. Do not share the code, and avoid purchasing again until an uncertain order is reviewed.",
     needsHuman: ({message}) => /\b(no code|not received|missing|not working|expired|charged|refund|stuck|unable|can'?t|cannot)\b/i.test(message) ? "The verification order needs an order-specific review." : null,
   },
   {
     id: "rental-guidance", title: "Virtual number rental help", category: "orders", priority: "normal", mixing: { intent: 1, evidence: 0 },
     intents: [{ label: "rental", pattern: /\b(rental|rented number|rent a number|renew(al)?|renewing)\b/, weight: 0.85 }],
-    corroborate: () => [], ask: "Is the issue receiving a message, expiry, or renewal? Please provide the order reference.",
-    answer: () => "Open the rental order to review its number, messages and displayed expiry. Availability of renewal depends on the current product and provider; do not assume a renewal or extension has succeeded until it is confirmed on your order. Never share verification codes. If you were charged or the status is unclear, share the order reference with support before trying again.",
+    corroborate: () => [], ask: "Is the issue receiving a message, expiry, or renewal? Tell us roughly when you bought it.",
+    answer: () => "Open the rental order to review its number, messages and displayed expiry. Availability of renewal depends on the current product and provider; do not assume a renewal or extension has succeeded until it is confirmed on your order. Never share verification codes. If you were charged or the status is unclear, tell support roughly when you bought it before trying again.",
     needsHuman: ({message}) => /\b(fail|failed|error|not working|missing|charged|pending|stuck|unable|can'?t|cannot)\b/i.test(message) ? "The rental issue needs an order-specific review." : null,
   },
 ];

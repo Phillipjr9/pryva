@@ -3,6 +3,8 @@ import { notFound } from "next/navigation";
 
 import { requireAdmin } from "@/lib/identity/auth";
 import { SupportStatusPill } from "@/components/support/SupportStatusPill";
+import { formatCurrency } from "@/lib/platform/format";
+import { getSupportContext } from "@/lib/support/support-context";
 import { getThread, getTicket } from "@/lib/support/support-tickets";
 import { ArrowLeft, Sparkle, User } from "@/components/icons";
 
@@ -47,6 +49,8 @@ export default async function AdminSupportTicketPage({ params }: { params: Promi
   if (!ticket) notFound();
 
   const messages = await getThread(ticket.id);
+  const context = await getSupportContext(ticket.userId, ticket.orderId, messages.filter(message => message.authorRole === "customer").map(message => message.body));
+  const stamp = (date: Date) => new Date(date).toLocaleString("en-NG", { dateStyle: "medium", timeStyle: "short", timeZone: "Africa/Lagos" });
 
   return (
     <div>
@@ -68,6 +72,19 @@ export default async function AdminSupportTicketPage({ params }: { params: Promi
         {ticket.handledBy ? ` · handled by ${ticket.handledBy}` : ""}
         {ticket.assistantConfidence !== null ? ` · assistant ${ticket.assistantConfidence}% confident` : ""}
       </p>
+
+      <section aria-label="Customer and recent activity" className="mt-4 rounded-2xl border border-line bg-white p-4">
+        <h2 className="text-sm font-semibold text-ink">Customer and recent activity</h2>
+        {context.account ? <p className="mt-1 break-words text-sm text-ink-2">{context.account.name} · {context.account.email} · <Link className="font-semibold text-lav-700 underline" href={`/admin/users/${context.account.id}`}>View customer</Link></p> : <p className="mt-1 text-sm text-ink-2">Customer details unavailable.</p>}
+        <p className="mt-2 text-meta text-ink-3">Live recent records, not a confirmed match. Check the conversation before acting. Times are Lagos time; older records are available on the customer page.</p>
+        {context.linkedOrder && <div className="mt-3 rounded-xl bg-lav-50 p-3 text-sm"><strong>Order linked to this ticket: </strong><Link className="font-semibold text-lav-700 underline" href={`/admin/orders/${context.linkedOrder.id}`}>{context.linkedOrder.reference}</Link> · {context.linkedOrder.productName} · {context.linkedOrder.status} · {formatCurrency(context.linkedOrder.amount)} · {stamp(context.linkedOrder.createdAt)}</div>}
+        {context.mentionedOrders.length > 0 && <div className="mt-3 rounded-xl bg-cream p-3 text-sm"><p className="font-semibold">Orders mentioned by the customer</p>{context.mentionedOrders.map(order => <p key={order.id} className="mt-1 break-words"><Link className="font-semibold text-lav-700 underline" href={`/admin/orders/${order.id}`}>{order.reference}</Link> · {order.productName} · {order.status} · {formatCurrency(order.amount)} · {stamp(order.createdAt)}</p>)}</div>}
+        <div className="mt-3 grid gap-4 lg:grid-cols-3">
+          <div><h3 className="text-sm font-semibold text-ink">Recent orders</h3>{context.recentOrders.length ? <ul className="mt-1 space-y-2">{context.recentOrders.map(order => <li key={order.id} className="break-words text-meta text-ink-2"><Link className="font-semibold text-lav-700 underline" href={`/admin/orders/${order.id}`}>{order.reference}</Link> · {order.productName} ({order.service}) · {order.status} · {formatCurrency(order.amount)} · {stamp(order.createdAt)}</li>)}</ul> : <p className="text-meta text-ink-3">No recent orders.</p>}</div>
+          <div><h3 className="text-sm font-semibold text-ink">Recent deposits</h3>{context.topUps.length ? <ul className="mt-1 space-y-2">{context.topUps.map(row => <li key={row.reference} className="break-words text-meta text-ink-2">{row.reference} · {row.status} · {formatCurrency(row.amount)} · {stamp(row.createdAt)}</li>)}</ul> : <p className="text-meta text-ink-3">No recent deposits.</p>}</div>
+          <div><h3 className="text-sm font-semibold text-ink">Recent withdrawals</h3>{context.withdrawals.length ? <ul className="mt-1 space-y-2">{context.withdrawals.map(row => <li key={row.reference} className="break-words text-meta text-ink-2">{row.reference} · {row.status} · {formatCurrency(row.amount)} · {stamp(row.createdAt)}</li>)}</ul> : <p className="text-meta text-ink-3">No recent withdrawals.</p>}</div>
+        </div>
+      </section>
 
       <div className="mt-4 grid gap-2.5">
         {messages.map((message) => {

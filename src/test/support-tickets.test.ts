@@ -99,6 +99,27 @@ describe("the ticket itself", () => {
     expect((await tickets.getThread(ticket.id)).length).toBe(2);
   });
 
+  it("gives support recent account context without crossing accounts or exposing credentials", async () => {
+    const { getSupportContext } = await import("@/lib/support/support-context");
+    const [own, other] = await database.insert(schema.orders).values([
+      { userId: USER, reference: "PRY-OWN", service: "numbers", productSlug: "number", productName: "UK number", planLabel: "test", region: "UK", duration: "day", amount: 500, provider: "fleexa", otpCode: "123456", accounts: "secret credential" },
+      { userId: OTHER, reference: "PRY-OTHER", service: "numbers", productSlug: "number", productName: "Other number", planLabel: "test", region: "UK", duration: "day", amount: 700, provider: "fleexa" },
+    ]).returning();
+    await database.insert(paymentTopups).values([
+      { reference: "TOP-OWN", userId: USER, amount: 500, status: "pending" },
+      { reference: "TOP-OTHER", userId: OTHER, amount: 700, status: "pending" },
+    ]);
+    const context = await getSupportContext(USER, own.id, ["Need help with PRY-OWN and PRY-OTHER"]);
+    expect(context.account?.email).toBe("ada@example.com");
+    expect(context.linkedOrder?.reference).toBe("PRY-OWN");
+    expect(context.mentionedOrders.map(row => row.reference)).toEqual(["PRY-OWN"]);
+    expect(context.recentOrders.map(row => row.reference)).toEqual(["PRY-OWN"]);
+    expect(context.topUps.map(row => row.reference)).toEqual(["TOP-OWN"]);
+    expect(JSON.stringify(context)).not.toContain("123456");
+    expect(JSON.stringify(context)).not.toContain("secret credential");
+    expect((await getSupportContext(USER, other.id)).linkedOrder).toBeNull();
+  });
+
   it("alerts the admin inbox when a customer opens a support request", async () => {
     vi.stubEnv("RESEND_API_KEY", "test-key");
     vi.stubEnv("RESEND_FROM_EMAIL", "Pryva <hello@pryva.test>");
@@ -237,7 +258,7 @@ describe("the assistant against a real account", () => {
     mocks.verifyPayment.mockResolvedValue({ status: true, data: { status: "pending", reference: "TOP-followup", currency: "NGN", amount: 250000, requested_amount: 250000, customer: { email: "ada@example.com" } } });
     const { ticket } = await tickets.createTicket({ userId: USER, body: "my deposit has not arrived" });
     const initial = await assistant.respondToTicket({ ticketId: ticket.id, userId: USER, userEmail: "ada@example.com", userName: "Ada", message: "my deposit has not arrived" });
-    expect(initial.outcome).toBe("awaiting_customer");
+    expect(initial.outcome).toBe("escalated");
     await tickets.addCustomerMessage({ ticket, userId: USER, body: "TOP-followup" });
     const followup = await assistant.respondToTicket({ ticketId: ticket.id, userId: USER, userEmail: "ada@example.com", userName: "Ada", message: "TOP-followup" });
     expect(followup.playbookId).toBe("deposit-missing");

@@ -246,11 +246,8 @@ export async function runSupportEngine(input: {
     const needsChoice = requested.length > 1 || (requested.length === 1 && matches.length !== 1) || (requested.length === 0 && records.length > 0);
     if (needsChoice) {
       const subject = recordKind === "topup" ? "payment" : recordKind === "order" ? "order" : "withdrawal";
-      const reply = requested.length
-        ? `I cannot match that ${subject} reference to one recent record on this account. Please check the reference or ask for a person to investigate. Never share passwords or verification codes.`
-        : `Please send the ${subject} reference so I check the right record. Never share passwords or verification codes.`;
-      trace.push({ kind: "decide", title: "Reference needed", detail: "The recent records do not identify one safe target." });
-      return { playbookId: playbook.id, confidence, outcome: "awaiting_customer", reply, status: "waiting_on_customer", priority: moneyPriority(playbook.category, playbook.priority), category: playbook.category, actions, trace };
+      trace.push({ kind: "decide", title: "Handed to support", detail: "The relevant record is not confirmed. Support can review the customer's recent activity without assuming a match." });
+      return { playbookId: playbook.id, confidence, outcome: "escalated", reply: `I have passed this to support. They can see your recent account activity and will check the right ${subject}. If you can, tell us the product or amount and roughly when it happened; you do not need to find an order number. Never share passwords or verification codes.`, status: "escalated", priority: moneyPriority(playbook.category, playbook.priority), category: playbook.category, actions, trace };
     }
     const selected = requested.length === 1 ? matches[0] : records[0];
     if (recordKind === "topup" && selected) facts = { ...facts, topUps: [selected as SupportFacts["topUps"][number]] };
