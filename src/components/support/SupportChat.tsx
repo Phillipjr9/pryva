@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 
 import { AssistantPresence, type PresenceState } from "@/components/support/AssistantPresence";
 import { SupportStatusPill } from "@/components/support/SupportStatusPill";
@@ -208,6 +209,7 @@ export function SupportChat({
       const data = (await response.json().catch(() => ({}))) as Reply;
 
       if (!response.ok || !data.ok) {
+        if (data.status === "closed") setStatus("closed");
         throw new Error(data.error ?? "That did not send. Please try again.");
       }
 
@@ -231,6 +233,7 @@ export function SupportChat({
                 "system",
                 data.status === "escalated"
                   ? "This is with a person now. They have everything the assistant checked."
+                  : data.status === "closed" ? "Your message was saved, but this conversation has since been closed."
                   : "Saved. A person will reply in this thread.",
               ),
             ];
@@ -275,7 +278,8 @@ export function SupportChat({
     }
   }, [ticketId, escalating, escalated]);
 
-  const showGreeting = messages.length === 0 && !closed;
+  const isClosed = closed || status === "closed";
+  const showGreeting = messages.length === 0 && !isClosed;
 
   return (
     <div className="grid gap-3">
@@ -332,9 +336,9 @@ export function SupportChat({
           </p>
         ) : null}
 
-        {closed ? (
+        {isClosed ? (
           <p className="mt-3 rounded-xl border border-dashed border-line bg-cream/40 px-3 py-2 text-meta text-ink-3">
-            This conversation is closed. Start a new one and it opens a fresh thread.
+            This conversation is closed. <Link href="/dashboard/support" className="font-semibold text-lav-700 underline underline-offset-2">Start a new conversation</Link> if you need more help.
           </p>
         ) : (
           <form

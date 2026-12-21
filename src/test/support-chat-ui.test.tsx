@@ -314,3 +314,13 @@ describe("a link that already carries the question", () => {
     expect(composer().value).toBe("");
   });
 });
+
+it("shows that a conversation was closed if a stale reply is rejected", async () => {
+  stubFetch([jsonResponse({ ok: false, status: "closed", error: "This conversation is closed." }, { ok: false, status: 409 })]);
+  render(<SupportChat ticketId="ticket-closed" />);
+  fireEvent.change(composer(), { target: { value: "Please check again" } });
+  fireEvent.click(submit());
+  await waitFor(() => expect(screen.getByRole("link", { name: "Start a new conversation" }).getAttribute("href")).toBe("/dashboard/support"));
+  expect(screen.queryByLabelText(/your message/i)).toBeNull();
+  expect(screen.getByText("This conversation is closed.")).toBeTruthy();
+});

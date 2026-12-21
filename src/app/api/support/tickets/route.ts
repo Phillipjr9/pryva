@@ -6,7 +6,7 @@ import { logger } from "@/lib/platform/logger";
 import { isSameOriginMutation } from "@/lib/platform/net";
 import { supportMessageRateLimiter } from "@/lib/platform/rate-limit";
 import { isJsonRequest, readJsonWithLimit, RequestBodyTooLargeError } from "@/lib/platform/request-body";
-import { createTicket, escalateTicket, isValidTicketBody, listTicketsForUser } from "@/lib/support/support-tickets";
+import { createTicket, escalateTicket, isValidTicketBody, listTicketsForUser, TicketClosedError } from "@/lib/support/support-tickets";
 
 export const dynamic = "force-dynamic";
 
@@ -93,6 +93,7 @@ export async function POST(request: NextRequest) {
         outcome: result.outcome, fixed: result.actions.some((action) => action.status === "succeeded"),
       });
     } catch (error) {
+      if (error instanceof TicketClosedError) return NextResponse.json({ ok: true, ticketId: ticket.id, status: "closed", reply: null });
       logger.error("Support assistant failed after ticket was saved", { error, ticketId: ticket.id });
       try {
         await escalateTicket(ticket.id);

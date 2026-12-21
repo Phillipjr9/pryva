@@ -12,7 +12,7 @@ vi.mock("@/lib/support/ai-support", () => ({ respondToTicket: mocks.respond }));
 vi.mock("@/lib/support/support-tickets", () => ({
   createTicket: mocks.create, addCustomerMessage: mocks.add, escalateTicket: mocks.escalate,
   getTicketForUser: mocks.get, isValidTicketBody: (value: unknown) => typeof value === "string" && value.length >= 2,
-  getThread: vi.fn(), listTicketsForUser: vi.fn(),
+  getThread: vi.fn(), listTicketsForUser: vi.fn(), TicketClosedError: class TicketClosedError extends Error {},
 }));
 import { POST as create } from "@/app/api/support/tickets/route";
 import { POST as reply } from "@/app/api/support/tickets/[id]/route";
@@ -47,6 +47,14 @@ describe("saved support messages when the assistant fails", () => {
     expect(body).toMatchObject({ ok: true, status: "escalated" });
     expect(mocks.add).toHaveBeenCalledOnce();
     expect(mocks.escalate).toHaveBeenCalledWith(id);
+  });
+  it("rejects customer messages on a closed thread", async () => {
+    mocks.get.mockResolvedValue({ id, status: "closed", channel: "chat" });
+    const response = await reply(request(), params);
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({ status: "closed" });
+    expect(mocks.add).not.toHaveBeenCalled();
+    expect(mocks.respond).not.toHaveBeenCalled();
   });
   it("keeps an already escalated conversation with a person", async () => {
     mocks.get.mockResolvedValue({ id, status: "escalated", channel: "chat" });

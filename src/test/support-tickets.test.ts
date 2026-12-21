@@ -99,6 +99,22 @@ describe("the ticket itself", () => {
     expect((await tickets.getThread(ticket.id)).length).toBe(2);
   });
 
+  it("keeps a closed conversation read-only even for stale customer and assistant requests", async () => {
+    const { ticket } = await tickets.createTicket({ userId: USER, body: "my question" });
+    await tickets.setTicketState({ ticketId: ticket.id, status: "closed", adminId: OTHER });
+    await expect(tickets.addCustomerMessage({ ticket, userId: USER, body: "late message" })).rejects.toBeInstanceOf(tickets.TicketClosedError);
+    await expect(tickets.addAssistantMessage({ ticketId: ticket.id, body: "late answer", trace: "{}", status: "resolved", priority: "normal", category: "other", confidence: 1, escalated: false, resolved: true })).rejects.toBeInstanceOf(tickets.TicketClosedError);
+    const closed = await tickets.getTicket(ticket.id);
+    expect(closed?.status).toBe("closed");
+    expect(closed?.handledBy).toBe("admin");
+    expect(closed?.closedAt).toBeTruthy();
+    expect(await tickets.getThread(ticket.id)).toHaveLength(1);
+    await tickets.setTicketState({ ticketId: ticket.id, status: "open", adminId: OTHER });
+    await tickets.addCustomerMessage({ ticket: (await tickets.getTicket(ticket.id))!, userId: USER, body: "more help" });
+    expect((await tickets.getTicket(ticket.id))?.status).toBe("open");
+    expect(await tickets.getThread(ticket.id)).toHaveLength(2);
+  });
+
   it("gives support recent account context without crossing accounts or exposing credentials", async () => {
     const { getSupportContext } = await import("@/lib/support/support-context");
     const [own, other] = await database.insert(schema.orders).values([

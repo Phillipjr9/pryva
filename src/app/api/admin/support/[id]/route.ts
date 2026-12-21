@@ -18,10 +18,8 @@ const TICKET_ID = /^[0-9a-f-]{36}$/i;
 /**
  * Answer a ticket, or move it.
  *
- * An admin reply always lands in the thread — including when it is only a status
- * change — because a ticket that silently changes state teaches the customer
- * nothing. The reply is evaluated before the write so a malformed body cannot
- * half-move a ticket.
+ * A reply and its status are saved together. A status-only change updates the
+ * visible ticket status without inventing a message or sending a reply email.
  */
 export async function PATCH(request: NextRequest, { params }: Params) {
   if (!isSameOriginMutation(request)) {
@@ -74,12 +72,13 @@ export async function PATCH(request: NextRequest, { params }: Params) {
         adminId: access.user.id,
         body: reply.trim(),
         status: nextStatus,
+        priority: nextPriority,
       });
       // Only actual human replies enqueue a notification; status-only changes
       // and immediate AI replies do not generate customer email.
       scheduleWalletEmails();
     } else {
-      await setTicketState({ ticketId: ticket.id, status: nextStatus, priority: nextPriority });
+      await setTicketState({ ticketId: ticket.id, status: nextStatus, priority: nextPriority, adminId: access.user.id });
     }
 
     await recordAdminAction({

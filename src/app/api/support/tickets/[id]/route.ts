@@ -12,6 +12,7 @@ import {
   getTicketForUser,
   getThread,
   isValidTicketBody,
+  TicketClosedError,
 } from "@/lib/support/support-tickets";
 
 export const dynamic = "force-dynamic";
@@ -84,6 +85,7 @@ export async function POST(request: NextRequest, { params }: Params) {
 
   const ticket = await getTicketForUser(user.id, id);
   if (!ticket) return NextResponse.json({ error: "Not found." }, { status: 404 });
+  if (ticket.status === "closed") return NextResponse.json({ error: "This conversation is closed. Start a new conversation if you need more help.", status: "closed" }, { status: 409 });
 
   if (action === "escalate") {
     await escalateTicket(ticket.id);
@@ -99,6 +101,7 @@ export async function POST(request: NextRequest, { params }: Params) {
   try {
     await addCustomerMessage({ ticket, userId: user.id, body: message });
   } catch (error) {
+    if (error instanceof TicketClosedError) return NextResponse.json({ error: "This conversation is closed. Start a new conversation if you need more help.", status: "closed" }, { status: 409 });
     logger.error("Failed to save support message", { error, ticketId: ticket.id });
     return NextResponse.json({ error: "Could not confirm that your message was saved. Check this conversation before sending it again." }, { status: 500 });
   }
@@ -118,6 +121,7 @@ export async function POST(request: NextRequest, { params }: Params) {
       fixed: result.actions.some((entry) => entry.status === "succeeded"),
     });
   } catch (error) {
+    if (error instanceof TicketClosedError) return NextResponse.json({ ok: true, status: "closed", reply: null });
     logger.error("Support assistant failed after message was saved", { error, ticketId: ticket.id });
     try {
       await escalateTicket(ticket.id);
