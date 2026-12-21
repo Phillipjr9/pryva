@@ -120,7 +120,7 @@ export function EsimProfile({
           <button
             type="button"
             onClick={copy}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-line bg-white px-3 py-2 text-meta font-semibold text-ink hover:border-lav-300"
+            className="inline-flex min-h-11 items-center justify-center rounded-xl bg-lav-700 px-4 text-xs font-semibold text-white hover:bg-lav-800"
           >
 
             {copied ? "Copied" : "Copy"}
@@ -129,7 +129,7 @@ export function EsimProfile({
       </div>
 
       <ol className="grid list-decimal gap-1.5 pl-5 text-[0.875rem] leading-relaxed text-ink-2">
-        <li>Scan the QR above, or open Settings → Mobile data and choose “Add eSIM”.</li>
+        <li>{qrDataUrl ? "Scan the QR above, or open Settings → Mobile data and choose “Add eSIM”." : "Open Settings → Mobile data and choose “Add eSIM”."}</li>
         <li>Without a scanner, pick “Enter details manually” and paste the code above.</li>
         <li>Label the line eSIM and turn on data roaming while you travel.</li>
       </ol>

@@ -1,7 +1,7 @@
 "use client";
 
 import { DeliveryCopy } from "./DeliveryCopy";
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useState, useRef, type ReactNode } from "react";
 import { AutomaticRefund } from "./AutomaticRefund";
 import Link from "next/link";
 
@@ -22,6 +22,9 @@ type Props = {
   /** Server-computed: this order's supplier can send the code to the number again. */
   canResendCode?: boolean;
   initialNow: number;
+  /** Service-specific delivery, rendered in the same card as the order status. */
+  children?: ReactNode;
+  progress?: string | null;
 };
 
 /**
@@ -55,6 +58,8 @@ export function OrderActions({
   refreshableCode = false,
   canResendCode = false,
   initialNow,
+  children,
+  progress,
 }: Props) {
   const checkNow = useRef<() => void>(() => {});
   const [cooldown, setCooldown] = useState(0);
@@ -170,7 +175,9 @@ export function OrderActions({
                     ? "Your temporary inbox"
                     : service === "social"
                       ? "Promotion progress"
-                      : "Order details"}
+                      : service === "accounts"
+                        ? "Your account details"
+                        : "Your delivery"}
           </p>
           <span className="flex items-center gap-1.5">
             {isLiveProvider && (
@@ -195,9 +202,9 @@ export function OrderActions({
           </span>
         </div>
 
-        {active && remaining && (
+        {active && remaining && service === "numbers" && (
           <p className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-lav-50 px-3 py-1.5 text-meta font-medium text-lav-700">
-             Delivery window closes in {remaining}
+             {singleNumberRefundCandidate ? "Delivery window closes in" : "Expires in"} {remaining}
           </p>
         )}
 
@@ -210,11 +217,20 @@ export function OrderActions({
               <DeliveryCopy value={referenceCode} label={service === "numbers" ? "Copy number" : "Copy"} />
             </div>
           </div>
-        ) : (
-          <p className="mt-3 text-[0.8125rem] text-ink-3">
-            Delivery details are being prepared. Refresh in a moment.
-          </p>
-        )}
+        ) : !children ? (
+          service === "proxies" && active ? (
+            <div className="mt-4 space-y-3 text-[0.8125rem] leading-relaxed text-ink-2">
+              <p>Open your proxy slots to extract or reveal their connection details.</p>
+              <Link href="/dashboard/proxies" className="inline-flex min-h-11 items-center rounded-xl bg-lav-700 px-4 text-xs font-semibold text-white hover:bg-lav-800">Open proxy slots</Link>
+            </div>
+          ) : service === "social" ? (
+            <p className="mt-4 text-[0.8125rem] leading-relaxed text-ink-2">{progress || "Check the order status and details below for the latest available delivery information."}</p>
+          ) : (
+            <p className="mt-3 text-[0.8125rem] text-ink-3">{settledStatus === "refunded" ? "This order was refunded." : settledStatus === "review" ? "Delivery needs review. Contact support with your order reference before ordering again." : "Delivery details are not available yet. Check your order status below."}</p>
+          )
+        ) : null}
+
+        {children && <div className="mt-4 min-w-0">{children}</div>}
 
         {isLiveProvider && settledStatus === "active" && liveWindowOpen && !liveOtp && (
           <div className="mt-3 rounded-xl bg-lav-50 p-3 text-meta text-lav-800">
@@ -278,7 +294,7 @@ export function OrderActions({
         ) : (
           <p className="mt-2 flex items-center gap-2 text-[0.8125rem] text-ink-2">
 
-            This order is settled. Buy another from the pricing page whenever you need one.
+            Check the delivery details above. If anything looks wrong, contact support with your order reference.
           </p>
         )}
       </div>

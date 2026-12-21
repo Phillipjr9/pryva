@@ -153,29 +153,69 @@ export default async function OrderDetailsPage({ params }: { params: Promise<{ i
         </div>
 
         <div className="grid gap-6 lg:grid-cols-3">
-          <div className="order-2 space-y-6 lg:order-1 lg:col-span-2">
-            {order.service === "esim" ? (
-              <Card>
-                <CardHeader>
-                  <CardTitle>Your eSIM</CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <EsimProfile
-                    orderId={order.id}
-                    qrDataUrl={
-                      order.esimActivationCode && status !== "processing"
-                        ? await esimQrDataUrl(order.esimActivationCode)
-                        : null
-                    }
-                    activationCode={order.esimActivationCode}
-                    installUrl={order.esimInstallUrl}
-                    iccid={order.esimIccid}
-                    pending={status === "processing" && order.provider !== FOXRELOAD_PROVIDER}
-                  />
-                  {order.provider === FOXRELOAD_PROVIDER && order.productSlug === "foxreload-esim" && (status === "processing" || status === "review") && <FoxEsimOrderSync orderId={order.id} />}
-                </CardContent>
-              </Card>
-            ) : null}
+          <div id="delivery" className="min-w-0 scroll-mt-24 space-y-4 lg:col-span-2">
+            <OrderActions
+              key={`${order.id}:${status}:${!!order.otpCode}`}
+              orderId={order.id}
+              status={status}
+              expiresAt={order.expiresAt ? new Date(order.expiresAt).toISOString() : null}
+              amount={order.amount}
+              referenceCode={order.referenceCode ?? null}
+              otpCode={order.otpCode ?? null}
+              service={order.service}
+              singleNumberRefundCandidate={isUndeliveredSingleNumber(order)}
+              refreshableCode={pollsForCode(order)}
+              // Decided on the server: the browser gets a boolean, never a name.
+              canResendCode={canResendNumberCode(order)}
+              initialNow={now}
+              progress={progress}
+            >
+              {order.service === "esim" ? <>
+                <EsimProfile
+                  orderId={order.id}
+                  qrDataUrl={order.esimActivationCode && status !== "processing" ? await esimQrDataUrl(order.esimActivationCode) : null}
+                  activationCode={order.esimActivationCode}
+                  installUrl={order.esimInstallUrl}
+                  iccid={order.esimIccid}
+                  pending={status === "processing" && order.provider !== FOXRELOAD_PROVIDER}
+                />
+                {order.provider === FOXRELOAD_PROVIDER && order.productSlug === "foxreload-esim" && (status === "processing" || status === "review") && <FoxEsimOrderSync orderId={order.id} />}
+              </> : credentials.length > 0 ? <CredentialList accounts={credentials} format={custom?.format} /> : null}
+            </OrderActions>
+            {supportsRentalHistory(order) && status === "active" && !order.refundedAt && order.expiresAt && order.expiresAt.getTime() > now && <RentalMessages orderId={order.id} expires={order.expiresAt.getTime()} />}
+            {guide && <UsageGuide kind={guide} custom={custom} accountTitle={order.productName} reference={order.reference}
+              instructions={guide === "gift-cards" ? findGiftCardDenomination(order.productSlug)?.card.redemptionGuide : undefined} />}
+            <Card>
+              <CardHeader>
+                <CardTitle>Timeline</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div>
+                  <p className="text-[0.8125rem] text-ink-3 mb-1">Created</p>
+                  <p className="text-[0.875rem] text-ink">
+                    {new Date(order.createdAt).toLocaleString()}
+                  </p>
+                </div>
+                {order.expiresAt && (
+                  <div>
+                    <p className="text-[0.8125rem] text-ink-3 mb-1">Expires</p>
+                    <p className="text-[0.875rem] text-ink">
+                      {new Date(order.expiresAt).toLocaleString()}
+                    </p>
+                  </div>
+                )}
+                {order.refundedAt && (
+                  <div>
+                    <p className="text-[0.8125rem] text-ink-3 mb-1">Refunded</p>
+                    <p className="text-[0.875rem] text-ink">
+                      {new Date(order.refundedAt).toLocaleString()}
+                    </p>
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          </div>
+          <div className="min-w-0 space-y-4">
             <Card>
               <CardHeader>
                 <CardTitle>Order Information</CardTitle>
@@ -271,17 +311,6 @@ export default async function OrderDetailsPage({ params }: { params: Promise<{ i
               </CardContent>
             </Card>
 
-            {credentials.length > 0 && (
-              <Card>
-                <CardHeader>
-                  <CardTitle>Account credentials ({credentials.length})</CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <CredentialList accounts={credentials} format={custom?.format} />
-                </CardContent>
-              </Card>
-            )}
-
             {status === "refunded" && (
               <Card>
                 <CardHeader>
@@ -291,11 +320,6 @@ export default async function OrderDetailsPage({ params }: { params: Promise<{ i
                   <p className="text-[0.875rem] text-ink-2">
                     {formatNaira(order.amount)} was returned to your wallet.
                   </p>
-                  {credentials.length > 0 && (
-                    <div className="mt-3">
-                      <CredentialList accounts={credentials} />
-                    </div>
-                  )}
                 </CardContent>
               </Card>
             )}
@@ -318,56 +342,6 @@ export default async function OrderDetailsPage({ params }: { params: Promise<{ i
               </Card>
             )}
 
-          </div>
-
-          <div id="delivery" className="order-1 min-w-0 scroll-mt-24 space-y-6 lg:order-2">
-            <OrderActions
-              key={`${order.id}:${status}:${!!order.otpCode}`}
-              orderId={order.id}
-              status={status}
-              expiresAt={order.expiresAt ? new Date(order.expiresAt).toISOString() : null}
-              amount={order.amount}
-              referenceCode={order.referenceCode ?? null}
-              otpCode={order.otpCode ?? null}
-              service={order.service}
-              singleNumberRefundCandidate={isUndeliveredSingleNumber(order)}
-              refreshableCode={pollsForCode(order)}
-              // Decided on the server: the browser gets a boolean, never a name.
-              canResendCode={canResendNumberCode(order)}
-              initialNow={now}
-            />
-            {supportsRentalHistory(order) && status === "active" && !order.refundedAt && order.expiresAt && order.expiresAt.getTime() > now && <RentalMessages orderId={order.id} expires={order.expiresAt.getTime()} />}
-            {guide && <UsageGuide kind={guide} custom={custom} accountTitle={order.productName} reference={order.reference}
-              instructions={guide === "gift-cards" ? findGiftCardDenomination(order.productSlug)?.card.redemptionGuide : undefined} />}
-            <Card>
-              <CardHeader>
-                <CardTitle>Timeline</CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <div>
-                  <p className="text-[0.8125rem] text-ink-3 mb-1">Created</p>
-                  <p className="text-[0.875rem] text-ink">
-                    {new Date(order.createdAt).toLocaleString()}
-                  </p>
-                </div>
-                {order.expiresAt && (
-                  <div>
-                    <p className="text-[0.8125rem] text-ink-3 mb-1">Expires</p>
-                    <p className="text-[0.875rem] text-ink">
-                      {new Date(order.expiresAt).toLocaleString()}
-                    </p>
-                  </div>
-                )}
-                {order.refundedAt && (
-                  <div>
-                    <p className="text-[0.8125rem] text-ink-3 mb-1">Refunded</p>
-                    <p className="text-[0.875rem] text-ink">
-                      {new Date(order.refundedAt).toLocaleString()}
-                    </p>
-                  </div>
-                )}
-              </CardContent>
-            </Card>
           </div>
         </div>
     </div>

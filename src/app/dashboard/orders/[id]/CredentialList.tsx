@@ -41,7 +41,7 @@ export function CredentialList({ accounts, format }: { accounts: string[]; forma
           <button
             type="button"
             onClick={() => void copy(account, index)}
-            className="shrink-0 rounded-lg border border-line bg-white px-2.5 py-1.5 text-meta font-semibold text-ink-2 transition-colors hover:border-lav-300 hover:text-ink"
+            className="min-h-11 shrink-0 rounded-xl bg-lav-700 px-4 text-xs font-semibold text-white transition-colors hover:bg-lav-800"
           >
             {copied === index ? "Copied" : "Copy"}
           </button>
@@ -51,7 +51,7 @@ export function CredentialList({ accounts, format }: { accounts: string[]; forma
       <button
         type="button"
         onClick={() => void copy(accounts.join("\n"), "all")}
-        className="mt-1 rounded-lg border border-line bg-white px-3 py-1.5 text-meta font-semibold text-ink-2 transition-colors hover:border-lav-300 hover:text-ink"
+        className="mt-1 min-h-11 rounded-xl border border-line bg-white px-4 text-xs font-semibold text-ink-2 transition-colors hover:border-lav-300 hover:text-ink"
       >
         {copied === "all" ? "All copied" : "Copy all"}
       </button>
