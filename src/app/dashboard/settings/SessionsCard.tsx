@@ -27,16 +27,19 @@ function when(value: string) {
 export function SessionsCard() {
   const [sessions, setSessions] = useState<Session[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
 
   const load = useCallback(async () => {
+    setLoading(true);
+    setLoadError(null);
     try {
       const response = await fetch("/api/user/sessions", { cache: "no-store" });
       const data = (await response.json()) as { sessions?: Session[]; error?: string };
-      if (response.ok) setSessions(data.sessions ?? []);
-      else toast.error(data.error ?? "Could not load your sessions.");
+      if (response.ok && Array.isArray(data.sessions)) setSessions(data.sessions);
+      else setLoadError(data.error ?? "Could not load your sessions.");
     } catch {
-      toast.error("Could not load your sessions.");
+      setLoadError("Could not load your sessions. Check your connection and try again.");
     } finally {
       setLoading(false);
     }
@@ -87,7 +90,7 @@ export function SessionsCard() {
           <button
             type="button"
             onClick={() => void revoke(undefined, true)}
-            disabled={busy === "all"}
+            disabled={busy !== null || loading}
             className="btn border border-line bg-white !px-3 !py-1.5 !text-[0.8125rem] sm:!text-[0.8125rem] text-ink hover:border-lav-200 disabled:opacity-50"
           >
             {busy === "all" ? (
@@ -104,7 +107,12 @@ export function SessionsCard() {
       <div className="mt-4 space-y-2">
         {loading && <p className="text-[0.8125rem] text-ink-3">Loading…</p>}
 
-        {!loading && sessions.length === 0 && (
+        {loadError && <div role="alert" className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-3 text-meta text-amber-900">
+          <p>{loadError}{sessions.length > 0 ? " The list below may be out of date." : ""}</p>
+          <button type="button" onClick={() => void load()} disabled={loading} className="mt-2 min-h-11 rounded-lg border border-amber-300 bg-white px-3 font-semibold disabled:opacity-50">Try again</button>
+        </div>}
+
+        {!loading && !loadError && sessions.length === 0 && (
           <p className="text-[0.8125rem] text-ink-3">No active sessions found.</p>
         )}
 
@@ -130,7 +138,7 @@ export function SessionsCard() {
               <button
                 type="button"
                 onClick={() => void revoke(session.id)}
-                disabled={busy === session.id}
+                disabled={busy !== null || loading}
                 className="min-h-11 rounded-full px-2.5 py-1 text-meta font-semibold text-rose-700 transition-colors hover:bg-rose-50 disabled:opacity-50"
               >
                 {busy === session.id ? "Signing out…" : "Sign out"}

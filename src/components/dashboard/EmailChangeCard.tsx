@@ -45,10 +45,10 @@ export function EmailChangeCard({ currentEmail }: { currentEmail: string }) {
   }
 
   return (
-    <section className="rounded-2xl border border-line bg-white p-5">
+    <section id="sign-in-email" className="min-w-0 scroll-mt-24 rounded-[1.5rem] border border-line bg-[#fffdfa] p-4 sm:p-5">
       <h2 className="text-[1rem] font-semibold text-ink">Sign-in email</h2>
       <p className="mt-1 text-[0.875rem] text-ink-2">
-        You sign in with <strong className="text-ink">{currentEmail}</strong>. A new address only takes over once you
+        You sign in with <strong className="text-ink [overflow-wrap:anywhere]">{currentEmail}</strong>. A new address only takes over once you
         open the link we send to it.
       </p>
       <form onSubmit={submit} className="mt-3 flex flex-wrap gap-2">
@@ -61,12 +61,12 @@ export function EmailChangeCard({ currentEmail }: { currentEmail: string }) {
           value={email}
           onChange={(event) => setEmail(event.target.value)}
           placeholder="new@example.com"
-          className="min-w-0 flex-1 rounded-xl border border-line bg-white px-3 py-2 text-[0.875rem] text-ink outline-none focus:border-lav-400"
+          className="min-h-11 min-w-[12rem] flex-1 rounded-xl border border-line bg-white px-3 py-2 text-[0.875rem] text-ink outline-none focus:border-lav-400"
         />
         <button
           type="submit"
           disabled={busy || email.trim().length === 0}
-          className="rounded-xl bg-lav-700 px-4 py-2 text-[0.875rem] font-semibold text-white hover:bg-lav-800 disabled:cursor-not-allowed disabled:opacity-60"
+          className="min-h-11 rounded-xl bg-lav-700 px-4 py-2 text-[0.875rem] font-semibold text-white hover:bg-lav-800 disabled:cursor-not-allowed disabled:opacity-60"
         >
           {busy ? "Sending…" : "Send confirmation"}
         </button>
