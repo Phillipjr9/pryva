@@ -3,11 +3,13 @@ import { and, eq, lte, sql } from "drizzle-orm";
 import { db } from "@/db";
 import {
   users,
+  orders,
   WALLET_CREDIT_TYPES,
   WALLET_DEBIT_TYPES,
   walletTransactions,
   type WalletEntryType,
 } from "@/db/schema";
+import { closeMatchingRefundHold } from "@/lib/payments/refund-hold";
 import { scheduleWalletEmails } from "@/lib/email/schedule-wallet-emails";
 
 export function makeReference(prefix = "PRY"): string {
@@ -80,6 +82,16 @@ export async function creditWalletInTx(tx: any, input: WalletEntryInput): Promis
     description: input.description,
     reference: input.reference ?? makeReference("TOP"),
   });
+
+  // Only full, finalized order refunds can release an order hold. Partial or
+  // unrelated credits must never make an in-flight commitment spendable.
+  if (input.type === "refund" && input.orderId) {
+    const [order] = await tx.select({ id: orders.id }).from(orders).where(and(
+      eq(orders.id, input.orderId), eq(orders.userId, input.userId),
+      eq(orders.amount, input.amount), eq(orders.status, "refunded"),
+    )).limit(1);
+    if (order) await closeMatchingRefundHold({ tx, orderId: input.orderId, userId: input.userId, amount: input.amount });
+  }
 
   return updated.balance;
 }

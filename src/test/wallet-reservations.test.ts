@@ -476,6 +476,18 @@ describe("already-refunded hold recovery", () => {
     expect((await holds())[0].status).toBe("released");
     expect(await database.select().from(schema.walletTransactions)).toHaveLength(2);
   });
+  it("rolls back a refund transaction if duplicate matching holds exist", async () => {
+    const orderId = await refundedFixture();
+    await database.insert(schema.walletReservations).values({ id: randomUUID(), userId: USER, requestId: randomUUID(), orderId, service: "esim", amount: 9_800, status: "held", fingerprint: "duplicate" });
+    const { closeMatchingRefundHold } = await import("@/lib/payments/refund-hold");
+    await expect(database.transaction(async tx => {
+      await tx.update(schema.users).set({ walletBalance: 59_800 }).where(eq(schema.users.id, USER));
+      await closeMatchingRefundHold({ tx, orderId, userId: USER, amount: 9_800 });
+    })).rejects.toThrow("Multiple matching order holds");
+    expect(await account()).toEqual({ balance: 50_000, reserved: 9_800 });
+    expect((await holds()).map(row => row.status).sort()).toEqual(["held", "review"]);
+  });
+
   it("leaves a mismatched refund for review", async () => {
     await refundedFixture(9_799);
     const { releaseRefundedOrderHolds } = await import("@/lib/payments/refunded-hold-recovery");

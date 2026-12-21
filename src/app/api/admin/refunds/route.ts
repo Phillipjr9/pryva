@@ -11,6 +11,7 @@ import { flagReconciliation } from "@/lib/services/reconciliation";
 import { recordAdminAction } from "@/lib/admin/admin-audit";
 import { scheduleWalletEmails } from "@/lib/email/schedule-wallet-emails";
 import { closeHoldForRefund } from "@/lib/payments/reservations";
+import { closeMatchingRefundHold } from "@/lib/payments/refund-hold";
 import { isJsonRequest, readJsonWithLimit, RequestBodyTooLargeError } from "@/lib/platform/request-body";
 import { isSameOriginMutation } from "@/lib/platform/net";
 
@@ -133,6 +134,7 @@ export async function POST(request: NextRequest) {
       if (!user) throw new Error("Refund user not found");
 
       if (hold) await closeHoldForRefund({ tx, orderId: order.id });
+      else await closeMatchingRefundHold({ tx, orderId: order.id, userId: order.userId, amount: order.amount });
 
       await tx.insert(walletTransactions).values({
         userId: order.userId,

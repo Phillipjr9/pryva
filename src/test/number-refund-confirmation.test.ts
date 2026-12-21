@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { readdir, readFile } from "node:fs/promises";
 import { PGlite } from "@electric-sql/pglite";
 import { drizzle, type PgliteDatabase } from "drizzle-orm/pglite";
@@ -25,8 +26,8 @@ beforeAll(async () => {
 afterAll(async () => { await pg?.close(); });
 beforeEach(async () => {
   vi.clearAllMocks(); mocks.cancel.mockResolvedValue(true);
-  await database.delete(schema.walletTransactions); await database.delete(schema.orders);
-  await database.update(schema.users).set({ walletBalance: 10000 }).where(eq(schema.users.id, USER));
+  await database.delete(schema.walletReservations); await database.delete(schema.walletTransactions); await database.delete(schema.orders);
+  await database.update(schema.users).set({ walletBalance: 10000, walletReserved: 0 }).where(eq(schema.users.id, USER));
 });
 async function order(overrides: Partial<typeof schema.orders.$inferInsert> = {}) {
   const [row] = await database.insert(schema.orders).values({
@@ -39,6 +40,20 @@ async function order(overrides: Partial<typeof schema.orders.$inferInsert> = {})
 const activation = (status: string, code: string | null = null) => ({ status, code });
 
 describe("final number delivery confirmation", () => {
+  it("releases the same order's hold in the refund transaction without a second credit", async () => {
+    const row = await order();
+    await database.update(schema.users).set({ walletReserved: 1000 }).where(eq(schema.users.id, USER));
+    await database.insert(schema.walletReservations).values({ id: randomUUID(), userId: USER, requestId: randomUUID(), orderId: row.id, service: "numbers", amount: 1000, status: "held", fingerprint: "test" });
+    mocks.activation.mockResolvedValue(activation("expired"));
+    expect(await processAutoRefunds()).toEqual({ refunded: 1, cancelled: 1 });
+    expect(await processAutoRefunds()).toEqual({ refunded: 0, cancelled: 0 });
+    const [account] = await database.select().from(schema.users);
+    expect(account.walletBalance).toBe(11000);
+    expect(account.walletReserved).toBe(0);
+    expect((await database.select().from(schema.walletReservations))[0].status).toBe("released");
+    expect((await database.select().from(schema.walletTransactions)).filter(entry => entry.type === "refund")).toHaveLength(1);
+  });
+
   it("does not pay again when a refund exists but order status is stale", async () => {
     const row = await order();
     await database.insert(schema.walletTransactions).values({ userId: USER, orderId: row.id, type: "refund", amount: 1000, balanceAfter: 10000, description: "Prior credit", reference: "PRIOR" });

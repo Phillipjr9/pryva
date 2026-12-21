@@ -1,3 +1,4 @@
+import { closeMatchingRefundHold } from "@/lib/payments/refund-hold";
 import { randomBytes } from "node:crypto";
 import { and, eq, gt, inArray, isNull, like, lte, or, sql } from "drizzle-orm";
 import { db } from "@/db";
@@ -92,6 +93,7 @@ export async function processAutoRefunds(limit = 100, deadline = Infinity): Prom
           description: `Auto-refund: ${row.productName} (no code)`.slice(0, 200),
           reference: `RFD-${randomBytes(12).toString("hex")}`,
         });
+        await closeMatchingRefundHold({ tx, orderId: row.id, userId: row.userId, amount: row.amount });
         return row;
       });
 

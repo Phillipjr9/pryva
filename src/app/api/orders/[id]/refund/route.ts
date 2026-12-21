@@ -1,3 +1,4 @@
+import { closeMatchingRefundHold } from "@/lib/payments/refund-hold";
 import { isVercelPreview } from "@/lib/platform/financial-environment";
 import { randomBytes } from "node:crypto";
 import { and, eq, inArray, isNull, lte, sql } from "drizzle-orm";
@@ -114,6 +115,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
         balanceAfter: updated.balance,
         reference: `RFD-${randomBytes(12).toString("hex")}`,
       });
+      await closeMatchingRefundHold({ tx, orderId: row.id, userId: row.userId, amount: row.amount });
       return { row, balance: updated.balance };
     });
 
