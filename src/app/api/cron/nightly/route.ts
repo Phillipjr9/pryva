@@ -1,3 +1,4 @@
+import { releaseRefundedOrderHolds } from "@/lib/payments/refunded-hold-recovery";
 import { isVercelPreview } from "@/lib/platform/financial-environment";
 import { timingSafeEqual } from "node:crypto";
 import { after, NextRequest, NextResponse } from "next/server";
@@ -186,8 +187,9 @@ async function handler(request: NextRequest) {
   // settling them would charge for one nobody confirmed. Naming them is what
   // turns "a customer's money is stuck" into a fixable queue item.
   const holds = await runStep("wallet-holds", async () => {
+    const released = await releaseRefundedOrderHolds();
     const stale = await expiredHolds(25);
-    if (stale.length === 0) return { ok: true, detail: "no open holds past their window" };
+    if (stale.length === 0) return { ok: true, detail: `released ${released} already-refunded hold(s); no open holds past their window` };
     for (const hold of stale) {
       logger.error("Wallet hold past its window needs a decision", {
         reservationId: hold.id,
@@ -197,7 +199,7 @@ async function handler(request: NextRequest) {
         orderId: hold.orderId,
       });
     }
-    return { ok: false, detail: `${stale.length} open hold(s) need review` };
+    return { ok: false, detail: `released ${released} already-refunded hold(s); ${stale.length} open hold(s) need review` };
   });
 
   // An eSIM bought while the supplier was still provisioning is recorded

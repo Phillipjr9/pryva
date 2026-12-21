@@ -453,3 +453,33 @@ it("rotates old mobile holds without resubmission and keeps mismatches reserved"
     expect(fetcher.mock.calls.map(([url]) => url.pathname)).toEqual(Array(5).fill("/APIQueryV1.asp"));
   } finally { vi.unstubAllGlobals(); vi.unstubAllEnvs(); }
 });
+
+describe("already-refunded hold recovery", () => {
+  async function refundedFixture(refundAmount = 9_800) {
+    const { reservationId } = (await reserve()) as { reservationId: string };
+    const orderId = randomUUID();
+    await database.insert(schema.orders).values({ id: orderId, reference: `PRY-${orderId.slice(0, 20)}`, userId: USER, service: "esim", productSlug: "test", productName: "Test", planLabel: "Test", region: "Test", duration: "Test", amount: 9_800, status: "refunded", provider: "simulated", refundedAt: new Date() });
+    await reservations.linkReservationToOrder({ reservationId, orderId });
+    await reservations.holdForReview({ reservationId, userId: USER, note: "review" });
+    await database.insert(schema.walletTransactions).values([
+      { userId: USER, orderId, type: "debit", amount: 9_800, balanceAfter: 40_200, description: "Purchase", reference: `PAY-${orderId.slice(0, 20)}` },
+      { userId: USER, orderId, type: "refund", amount: refundAmount, balanceAfter: 50_000, description: "Refund", reference: `RFD-${orderId.slice(0, 20)}` },
+    ]);
+    return orderId;
+  }
+  it("releases the matching hold once without creating another credit", async () => {
+    await refundedFixture();
+    const { releaseRefundedOrderHolds } = await import("@/lib/payments/refunded-hold-recovery");
+    expect(await releaseRefundedOrderHolds()).toBe(1);
+    expect(await releaseRefundedOrderHolds()).toBe(0);
+    expect(await account()).toEqual({ balance: 50_000, reserved: 0 });
+    expect((await holds())[0].status).toBe("released");
+    expect(await database.select().from(schema.walletTransactions)).toHaveLength(2);
+  });
+  it("leaves a mismatched refund for review", async () => {
+    await refundedFixture(9_799);
+    const { releaseRefundedOrderHolds } = await import("@/lib/payments/refunded-hold-recovery");
+    expect(await releaseRefundedOrderHolds()).toBe(0);
+    expect(await account()).toEqual({ balance: 50_000, reserved: 9_800 });
+  });
+});
