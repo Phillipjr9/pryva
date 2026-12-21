@@ -1,6 +1,5 @@
 import { RecentTransactions } from "./RecentTransactions";
 import type { Metadata } from "next";
-import Link from "next/link";
 import { and, count, desc, eq, sum, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { users, walletTransactions } from "@/db/schema";
@@ -71,13 +70,15 @@ export default async function WalletPage({
   const withdrawable = source ? withdrawableBalance({ balance: source.balance, reserved: source.reserved, referral: source.referral, known: provenanceKnown }) : 0;
 
   return (
-    <div className="grid min-w-0 grid-cols-1 gap-4">
-      <div>
-        <h1 className="text-[1.5rem] font-medium tracking-tight text-ink sm:text-[1.7rem]">Wallet</h1>
-        <p className="mt-1 text-[0.875rem] text-ink-2">
-          Manage your balance and review your wallet activity.
-        </p>
-      </div>
+    <div className="mx-auto grid min-w-0 w-full max-w-6xl grid-cols-1 gap-4 pb-8 sm:gap-5">
+      <header className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <p className="text-micro font-semibold uppercase tracking-[0.16em] text-lav-700">Your money, in one place</p>
+          <h1 className="mt-1 text-[1.5rem] font-semibold tracking-tight text-ink sm:text-[1.7rem]">Wallet</h1>
+          <p className="mt-1 text-[0.8125rem] leading-relaxed text-ink-2">Fund your account, track your activity and manage withdrawals.</p>
+        </div>
+        <a href="#activity" className="text-meta font-semibold text-lav-700 underline underline-offset-4">View activity ↓</a>
+      </header>
 
       {paystackTestMode && <p role="note" className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-[0.8125rem] leading-relaxed text-amber-900"><strong>Payment test mode.</strong> A test key cannot take real payments. Production checkout is disabled with this key; use an isolated staging database for testing.</p>}
       {!provenanceKnown && <p role="note" className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-[0.8125rem] text-amber-900">Your wallet funds need a source-of-funds review before withdrawal. Your balance remains available for eligible purchases and refunds. Contact support for help.</p>}
@@ -85,47 +86,42 @@ export default async function WalletPage({
       {provenanceKnown && source.referral > 0 && <p role="note" className="rounded-2xl border border-lav-200 bg-lav-50 px-4 py-3 text-[0.8125rem] text-lav-900">{formatNaira(source.referral)} of your balance is nonwithdrawable referral credit. Withdrawable balance: {formatNaira(withdrawable)} before fees.</p>}
       <TopUpReturn key={`${params.topup ?? ""}:${params.reference ?? params.trxref ?? ""}`} status={params.topup} reference={params.reference ?? params.trxref} userId={user.id} testMode={paystackTestMode} />
 
-      <div className="grid gap-2.5 sm:grid-cols-3">
-        <div className="rounded-2xl bg-ink p-5 text-white">
-          <div className="flex items-center justify-between">
-            <p className="text-micro uppercase tracking-[0.16em] text-white/55">Available now</p>
-
+      <section aria-label="Wallet overview" className="grid min-w-0 gap-3 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,0.7fr)]">
+        <div className="relative min-w-0 overflow-hidden rounded-[1.5rem] bg-[#241e39] p-5 text-white shadow-[0_12px_35px_rgba(40,29,67,0.16)] sm:p-6">
+          <div aria-hidden="true" className="pointer-events-none absolute -right-12 -top-24 h-52 w-52 rounded-full bg-[#a489ee]/20 blur-2xl" />
+          <div className="relative">
+            <div className="flex items-center justify-between gap-3"><p className="text-micro font-semibold uppercase tracking-[0.16em] text-white/70">Available now</p><span className="rounded-full border border-white/20 bg-white/10 px-2.5 py-1 text-micro font-semibold text-white/85">PryvaLogs wallet</span></div>
+            <p className="mt-4 break-words text-[2rem] font-semibold leading-tight tracking-tight sm:text-[2.35rem]">{formatNaira(available)}</p>
+            <p className="mt-1 text-meta leading-relaxed text-white/70">{holds.total > 0 ? `${formatNaira(holds.total)} held · ${formatNaira(user.walletBalance)} total balance` : "Available for eligible purchases"}</p>
+            <nav aria-label="Wallet actions" className="mt-6 flex flex-wrap gap-2">
+              <a href="#fund-wallet" className="inline-flex min-h-11 items-center justify-center rounded-xl bg-white px-4 text-[0.8125rem] font-semibold text-[#30244d] transition hover:bg-lav-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">+ Add money</a>
+              <a href="#withdraw" className="inline-flex min-h-11 items-center justify-center rounded-xl border border-white/25 bg-white/10 px-4 text-[0.8125rem] font-semibold text-white transition hover:bg-white/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">Withdraw ↗</a>
+              <a href="#activity" className="inline-flex min-h-11 items-center justify-center rounded-xl px-3 text-[0.8125rem] font-semibold text-white/85 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">Activity</a>
+            </nav>
           </div>
-          <p className="mt-2 text-[1.9rem] font-semibold leading-none">
-            {formatNaira(available)}
-          </p>
-          <p className="mt-2 text-micro text-white/55">
-            {holds.total > 0
-              ? `${formatNaira(holds.total)} held for an order in progress · ${formatNaira(user.walletBalance)} total`
-              : "See transaction history below"}
-          </p>
         </div>
-        <div className="rounded-2xl border border-line bg-[#fffdfa] p-5">
-          <div className="flex items-center justify-between">
-            <p className="text-micro uppercase tracking-[0.16em] text-ink-3">Added in total</p>
-
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-1">
+          <div className="min-w-0 rounded-[1.5rem] border border-line bg-[#fffdfa] p-4 sm:p-5">
+            <p className="text-micro font-semibold uppercase tracking-[0.12em] text-ink-3">Added in total</p>
+            <p className="mt-3 break-words text-[1.2rem] font-semibold leading-tight text-ink sm:text-[1.4rem]">{formatNaira(added)}</p>
+            <p className="mt-1 text-micro leading-relaxed text-ink-3">Credits and refunds</p>
           </div>
-          <p className="mt-2 text-[1.55rem] font-semibold leading-none">{formatNaira(added)}</p>
-          <p className="mt-2 text-micro text-ink-3">Credits and refunds</p>
-        </div>
-        <div className="rounded-2xl border border-line bg-[#fffdfa] p-5">
-          <div className="flex items-center justify-between">
-            <p className="text-micro uppercase tracking-[0.16em] text-ink-3">Debited in total</p>
-
+          <div className="min-w-0 rounded-[1.5rem] border border-line bg-[#fffdfa] p-4 sm:p-5">
+            <p className="text-micro font-semibold uppercase tracking-[0.12em] text-ink-3">Debited in total</p>
+            <p className="mt-3 break-words text-[1.2rem] font-semibold leading-tight text-ink sm:text-[1.4rem]">{formatNaira(spent)}</p>
+            <p className="mt-1 text-micro leading-relaxed text-ink-3">{spendCount} wallet debit{spendCount === 1 ? "" : "s"}; excludes withdrawals</p>
           </div>
-          <p className="mt-2 text-[1.55rem] font-semibold leading-none">{formatNaira(spent)}</p>
-          <p className="mt-2 text-micro text-ink-3">{spendCount} wallet debit{spendCount === 1 ? "" : "s"}; excludes withdrawals</p>
         </div>
-      </div>
+      </section>
 
       {/* minmax(0,…) tracks: an implicit auto track is sized to its items’
           min-content, and an unbroken transaction reference is wide enough to
           push the whole wallet past a 320px viewport. */}
       <div className="grid min-w-0 grid-cols-1 gap-4 lg:grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)] lg:items-start">
-        <TopUpForm balance={user.walletBalance} userId={user.id} testMode={paystackTestMode} />
+        <div id="fund-wallet" className="min-w-0 scroll-mt-24"><TopUpForm balance={user.walletBalance} userId={user.id} testMode={paystackTestMode} /></div>
 
         <div className="grid min-w-0 grid-cols-1 gap-4">
-          <div className="card p-4 sm:p-5">
+          <section id="activity" className="min-w-0 scroll-mt-24 rounded-[1.5rem] border border-line bg-[#fffdfa] p-4 sm:p-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-[1rem] font-semibold">Transaction history</h2>
               <div className="flex items-center gap-2.5">
@@ -142,9 +138,11 @@ export default async function WalletPage({
             ) : (
               <RecentTransactions rows={transactions.map(tx => ({
                 direction: walletEntryDirection(tx.type),
+                searchText: `${customerWalletDescription(tx.description)} ${tx.reference}`,
                 content: (
-                  <div key={tx.id} className="flex items-start justify-between gap-3 py-2.5">
-                    <div className="min-w-0">
+                  <div key={tx.id} className="flex min-w-0 items-start gap-3 py-3.5">
+                    <span aria-hidden="true" className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-base font-semibold ${walletEntryDirection(tx.type) === "in" ? "bg-emerald-50 text-emerald-700" : walletEntryDirection(tx.type) === "out" ? "bg-lav-50 text-lav-700" : "bg-cream text-ink-2"}`}>{walletEntryDirection(tx.type) === "in" ? "↙" : walletEntryDirection(tx.type) === "out" ? "↗" : "•"}</span>
+                    <div className="min-w-0 flex-1">
                       <p className="[overflow-wrap:anywhere] text-[0.8125rem] font-medium text-ink">{customerWalletDescription(tx.description)}</p>
                       <p className="[overflow-wrap:anywhere] text-micro text-ink-3">
                         {tx.reference} ·{" "}
@@ -172,8 +170,7 @@ export default async function WalletPage({
                 ),
               }))} />
             )}
-          </div>
-
+          </section>
 
         </div>
       </div>

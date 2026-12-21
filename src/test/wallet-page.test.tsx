@@ -39,5 +39,10 @@ describe("wallet dashboard", () => {
     expect(html).toContain("₦2,000"); // purchases only
     expect(html).toContain("−₦3,000"); // withdrawal is outgoing
     expect(html).not.toContain("90 days");
+    expect(html).toContain('href="#fund-wallet"');
+    expect(html).toContain('href="#withdraw"');
+    expect(html).toContain('href="#activity"');
+    expect(html).toContain('id="fund-wallet"');
+    expect(html).toContain('id="activity"');
   });
 });
