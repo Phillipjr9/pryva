@@ -2,7 +2,7 @@ import { headers } from "next/headers";
 import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { userTwoFactor } from "@/db/schema";
-import { listCredentialSummaries, relyingPartyFor } from "@/lib/identity/passkeys";
+import { listCredentialSummaries, passkeysAvailableFromHeaders } from "@/lib/identity/passkeys";
 import { remainingRecoveryCodes, twoFactorAvailable } from "@/lib/identity/two-factor";
 import type { PublicUser } from "@/lib/identity/auth";
 
@@ -40,17 +40,7 @@ export async function SecuritySection({ user }: { user: PublicUser }) {
   // WebAuthn needs a pinned HTTPS origin, so a deployment served over plain
   // HTTP hides the control rather than offering one that always fails.
   const headerList = await headers();
-  const host = headerList.get("x-forwarded-host") ?? headerList.get("host") ?? "";
-  const proto = headerList.get("x-forwarded-proto") ?? "https";
-  // Validate host to prevent SSRF: only allow safe hostname characters
-  const safeHost = /^[a-zA-Z0-9._:[-\]]+$/.test(host) ? host : "";
-  const passkeysAvailableHere = safeHost
-    ? relyingPartyFor(
-        new Request(`${proto}://${safeHost}/`, {
-          headers: { host: safeHost, "x-forwarded-host": safeHost, "x-forwarded-proto": proto },
-        }),
-      ) !== null
-    : false;
+  const passkeysAvailableHere = passkeysAvailableFromHeaders(new Headers(headerList));
   const passkeys = await listCredentialSummaries(user.id);
 
   return (

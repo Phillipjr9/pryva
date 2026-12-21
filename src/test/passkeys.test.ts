@@ -103,14 +103,24 @@ describe("the relying party", () => {
     });
   };
 
-  it("is pinned by configuration when the deployment names its origin", () => {
-    // A preview host is rewritten to the canonical origin, so a passkey enrolled
-    // on the preview is still usable on the real site.
+  it("does not issue a ceremony for the canonical domain on a preview host", () => {
     const env = { NEXT_PUBLIC_SITE_URL: "https://example.test" } as unknown as NodeJS.ProcessEnv;
-    expect(passkeys.relyingPartyFor(request("https://pryva-abc123.vercel.app/"), env)).toEqual({
-      rpID: "example.test",
-      origin: "https://example.test",
+    expect(passkeys.relyingPartyFor(request("https://pryva-abc123.vercel.app/"), env)).toBeNull();
+  });
+
+  it("binds the browser's www origin while preserving the apex RP ID", () => {
+    const env = { NEXT_PUBLIC_SITE_URL: "https://pryvalogs.com" } as unknown as NodeJS.ProcessEnv;
+    expect(passkeys.relyingPartyFor(request("https://www.pryvalogs.com/"), env)).toEqual({
+      rpID: "pryvalogs.com", origin: "https://www.pryvalogs.com",
     });
+  });
+
+  it("allows valid hyphenated hostnames in settings", () => {
+    const host = "my-app.example.test";
+    const env = { NEXT_PUBLIC_SITE_URL: `https://${host}` } as unknown as NodeJS.ProcessEnv;
+    expect(passkeys.passkeysAvailableFromHeaders(new Headers({ host, "x-forwarded-proto": "https" }), env)).toBe(true);
+    expect(passkeys.passkeysAvailableFromHeaders(new Headers({ host: "bad/evil", "x-forwarded-proto": "https" }), env)).toBe(false);
+    expect(passkeys.passkeysAvailableFromHeaders(new Headers({ host, "x-forwarded-proto": "invalid" }), env)).toBe(false);
   });
 
   it("lets the canonical host sign for itself instead of an old pinned domain", () => {
@@ -124,17 +134,15 @@ describe("the relying party", () => {
     });
   });
 
-  it("still lets an explicit passkey origin override everything", () => {
-    // `WEBAUTHN_ORIGIN` is the escape hatch for a deployment that terminates
-    // WebAuthn somewhere the request headers cannot describe.
-    const env = {
-      WEBAUTHN_ORIGIN: "https://keys.example.test",
-      NEXT_PUBLIC_SITE_URL: "https://example.test",
-    } as unknown as NodeJS.ProcessEnv;
-    expect(passkeys.relyingPartyFor(request("https://pryva-abc123.vercel.app/"), env)).toEqual({
-      rpID: "keys.example.test",
-      origin: "https://keys.example.test",
-    });
+  it("requires the browser origin to match an explicit passkey origin", () => {
+    const env = { WEBAUTHN_ORIGIN: "https://keys.example.test", NEXT_PUBLIC_SITE_URL: "https://example.test" } as unknown as NodeJS.ProcessEnv;
+    expect(passkeys.relyingPartyFor(request("https://pryva-abc123.vercel.app/"), env)).toBeNull();
+    expect(passkeys.relyingPartyFor(request("https://keys.example.test/"), env)).toEqual({ rpID: "keys.example.test", origin: "https://keys.example.test" });
+  });
+
+  it("rejects an RP ID that only matches the end of a hostname, not a domain boundary", () => {
+    const env = { WEBAUTHN_ORIGIN: "https://notexample.test", WEBAUTHN_RP_ID: "example.test" } as unknown as NodeJS.ProcessEnv;
+    expect(passkeys.relyingPartyFor(request("https://notexample.test/"), env)).toBeNull();
   });
 
   it("allows localhost over http, because browsers do", () => {
@@ -389,6 +397,13 @@ describe("adding a passkey", () => {
       .toEqual({ ok: false, reason: "at-capacity" });
     expect(await database.select().from(webauthnCredentials)).toHaveLength(10);
     expect(await database.select().from(schema.walletEmailOutbox)).toHaveLength(10);
+  });
+
+  it("requires a discoverable credential for username-less sign-in", async () => {
+    await passkeys.beginRegistration({ userId: USER, email: "ada@example.com", name: "Ada", rp: RP });
+    expect(mocks.generateRegistrationOptions).toHaveBeenCalledWith(expect.objectContaining({
+      authenticatorSelection: expect.objectContaining({ residentKey: "required", userVerification: "required" }),
+    }));
   });
 
   it("stops at ten", async () => {

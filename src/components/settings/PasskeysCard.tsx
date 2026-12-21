@@ -205,7 +205,7 @@ export function PasskeysCard({ passkeys, available }: Props) {
       ) : (
         <p className="mt-3 text-micro leading-relaxed text-ink-3">
           {!available
-            ? "Passkeys need a secure site address (HTTPS). They will appear here once this deployment is served on its own domain."
+            ? "Passkeys need the correct secure site address (HTTPS). Open the main site address and try again; if it still fails, contact support."
             : "This browser cannot create passkeys. Try a current Chrome, Safari or Edge on a device with a screen lock."}
         </p>
       )}
