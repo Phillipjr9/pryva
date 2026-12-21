@@ -1,4 +1,9 @@
-/** New sales only. Existing orders always use their stored provider and engine. */
-export function otpRoute() {
-  return process.env.OTP_SALES_ROUTE === "bitcall" ? "bitcall" : "fleexa";
+/**
+ * New verification sales use Fleexa only while Bitcall OTP is paused.
+ * Ignore old deployment overrides: an environment variable must not silently
+ * resume sales. Existing Bitcall orders still use their stored provider for
+ * delivery and refunds, and Bitcall eSIMs are unaffected.
+ */
+export function otpRoute(): "fleexa" | "bitcall" {
+  return "fleexa";
 }

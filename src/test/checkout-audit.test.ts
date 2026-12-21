@@ -21,13 +21,15 @@ it("flags inaccessible controls independently of provider settings", () => {
   expect(checkoutAudit(null).global.join(" ")).toContain("0049");
 });
 
-it("distinguishes missing, test and malformed OTP settings without exposing credentials", () => {
+it("keeps Bitcall configuration checks for eSIM while ignoring the old OTP override", () => {
   vi.stubEnv("OTP_SALES_ROUTE", "bitcall");
   vi.stubEnv("VERCEL_ENV", "production");
   vi.stubEnv("BITCALL_KEY_ID", "ak_test_private");
   vi.stubEnv("BITCALL_API_SECRET", "private-fixture");
   vi.stubEnv("BITCALL_API_URL", "https://invalid.example");
-  const problems = () => checkoutAudit([]).rows.find(row => row.name.includes("SMS OTP"))!.issues;
+  const problems = () => checkoutAudit([]).rows.find(row => row.name.includes("Bitcall · eSIM"))!.issues;
+  expect(checkoutAudit([]).global.join(" ")).toContain("override ignored");
+  expect(checkoutAudit([]).rows.find(row => row.name.includes("SMS OTP"))?.name).toContain("Fleexa");
   expect(problems()).toHaveLength(3);
   expect(problems().join(" ")).not.toContain("private");
   vi.stubEnv("BITCALL_KEY_ID", "ak_live_fixture");

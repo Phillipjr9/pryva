@@ -21,11 +21,17 @@ export function AutomaticRefund({ orderId, amount, due, noExpiry = false }: {
     let tries = 0;
     let timer: ReturnType<typeof setTimeout>;
     async function check() {
-      if (stopped || refundBusy.current) return;
+      if (stopped) return;
+      // Don't poll in a background tab; the scheduled worker remains independent.
+      if (document.hidden || refundBusy.current) {
+        timer = setTimeout(check, 60_000);
+        return;
+      }
       refundBusy.current = true;
       setRefunding(true);
       setRefundError(null);
       tries++;
+      let throttled = false;
       try {
         const response = await fetch(`/api/orders/${encodeURIComponent(orderId)}/refund`, {
           method: "POST", cache: "no-store", redirect: "error",
@@ -42,7 +48,8 @@ export function AutomaticRefund({ orderId, amount, due, noExpiry = false }: {
           refresh();
           return;
         }
-        if (!data.pending && response.status < 500) {
+        throttled = response.status === 429;
+        if (!data.pending && response.status < 500 && !throttled) {
           setRefundError(data.error || "Check your order status before retrying.");
           return;
         }
@@ -52,8 +59,11 @@ export function AutomaticRefund({ orderId, amount, due, noExpiry = false }: {
         if (!stopped) setRefunding(false);
       }
       if (stopped) return;
-      if (tries < 3) timer = setTimeout(check, tries * 45_000);
-      else setRefundError("Refund not confirmed yet. Check again later or contact support with your order reference.");
+      // Retry quickly at first, then at a lower rate to leave room under the
+      // per-account refund limit. This only helps while the page stays open;
+      // it is not a substitute for the independent scheduled sweep.
+      if (tries >= 3) setRefundError("Refund not confirmed yet. Automatic checks will continue while this page is open; contact support if the delay continues.");
+      timer = setTimeout(check, !throttled && tries < 3 ? tries * 45_000 : 5 * 60_000);
     }
     timer = setTimeout(check, 0);
     return () => { stopped = true; clearTimeout(timer); };

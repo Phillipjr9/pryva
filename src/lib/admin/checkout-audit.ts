@@ -18,6 +18,9 @@ export function checkoutAudit(paused: readonly string[] | null) {
   if (!persistentDatabaseConfigured()) global.push("Persistent database not configured");
   if (financialActionsUnavailable()) global.push("Financial actions disabled in this environment");
   if (!paused) global.push("Sales controls unreadable — check database permissions and migration 0049");
+  if (process.env.OTP_SALES_ROUTE?.trim().toLowerCase() === "bitcall") {
+    global.push("Legacy OTP route override ignored: Bitcall verification is paused; new verification sales use Fleexa.");
+  }
   const rows: { name: string; issues: string[] }[] = [];
   function add(name: string, lane: Lane, configured: boolean, source?: Source, extra: string[] = []) {
     const issues = [...extra];
