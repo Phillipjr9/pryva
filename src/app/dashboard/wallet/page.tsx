@@ -87,15 +87,34 @@ export default async function WalletPage({
       <TopUpReturn key={`${params.topup ?? ""}:${params.reference ?? params.trxref ?? ""}`} status={params.topup} reference={params.reference ?? params.trxref} userId={user.id} testMode={paystackTestMode} />
 
       <section aria-label="Wallet overview" className="grid min-w-0 gap-3 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,0.7fr)]">
-        <div className="relative min-w-0 overflow-hidden rounded-[1.5rem] bg-[#241e39] p-5 text-white shadow-[0_12px_35px_rgba(40,29,67,0.16)] sm:p-6">
-          <div aria-hidden="true" className="pointer-events-none absolute -right-12 -top-24 h-52 w-52 rounded-full bg-[#a489ee]/20 blur-2xl" />
+        <div className="relative isolate min-w-0 overflow-hidden rounded-[1.5rem] border border-[#8975b1]/30 bg-[#211a34] p-5 text-white shadow-[0_16px_40px_rgba(40,29,67,0.22)] sm:p-6">
+          <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(ellipse_at_90%_0%,rgba(167,130,230,0.55),transparent_48%),radial-gradient(ellipse_at_5%_110%,rgba(112,83,172,0.42),transparent_50%),linear-gradient(125deg,#20192f_8%,#34254e_60%,#4a3569_100%)]" />
+          <svg aria-hidden="true" className="pointer-events-none absolute -right-24 -top-28 -z-10 h-[25rem] w-[25rem] text-white" viewBox="0 0 400 400" fill="none">
+            <circle cx="200" cy="200" r="108" stroke="currentColor" strokeOpacity=".14" />
+            <circle cx="200" cy="200" r="142" stroke="currentColor" strokeOpacity=".10" />
+            <circle cx="200" cy="200" r="177" stroke="currentColor" strokeOpacity=".07" />
+            <circle cx="200" cy="200" r="80" fill="currentColor" fillOpacity=".035" />
+          </svg>
+          <div aria-hidden="true" className="pointer-events-none absolute inset-x-5 top-0 h-px bg-gradient-to-r from-transparent via-white/45 to-transparent" />
           <div className="relative">
-            <div className="flex items-center justify-between gap-3"><p className="text-micro font-semibold uppercase tracking-[0.16em] text-white/70">Available now</p><span className="rounded-full border border-white/20 bg-white/10 px-2.5 py-1 text-micro font-semibold text-white/85">PryvaLogs wallet</span></div>
-            <p className="mt-4 break-words text-[2rem] font-semibold leading-tight tracking-tight sm:text-[2.35rem]">{formatNaira(available)}</p>
-            <p className="mt-1 text-meta leading-relaxed text-white/70">{holds.total > 0 ? `${formatNaira(holds.total)} held · ${formatNaira(user.walletBalance)} total balance` : "Available for eligible purchases"}</p>
-            <nav aria-label="Wallet actions" className="mt-6 flex flex-wrap gap-2">
-              <a href="#fund-wallet" className="inline-flex min-h-11 items-center justify-center rounded-xl bg-white px-4 text-[0.8125rem] font-semibold text-[#30244d] transition hover:bg-lav-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">+ Add money</a>
-              <a href="#withdraw" className="inline-flex min-h-11 items-center justify-center rounded-xl border border-white/25 bg-white/10 px-4 text-[0.8125rem] font-semibold text-white transition hover:bg-white/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">Withdraw ↗</a>
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <span aria-hidden="true" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-white/20 bg-white/10 text-white/90">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M4 7.5A2.5 2.5 0 0 1 6.5 5H18a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6.5A2.5 2.5 0 0 1 4 16.5z"/><path d="M20 9h-4a2.5 2.5 0 0 0 0 5h4"/><path d="M16.5 11.5h.01"/></svg>
+                </span>
+                <div><p className="text-[0.8125rem] font-semibold leading-tight">PryvaLogs wallet</p><p className="mt-0.5 text-micro text-white/65">Your balance at a glance</p></div>
+              </div>
+              <span className="rounded-full border border-white/20 bg-white/10 px-2.5 py-1 text-micro font-semibold tracking-wide text-white/85">NGN</span>
+            </div>
+            <div className="mt-6 sm:mt-8">
+              <p className="text-micro font-semibold uppercase tracking-[0.16em] text-white/70">Available now</p>
+              <p className="mt-2 break-words text-[2rem] font-semibold leading-tight tracking-tight sm:text-[2.35rem]">{formatNaira(available)}</p>
+              <p className="mt-1 text-meta leading-relaxed text-white/70">{holds.total > 0 ? `${formatNaira(holds.total)} held · ${formatNaira(user.walletBalance)} total balance` : "Available for eligible purchases"}</p>
+            </div>
+            <div className="mt-5 h-px bg-gradient-to-r from-white/25 via-white/10 to-transparent" />
+            <nav aria-label="Wallet actions" className="mt-4 flex flex-wrap gap-2">
+              <a href="#fund-wallet" className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-white px-4 text-[0.8125rem] font-semibold text-[#30244d] shadow-sm transition hover:bg-lav-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"><span aria-hidden="true" className="text-base leading-none">+</span> Add money</a>
+              <a href="#withdraw" className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-white/25 bg-white/10 px-4 text-[0.8125rem] font-semibold text-white transition hover:bg-white/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">Withdraw <span aria-hidden="true">↗</span></a>
               <a href="#activity" className="inline-flex min-h-11 items-center justify-center rounded-xl px-3 text-[0.8125rem] font-semibold text-white/85 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">Activity</a>
             </nav>
           </div>
