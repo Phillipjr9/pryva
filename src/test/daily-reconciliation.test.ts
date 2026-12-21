@@ -435,3 +435,24 @@ it("separates an expired paid OTP from an unverified supplier return after walle
   await database.update(orders).set({supplierRefundObservedAt:new Date()});
   expect(await reconciliation.transactionExceptions()).toEqual([]);
 });
+
+it("counts old overdue verification orders even beyond the recent-transaction sample", async () => {
+  await seedDay();
+  const { SINGLE_NUMBER_WINDOW } = await import("@/lib/services/refund-policy");
+  const { overdueNumberCount } = await import("@/lib/admin/overdue-number-monitor");
+  const [oldOrder] = await database.update(orders).set({
+    service: "numbers", duration: SINGLE_NUMBER_WINDOW, status: "active",
+    expiresAt: new Date(Date.now() - 60_000), otpCode: null, codeReceivedAt: null,
+  }).returning();
+  await database.execute(sql`
+    INSERT INTO orders (reference, user_id, service, product_slug, product_name, plan_label, region, duration, amount, provider, status, created_at)
+    SELECT 'NEW-' || n, ${USER}::uuid, 'accounts', 'fixture', 'Fixture', 'Fixture', 'Global', 'Immediate', 100, 'fixture', 'delivered', now()
+    FROM generate_series(1, 2001) n
+  `);
+  expect(await overdueNumberCount()).toBe(1);
+  // A stored delivery timestamp is evidence to investigate, not an undelivered order.
+  await database.update(orders).set({ codeReceivedAt: new Date() }).where(eq(orders.id, oldOrder.id));
+  expect(await overdueNumberCount()).toBe(0);
+  await database.update(orders).set({ codeReceivedAt: null, refundedAt: new Date() }).where(eq(orders.id, oldOrder.id));
+  expect(await overdueNumberCount()).toBe(0);
+});
