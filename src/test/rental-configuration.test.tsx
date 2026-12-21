@@ -1,12 +1,12 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { PlanPurchase } from "@/components/purchase/PlanPurchase";
 import { findPlan } from "@/lib/services/catalog";
 import { isRentalOrderingUnconfigured } from "@/lib/services/numbers/number-availability";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }));
-afterEach(() => { cleanup(); window.localStorage.clear(); vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
+afterEach(() => { cleanup(); vi.useRealTimers(); window.localStorage.clear(); vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 
 describe("rental provider configuration", () => {
   it("marks only mapped rentals unavailable when the provider key is absent or blank", () => {
@@ -51,6 +51,24 @@ describe("rental provider configuration", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: /Pay from wallet/ }).hasAttribute("disabled")).toBe(true));
     expect(screen.getByText(/Contact support before trying again/)).toBeTruthy();
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("stops blocking the page when a purchase request hangs, without retrying it", async () => {
+    vi.useFakeTimers();
+    const fetchMock = vi.fn((_url: string, options: RequestInit) => new Promise<Response>((_resolve, reject) => {
+      options.signal?.addEventListener("abort", () => reject(new DOMException("Aborted", "AbortError")));
+    }));
+    vi.stubGlobal("fetch", fetchMock);
+    const plan = findPlan("vn-us")!;
+    render(<PlanPurchase groups={[{ label: "Single", plans: [plan] }]} signedIn userId="user-a" walletBalance={500000} nextPath="/virtual-numbers" />);
+    fireEvent.click(screen.getByRole("button", { name: /Pay from wallet/ }));
+    expect(screen.getByText("Processing payment")).toBeTruthy();
+    await act(async () => { await vi.advanceTimersByTimeAsync(30_000); });
+    expect(screen.queryByText("Processing payment")).toBeNull();
+    expect(screen.getByText(/purchase outcome is uncertain/i)).toBeTruthy();
+    expect((screen.getByRole("button", { name: /Pay from wallet/ }) as HTMLButtonElement).disabled).toBe(true);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(window.localStorage.length).toBe(1);
   });
 
   it("reuses a persisted attempt after a lost response and reload", async () => {

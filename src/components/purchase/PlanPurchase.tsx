@@ -118,10 +118,13 @@ export function PlanPurchase({ groups, signedIn, userId, walletBalance, nextPath
       setPending(false);
       return;
     }
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), 30_000);
     try {
       const response = await fetch("/api/orders", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        signal: controller.signal,
         body: JSON.stringify({ planSlug: selected.slug, requestId, ...(otpOfferId ? { otpOfferId, expectedPriceNgn: selected.price } : {}) }),
       });
       const data = (await response.json()) as {
@@ -164,6 +167,7 @@ export function PlanPurchase({ groups, signedIn, userId, walletBalance, nextPath
       setReviewRequired(true);
       setError("The purchase outcome is uncertain. Check your order history and contact support before trying again.");
     } finally {
+      window.clearTimeout(timeout);
       submitting.current = false;
       setPending(false);
     }

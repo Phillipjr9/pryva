@@ -153,6 +153,18 @@ export function DashboardShell({
   const [open, setOpen] = useState(false);
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
   const mobileMenuRef = useRef<HTMLDivElement>(null);
+  const currentRoute = `${pathname}?${searchParams.toString()}`;
+  const lastRoute = useRef(currentRoute);
+
+  useEffect(() => {
+    // The shell persists during client navigation, including browser back/forward.
+    // A drawer or search overlay from the previous page must not block the next.
+    if (lastRoute.current !== currentRoute) {
+      lastRoute.current = currentRoute;
+      setOpen(false);
+      setCommandPaletteOpen(false);
+    }
+  }, [currentRoute]);
 
   useEffect(() => {
     if (!open) return;
