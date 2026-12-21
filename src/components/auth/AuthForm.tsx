@@ -440,12 +440,6 @@ export function AuthForm({
         )}
       </p>
 
-      <p className="mt-6 flex items-start gap-2 rounded-xl bg-lav-50/80 px-3.5 py-3 text-meta leading-relaxed text-ink-2">
-        <Shield className="mt-0.5 h-4 w-4 shrink-0 text-lav-600" />
-        Passwords are stored salted and hashed. Pryva never asks for your BVN, bank login or OTP from
-        other platforms.
-      </p>
-
       {mode === "signup" && (
         <ul className="mt-4 grid gap-1.5">
           {["Pay in Naira by transfer or card", "Instant delivery across all services", "Support for delivery issues"].map(
