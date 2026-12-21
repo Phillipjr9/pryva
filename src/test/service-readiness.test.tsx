@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
 import { EXPLORER_CATEGORIES } from "@/lib/services/service-explorer";
-import { readinessSummary, orderByReadiness, SERVICE_STATE_RANK } from "@/lib/services/service-states";
+import { readinessSummary, customerReadinessSummary, orderByReadiness, SERVICE_STATE_RANK } from "@/lib/services/service-states";
 import { ServiceExplorer } from "@/components/dashboard/ServiceExplorer";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }));
@@ -125,6 +125,16 @@ describe("the hub's arrangement", () => {
     { id: "numbers" as const, label: "Virtual numbers & rentals", state: "buy" as const, detail: "Single-use numbers and rentals are delivered automatically." },
     { id: "data" as const, label: "Mobile data", state: "paused" as const, detail: "Browse published Nigerian data plans and prices when available. Checkout and delivery are not connected yet." },
   ];
+
+  it("hides enabled-ordering labels and counts from customer views while keeping warnings", () => {
+    const { container } = render(<ServiceExplorer initialCountry="ng" initialCategory={null} readiness={readiness} />);
+    expect(container.textContent?.toLowerCase()).not.toContain("ordering enabled");
+    expect(container.textContent).toContain("Ordering paused");
+    expect(customerReadinessSummary([{ state: "buy" }])).toBe("");
+    expect(customerReadinessSummary([{ state: "buy" }, { state: "demo" }])).not.toContain("Read-only preview");
+    expect(customerReadinessSummary([{ state: "demo" }])).toContain("Read-only preview");
+    expect(readinessSummary([{ state: "buy" }])).toContain("ordering enabled");
+  });
 
   it("groups related categories while keeping ready services first within each group", () => {
     const { container } = render(

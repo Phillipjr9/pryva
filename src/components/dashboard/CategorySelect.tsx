@@ -61,7 +61,7 @@ export function CategorySelect({ hidden = [], category, readiness, chooseCategor
               const state = readinessById.get(entry.id);
               return (
                 <option key={entry.id} value={entry.id}>
-                  {entry.id === "topups" && hidden.includes("stars") ? "Digital top-ups" : entry.label}{state ? ` · ${SERVICE_STATE_LABEL[state.state]}` : ""}
+                  {entry.id === "topups" && hidden.includes("stars") ? "Digital top-ups" : entry.label}{state && state.state !== "buy" ? ` · ${SERVICE_STATE_LABEL[state.state]}` : ""}
                 </option>
               );
             })}

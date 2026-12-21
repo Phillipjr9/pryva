@@ -31,7 +31,7 @@ export function ServiceDirectory({ hidden = [], ranked, readiness, choose, brows
           {id === "verification" && <span aria-hidden="true" className="text-meta text-ink-2">Receive an SMS code</span>}
           {id === "accounts" && <span aria-hidden="true" className="text-meta text-ink-2">Buy a social or email account</span>}
           {id === "social" && <span aria-hidden="true" className="text-meta text-ink-2">Followers, likes & views</span>}
-          {state && <span className="mt-auto text-micro text-ink-3">{SERVICE_STATE_LABEL[state]}</span>}
+          {state && state !== "buy" && <span className="mt-auto text-micro text-ink-3">{SERVICE_STATE_LABEL[state]}</span>}
         </>;
         const href = shops[id];
         return href ? <Link key={id} prefetch={false} href={href} className={style}>{content}</Link>

@@ -74,15 +74,22 @@ export function orderByReadiness<T extends { state: ServiceState }>(entries: T[]
 }
 
 /** A sentence for the hub: only the states that are actually present. */
-export function readinessSummary(entries: Array<{ state: ServiceState }>): string {
+export function readinessSummary(entries: Array<{ state: ServiceState }>, hideEnabled = false): string {
   if (entries.length === 0) return "";
   if (entries.every(entry => entry.state === "demo")) return "Read-only preview. Browse services here; purchases and payments are disabled in this demo.";
   const counts = new Map<ServiceState, number>();
-  for (const entry of entries) counts.set(entry.state, (counts.get(entry.state) ?? 0) + 1);
+  for (const entry of entries) {
+    if (!hideEnabled || entry.state !== "buy") counts.set(entry.state, (counts.get(entry.state) ?? 0) + 1);
+  }
   const order: ServiceState[] = ["buy", "free", "paused", "preview", "unavailable", "demo"];
   const parts = order
     .map((state) => ({ state, count: counts.get(state) ?? 0 }))
     .filter(({ count }) => count > 0)
     .map(({ state, count }) => `${count} ${SERVICE_STATE_LABEL[state].toLowerCase()}`);
-  return `This deployment: ${parts.join(" · ")}.`;
+  return parts.length ? `This deployment: ${parts.join(" · ")}.` : "";
+}
+
+/** Customer views omit enabled-ordering counts but retain important availability warnings. */
+export function customerReadinessSummary(entries: Array<{ state: ServiceState }>): string {
+  return readinessSummary(entries, true);
 }

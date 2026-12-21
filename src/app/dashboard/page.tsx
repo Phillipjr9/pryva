@@ -94,7 +94,7 @@ export default async function DashboardOverviewPage() {
             <span className="block min-w-0 text-[0.8125rem] font-semibold leading-tight text-ink group-hover:text-lav-700 sm:text-[0.8125rem]">{item.label}</span>
           </span>
           <span className="hidden truncate text-micro text-ink-3 sm:block">{item.note}</span>
-          <span className="mt-1 block break-words text-micro font-medium leading-snug text-ink-2">{SERVICE_STATE_LABEL[item.state]}</span>
+          {item.state !== "buy" && <span className="mt-1 block break-words text-micro font-medium leading-snug text-ink-2">{SERVICE_STATE_LABEL[item.state]}</span>}
         </span>
 
       </Link>
@@ -251,9 +251,9 @@ export default async function DashboardOverviewPage() {
             <span className="min-w-0 flex-1">
               <span className="block break-words text-[0.8125rem] sm:text-sm font-semibold leading-snug text-ink group-hover:text-lav-700">{otpShortcut.label}</span>
               <span className="mt-0.5 block text-micro leading-snug text-ink-3">Get a one-time code to verify your account.</span>
-              <span className="mt-1.5 inline-flex items-center gap-1.5 rounded-full bg-cream px-2 py-0.5 text-micro font-semibold text-ink-2">
+              {readiness.get("verification")?.state !== "buy" && <span className="mt-1.5 inline-flex items-center gap-1.5 rounded-full bg-cream px-2 py-0.5 text-micro font-semibold text-ink-2">
                 {SERVICE_STATE_LABEL[readiness.get("verification")?.state ?? "unavailable"]}
-              </span>
+              </span>}
             </span>
 
           </Link>}
@@ -265,9 +265,9 @@ export default async function DashboardOverviewPage() {
             <span className="min-w-0 flex-1">
               <span className="block break-words text-[0.8125rem] sm:text-sm font-semibold leading-snug text-ink group-hover:text-lav-700">{accountShortcut.label}</span>
               <span className="mt-0.5 block text-micro leading-snug text-ink-3">Buy social or email accounts · separate from the free inbox</span>
-              <span className="mt-1.5 inline-flex items-center gap-1.5 rounded-full bg-cream px-2 py-0.5 text-micro font-semibold text-ink-2">
+              {accountState !== "buy" && <span className="mt-1.5 inline-flex items-center gap-1.5 rounded-full bg-cream px-2 py-0.5 text-micro font-semibold text-ink-2">
                 {SERVICE_STATE_LABEL[accountState]}
-              </span>
+              </span>}
             </span>
 
           </Link>}

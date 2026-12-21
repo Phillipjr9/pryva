@@ -19,7 +19,7 @@ import { formatUnitCount } from "@/lib/services/service-units";
 import { explorerShortcuts, shortcutForExplorerItem } from "@/lib/services/quick-shortcuts";
 import {
 
-  readinessSummary,
+  customerReadinessSummary,
   SERVICE_STATE_LABEL,
   type ServiceReadinessEntry,
 } from "@/lib/services/service-states";
@@ -463,7 +463,7 @@ export function ServiceExplorer({
 
   const readinessById = useMemo(() => new Map(readiness.map((entry) => [entry.id, entry])), [readiness]);
   const selectedReadiness = category === "all" ? null : readinessById.get(category) ?? null;
-  const summary = readinessSummary(readiness);
+  const summary = customerReadinessSummary(readiness);
 
 
   useEffect(() => {

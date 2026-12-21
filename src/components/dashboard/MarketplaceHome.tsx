@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
 import { explorerCountry, type ExplorerFilter, type ExplorerCategory } from "@/lib/services/service-explorer";
-import { readinessSummary, type ServiceReadinessEntry } from "@/lib/services/service-states";
+import { customerReadinessSummary, type ServiceReadinessEntry } from "@/lib/services/service-states";
 import { CategorySelect } from "./CategorySelect";
 import { ServiceDirectory } from "./ServiceDirectory";
 import { SavedServices } from "./SavedServices";
@@ -42,7 +42,7 @@ export function MarketplaceHome({ hidden = [], userId, initialCountry, ranked, r
     </div>
     <section className="rounded-[1.5rem] border border-line bg-[#fffdfa] p-4 sm:p-6">
       <h2 className="font-semibold text-ink">Choose a service</h2>
-      <p className="mt-1 text-meta text-ink-3">{readinessSummary(readiness)} Labels describe setup, not current stock.</p>
+      {customerReadinessSummary(readiness) && <p className="mt-1 text-meta text-ink-3">{customerReadinessSummary(readiness)} Labels describe setup, not current stock.</p>}
       <CategorySelect hidden={hidden} category="all" readiness={readiness} chooseCategory={choose} />
       <SavedServices hidden={hidden} userId={userId} current="all" onChoose={choose} />
       {pending && <p role="status">Loading listings…</p>}
