@@ -7,6 +7,7 @@ import { users, walletTransactions } from "@/db/schema";
 import { requireUser } from "@/lib/identity/auth";
 import { formatNaira } from "@/lib/services/catalog";
 import { customerWalletDescription, walletEntryDirection, walletEntrySign } from "@/lib/payments/wallet-activity";
+import { withdrawableBalance } from "@/lib/payments/withdrawable-balance";
 import { openHolds } from "@/lib/payments/reservations";
 import { TopUpForm } from "@/components/dashboard/TopUpForm";
 import { ExportTransactionsButton } from "@/components/dashboard/ExportTransactionsButton";
@@ -53,7 +54,7 @@ export default async function WalletPage({
       .select({ value: count() })
       .from(walletTransactions)
       .where(and(eq(walletTransactions.userId, user.id), eq(walletTransactions.type, "debit"))),
-    db.select({ balance: users.walletBalance, referral: sql<number>`referral_credit_balance`, known: sql<boolean>`wallet_provenance_known` })
+    db.select({ balance: users.walletBalance, reserved: users.walletReserved, referral: sql<number>`referral_credit_balance`, known: sql<boolean>`wallet_provenance_known` })
       .from(users).where(eq(users.id, user.id)).limit(1),
   ]);
 
@@ -67,7 +68,7 @@ export default async function WalletPage({
   const spent = Number(spentRow?.value ?? 0);
   const spendCount = Number(debitCount?.value ?? 0);
   const provenanceKnown = source?.known === true && Number.isSafeInteger(source.referral) && Number.isSafeInteger(source.balance);
-  const withdrawable = provenanceKnown ? Math.max(0, source.balance - source.referral) : 0;
+  const withdrawable = source ? withdrawableBalance({ balance: source.balance, reserved: source.reserved, referral: source.referral, known: provenanceKnown }) : 0;
 
   return (
     <div className="grid min-w-0 grid-cols-1 gap-4">
@@ -80,7 +81,7 @@ export default async function WalletPage({
 
       {paystackTestMode && <p role="note" className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-[0.8125rem] leading-relaxed text-amber-900"><strong>Payment test mode.</strong> A test key cannot take real payments. Production checkout is disabled with this key; use an isolated staging database for testing.</p>}
       {!provenanceKnown && <p role="note" className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-[0.8125rem] text-amber-900">Your wallet funds need a source-of-funds review before withdrawal. Your balance remains available for eligible purchases and refunds. Contact support for help.</p>}
-      {holds.total > 0 && <p role="note" className="rounded-2xl border border-line bg-cream/70 px-4 py-3 text-[0.8125rem] leading-relaxed text-ink-2"><strong>{formatNaira(holds.total)} is held.</strong> That money is reserved for {holds.holdCount === 1 ? "an order" : "orders"} still being completed and is not available to spend again. It is charged only if the order is delivered; if it fails, the hold is released automatically and nothing leaves your wallet.{holds.review > 0 ? " Part of it is waiting on a support check." : ""}</p>}
+      {holds.total > 0 && <p role="note" className="rounded-2xl border border-line bg-cream/70 px-4 py-3 text-[0.8125rem] leading-relaxed text-ink-2"><strong>{formatNaira(holds.total)} is held.</strong> That money is reserved for {holds.holdCount === 1 ? "an order" : "orders"} still being completed and is not available to spend again. Once the outcome is confirmed, the hold can be settled or released.{holds.review > 0 ? " Part of it is waiting on a support check." : ""}</p>}
       {provenanceKnown && source.referral > 0 && <p role="note" className="rounded-2xl border border-lav-200 bg-lav-50 px-4 py-3 text-[0.8125rem] text-lav-900">{formatNaira(source.referral)} of your balance is nonwithdrawable referral credit. Withdrawable balance: {formatNaira(withdrawable)} before fees.</p>}
       <TopUpReturn key={`${params.topup ?? ""}:${params.reference ?? params.trxref ?? ""}`} status={params.topup} reference={params.reference ?? params.trxref} userId={user.id} testMode={paystackTestMode} />
 
