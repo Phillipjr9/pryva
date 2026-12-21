@@ -221,7 +221,6 @@ describe("every money route walks the pipeline", () => {
     "app/api/orders/bulk/route.ts",
     "app/api/esim/purchase/route.ts",
     "app/api/accounts/purchase/route.ts",
-    "app/api/gift-cards/order/route.ts",
     "app/api/gift-cards/purchase/route.ts",
     "app/api/boosts/order/route.ts",
   ];

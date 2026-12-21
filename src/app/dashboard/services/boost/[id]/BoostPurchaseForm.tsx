@@ -1,6 +1,9 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { ConfirmationGuide } from "@/components/purchase/ConfirmationGuide";
+import { takeSelection } from "@/lib/payments/checkout-return";
+import { useEffect, useRef, useState } from "react";
+import { WalletSummary } from "@/components/purchase/CheckoutReview";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 
@@ -23,6 +26,13 @@ export function BoostPurchaseForm({ listing, walletBalance, userId }: { listing:
   const router = useRouter();
   const [link, setLink] = useState("");
   const [quantity, setQuantity] = useState<number>(listing.min);
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      const count = takeSelection(userId)?.quantity;
+      if (count && Number.isSafeInteger(count) && count >= listing.min && (listing.max === null || count <= listing.max)) setQuantity(count);
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [userId, listing.min, listing.max]);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [receipt, setReceipt] = useState<Receipt | null>(null);
@@ -126,6 +136,7 @@ export function BoostPurchaseForm({ listing, walletBalance, userId }: { listing:
           <span className="break-all">{receipt.link}</span>. Reference <strong>{receipt.reference}</strong> ·{" "}
           {formatNaira(receipt.amount)}.
         </p>
+        <ConfirmationGuide kind="social" reference={receipt.reference} />
         {receipt.replayed && (
           <p className="mt-1 text-micro text-emerald-800">That was already placed — this is the same order, not a second charge.</p>
         )}
@@ -146,7 +157,7 @@ export function BoostPurchaseForm({ listing, walletBalance, userId }: { listing:
   }
 
   return (
-    <div className="grid gap-4 rounded-[1.5rem] border border-line bg-[#fffdfa] p-5">
+    <div className="grid gap-4 card p-4 sm:p-5">
       <div>
         <label htmlFor="boost-link" className="field-label">
           Profile or post link
@@ -185,17 +196,16 @@ export function BoostPurchaseForm({ listing, walletBalance, userId }: { listing:
         </p>
       </div>
 
+      {quantityValid && <div className="space-y-1 break-words text-meta text-ink-2">
+        <p className="font-semibold text-ink">Review order · {quantity.toLocaleString("en-NG")} {listing.tag}</p>
+        <p>Destination: {link.trim() || "Enter the destination above"}</p>
+      </div>}
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-white px-3.5 py-3">
         <span className="text-meta text-ink-2">Total</span>
         <span className="text-[1rem] font-semibold text-ink">{formatNaira(total)}</span>
       </div>
 
-      {shortfall > 0 && (
-        <p className="text-meta text-amber-800">
-          You need {formatNaira(shortfall)} more in your wallet.{" "}
-          <Link href="/dashboard/wallet" className="font-semibold underline">Top up</Link>
-        </p>
-      )}
+      {quantityValid && total > 0 && <WalletSummary resume={{ userId, path: `/dashboard/services/boost/${listing.id}`, selection: { quantity } }} balance={walletBalance} amount={total} />}
 
       {error && <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-meta font-medium text-rose-700">{error}</p>}
 

@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+vi.mock("@/lib/services/accounts/recovery-budget", () => ({ accountRecoveryBudget: async () => ({ allowed: true }) }));
+const funds = vi.hoisted(() => vi.fn(() => "10.00"));
 const runtime = vi.hoisted(() => ({
   preview: false,
   bulkaccConfigured: false,
@@ -15,6 +17,7 @@ const runtime = vi.hoisted(() => ({
   legacyListings: [] as Record<string, unknown>[],
   legacyHangs: false,
   legacyPaged: false,
+  failSecond: false,
   legacyCategories: [] as { id: number; title: string; slug: string }[],
   legacyError: null as Error | null,
   order: null as { orderCode: string } | null,
@@ -43,7 +46,8 @@ vi.mock("@/lib/providers/bulkacc", () => {
     isBulkaccConfigured: () => runtime.bulkaccConfigured,
     isAmbiguousOutcome: (error: unknown) =>
       error instanceof BulkaccError && ["ambiguous_outcome", "timeout", "bad_response"].includes(error.code),
-    readBulkaccCatalog: async () => {
+    readBulkaccCatalog: async (onPage?: (rows: typeof runtime.products, date: string) => void) => {
+      if (runtime.catalogError && runtime.failSecond) onPage?.([GMAIL], new Date().toISOString());
       runtime.calls.listAllProducts += 1;
       if (runtime.catalogHangs) await new Promise(() => {});
       if (runtime.catalogGate) await runtime.catalogGate;
@@ -84,11 +88,13 @@ vi.mock("@/lib/providers/accszone", () => {
   }
   return {
     AccsZoneError,
+    getBalance: async () => funds(),
     isAccsZoneConfigured: () => runtime.accszoneConfigured,
-    listListings: async (query: { page?: number } = {}) => {
+    listListings: async (query: { page?: number; search?: string } = {}) => {
       runtime.calls.legacyCatalog += 1;
+      if (runtime.failSecond && query.page === 2) throw new Error("rate limited");
       if (runtime.legacyHangs) await new Promise(() => {});
-      if (runtime.legacyError) throw runtime.legacyError;
+      if (runtime.legacyError && !query.search) throw runtime.legacyError;
       return {
         listings: runtime.legacyPaged ? runtime.legacyListings.slice((query.page ?? 1) - 1, query.page ?? 1) : runtime.legacyListings,
         meta: { current_page: query.page ?? 1, last_page: runtime.legacyPaged ? runtime.legacyListings.length : 1, per_page: runtime.legacyPaged ? 1 : 20, total: runtime.legacyListings.length },
@@ -160,6 +166,7 @@ beforeEach(() => {
   clearMarketplaceCatalogCache();
   runtime.preview = false;
   runtime.legacyPaged = false;
+  runtime.failSecond = false;
   runtime.bulkaccConfigured = true;
   runtime.accszoneConfigured = true;
   runtime.products = [SPOTIFY, GMAIL, SOLD_OUT];
@@ -231,10 +238,10 @@ describe("sourcing order", () => {
   it("reports the configured source and labels a healthy cold fallback as incomplete", async () => {
     expect(marketplaceSource()).toBe("primary");
 
-    runtime.bulkaccConfigured = false;
+    runtime.accszoneConfigured = false;
     expect(marketplaceSource()).toBe("fallback");
 
-    runtime.accszoneConfigured = false;
+    runtime.bulkaccConfigured = false;
     expect(marketplaceSource()).toBe("none");
     expect(isMarketplaceCatalogAvailable()).toBe(false);
     expect((await listMarketplaceListings()).listings).toEqual([]);
@@ -322,6 +329,61 @@ describe("sourcing order", () => {
     expect(filtered.listings.map((listing) => listing.slug)).toContain("p2:legacy-instagram");
   });
 
+  it("recommends stocked AccsZone offers before BulkAcc without changing routing IDs", async () => {
+    const first = await listMarketplaceListings({ perPage: 1 });
+    expect(first.listings[0].slug).toBe("p2:legacy-instagram");
+    const second = await listMarketplaceListings({ perPage: 1, page: 2 });
+    expect(second.listings[0].slug).toMatch(/^p1:/);
+  });
+
+  it("prefers stocked backup listings over sold-out AccsZone stock", async () => {
+    runtime.legacyListings[0].available_stock = 0;
+    expect((await listMarketplaceListings({ perPage: 1 })).listings[0].slug).toMatch(/^p1:/);
+  });
+
+  it("keeps backup inventory when the preferred balance cannot cover one unit", async () => {
+    funds.mockReturnValueOnce("0.43");
+    const result = await listMarketplaceListings({ perPage: 60 });
+    expect(result.listings.length).toBeGreaterThan(0);
+    expect(result.listings.every(item => item.slug.startsWith("p1:"))).toBe(true);
+  });
+
+  it.each([["Yahoo Mail", "Ymail mailbox"], ["Protonmail", "Proton Mail"], ["Dating apps", "eHarmony"], ["eHarmony", "e-Harmony"], ["EduMail", "Student .edu mailbox"], ["Dating apps", "Bumble account"], ["Facebook + Instagram", "FB + IG bundle"], ["Google Ads", "AdWords"]])("matches featured search %s before pagination", async (search, title) => {
+    runtime.legacyListings[0].title = title;
+    expect((await listMarketplaceListings({ search, perPage: 1 })).listings[0]?.title).toBe(title);
+  });
+
+  it("recovers a missing platform once without publishing incomplete results as complete", async () => {
+    runtime.legacyError = new Error("page walk failed");
+    await listMarketplaceListings({ search: "private unrecognized search" });
+    expect(runtime.calls.legacyCatalog).toBe(1);
+    for (let i = 0; i < 2; i++) {
+      const result = await listMarketplaceListings({ search: "Instagram", inStockOnly: true });
+      expect(result.partial).toBe(true);
+      expect(result.listings[0].slug).toBe("p2:legacy-instagram");
+    }
+    expect(runtime.calls.legacyCatalog).toBe(2);
+  });
+
+  it("keeps a validated first page explicitly partial when page two fails without a backup", async () => {
+    runtime.bulkaccConfigured = false;
+    runtime.legacyPaged = runtime.failSecond = true;
+    runtime.legacyListings.push({ ...runtime.legacyListings[0], id: 8, slug: "second-page" });
+    const result = await listMarketplaceListings();
+    expect(result).toMatchObject({ partial: true, stale: true, listings: [{ slug: "p2:legacy-instagram" }] });
+    expect((await listMarketplaceCategories()).partial).toBe(true);
+  });
+
+  it("rescues both first pages without placing orders when both walks fail", async () => {
+    runtime.legacyPaged = runtime.failSecond = true;
+    runtime.catalogError = new Error("second page unavailable");
+    runtime.legacyListings.push({ ...runtime.legacyListings[0], id: 8, slug: "second-page" });
+    const result = await listMarketplaceListings();
+    expect(result).toMatchObject({ partial: true, stale: true });
+    expect(result.listings.map(row => row.slug).sort()).toEqual([`p1:${GMAIL.code}`, "p2:legacy-instagram"]);
+    expect(runtime.calls).toMatchObject({ createOrder: 0, purchase: 0 });
+  });
+
   it("walks all secondary pages before shared filtering and pagination", async () => {
     runtime.legacyPaged = true;
     runtime.legacyListings.push({ ...runtime.legacyListings[0], id: 8, slug: "facebook-second-page", title: "Facebook aged account", category: { id: 2, title: "Facebook", slug: "facebook" } });
@@ -342,8 +404,8 @@ describe("sourcing order", () => {
 
   it("sorts the entire combined catalogue by Naira selling price before slicing pages", async () => {
     const sellingPrice = vi.fn(async (listing: { slug: string }) => listing.slug === "p1:300004" ? 10 : listing.slug === "p2:legacy-instagram" ? 20 : 500);
-    const first = await listMarketplaceListings({ perPage: 1, page: 1, sellingPrice });
-    const second = await listMarketplaceListings({ perPage: 1, page: 2, sellingPrice });
+    const first = await listMarketplaceListings({ perPage: 1, page: 1, sort: "total_price", sellingPrice });
+    const second = await listMarketplaceListings({ perPage: 1, page: 2, sort: "total_price", sellingPrice });
     expect(first.listings[0].slug).toBe("p1:300004");
     expect(second.listings[0].slug).toBe("p2:legacy-instagram");
     expect(first.meta.total).toBe(second.meta.total);
@@ -359,6 +421,21 @@ describe("sourcing order", () => {
     expect(result.partial).toBe(false);
     expect(result.listings.some((listing) => listing.slug.startsWith("p1:"))).toBe(true);
     expect(result.listings.some((listing) => listing.slug.startsWith("p2:"))).toBe(true);
+  });
+
+  it("keeps the last partial catalogue when the remaining supplier goes offline", async () => {
+    vi.useFakeTimers();
+    try {
+      runtime.catalogError = new Error("offline");
+      const first = await listMarketplaceListings();
+      expect(first.partial).toBe(true);
+      runtime.legacyError = new Error("offline");
+      await vi.advanceTimersByTimeAsync(30_001);
+      const degraded = await listMarketplaceListings();
+      expect(degraded).toMatchObject({ partial: true, stale: true, checkedAt: first.checkedAt,
+        listings: [{ slug: "p2:legacy-instagram" }] });
+      expect(runtime.calls).toMatchObject({ listAllProducts: 2, legacyCatalog: 2, purchase: 0, createOrder: 0 });
+    } finally { vi.useRealTimers(); }
   });
 
   it("keeps the warm shared snapshot stale when a local fallback cannot refresh", async () => {
@@ -578,6 +655,22 @@ describe("buying", () => {
     expect(error).toBeInstanceOf(MarketplaceError);
     expect(error).toMatchObject({ ambiguous: true });
     expect(runtime.calls.createOrder).toBe(1);
+  });
+
+  it("checkpoints the paid reference before reading credentials and retains it on read failure", async () => {
+    const listing = await getMarketplaceListing("p1:300004");
+    const saved = vi.fn(async (_code: string) => {});
+    const provider = await import("@/lib/providers/bulkacc");
+    const read = vi.spyOn(provider, "getOrderAccounts").mockRejectedValueOnce(new Error("offline"));
+    try {
+      const purchase = await purchaseMarketplaceListing({ listing, quantity:1, clientReference:"r",
+        onOrderCreated: saved });
+      expect(saved).toHaveBeenCalledWith("3120240416094425327");
+      expect(saved.mock.invocationCallOrder[0]).toBeLessThan(read.mock.invocationCallOrder[0]);
+      expect(purchase.accounts).toEqual([]);
+      expect(purchase.supplierOrder).toBe("3120240416094425327");
+      expect(runtime.calls.createOrder).toBe(1);
+    } finally { read.mockRestore(); }
   });
 
   it("keeps the order code when credentials cannot be read yet", async () => {

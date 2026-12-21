@@ -1,3 +1,6 @@
+import { accountStockStatus } from "@/lib/services/accounts/stock";
+import { guardCatalogue } from "@/lib/platform/catalogue-guard";
+import { hiddenResponse, storefrontHidden } from "@/lib/services/storefront";
 import { NextRequest, NextResponse } from "next/server";
 import {
   labelId,
@@ -28,6 +31,9 @@ const ALLOWED_SORTS = new Set(["sort_key", "total_price", "available_stock", "ti
  * label.
  */
 export async function GET(request: NextRequest) {
+  const refusal = await guardCatalogue(request);
+  if (refusal) return refusal;
+  if ((await storefrontHidden()).includes("accounts")) return hiddenResponse();
   if (!isMarketplaceCatalogAvailable()) {
     return NextResponse.json({ configured: false, listings: [], meta: null }, { headers: { "Cache-Control": "no-store" } });
   }
@@ -39,13 +45,13 @@ export async function GET(request: NextRequest) {
     return Number.isInteger(parsed) && parsed > 0 ? parsed : undefined;
   };
 
-  const sortParam = params.get("sort") ?? "total_price";
+  const sortParam = params.get("sort") ?? "sort_key";
   const query: ListingQuery = {
     inStockOnly: params.get("inStock") === "true",
     categoryId: toPositiveInt(params.get("categoryId")),
     subcategoryId: toPositiveInt(params.get("subcategoryId")),
     search: params.get("search")?.trim().slice(0, 80) || undefined,
-    sort: (ALLOWED_SORTS.has(sortParam) ? sortParam : "total_price") as ListingQuery["sort"],
+    sort: (ALLOWED_SORTS.has(sortParam) ? sortParam : "sort_key") as ListingQuery["sort"],
     direction: params.get("direction") === "desc" ? "desc" : "asc",
     page: toPositiveInt(params.get("page")) ?? 1,
   };
@@ -69,6 +75,7 @@ export async function GET(request: NextRequest) {
     const priced = await Promise.all(
       listings.map(async (listing) => {
         const breakdown = await priceFor(listing);
+        const inventory = accountStockStatus(listing);
 
         return {
           id: labelId(listing.slug),
@@ -86,7 +93,7 @@ export async function GET(request: NextRequest) {
           available: listing.available,
           fulfilment: listing.fulfilment,
           // API stock must cover the minimum basket; unknown is not buyable.
-          purchasable: checkoutEnabled && listing.available && listing.stock !== null && listing.stock >= listing.minQuantity,
+          purchasable: checkoutEnabled && breakdown.fxSource !== "fallback" && (inventory === "ready" || inventory === "lastBasket"),
         };
       }),
     );

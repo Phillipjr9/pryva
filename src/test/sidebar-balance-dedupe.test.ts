@@ -18,7 +18,7 @@ const shell = readFileSync(join(root, "components/dashboard/DashboardShell.tsx")
 describe("sidebar", () => {
   it("shows the balance once", () => {
     // Rendered, not merely interpolated into an aria-label.
-    const rendered = [...shell.matchAll(/^\s*\{formatNaira\(user\.walletBalance\)\}\s*$/gm)].length;
+    const rendered = [...shell.matchAll(/^\s*\{maskBalance \? "••••••" : formatNaira\(user\.walletBalance\)\}\s*$/gm)].length;
     expect(rendered).toBe(1);
     expect(shell).not.toContain("Wallet balance</p>");
     expect(shell).not.toContain("Top up wallet");
@@ -26,7 +26,7 @@ describe("sidebar", () => {
 
   it("keeps the balance where it is reachable from every page", () => {
     // The top-bar chip: one link to the wallet, labelled for screen readers.
-    expect(shell).toContain("aria-label={`Wallet balance ${formatNaira(user.walletBalance)}");
+    expect(shell).toContain("aria-label={maskBalance ? \"Open wallet\" : `Wallet balance ${formatNaira(user.walletBalance)}");
     expect(shell).toContain('href="/dashboard/wallet"');
   });
 

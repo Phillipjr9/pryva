@@ -75,8 +75,8 @@ export async function POST(request: NextRequest) {
           status: "failed",
           error:
             result.providerStatus === "reversed"
-              ? "Paystack reports that this payment was reversed. Check your wallet history or contact support with the reference."
-              : "Paystack reports that this payment failed. Check your wallet history or contact support with the reference before paying again.",
+              ? "The payment provider reports that this payment was reversed. Check your wallet history or contact support with the reference."
+              : "The payment provider reports that this payment failed. Check your wallet history or contact support with the reference before paying again.",
         }, { status: 402 });
       case "pending":
         return NextResponse.json({

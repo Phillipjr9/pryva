@@ -1,21 +1,25 @@
 "use client";
+import { PopularPlatforms } from "@/components/PopularPlatforms";
+import { ListingArtwork } from "@/components/dashboard/ListingArtwork";
+import { visibleItem } from "@/lib/services/visibility";
 
 import { useEffect, useMemo, useState } from "react";
+import { CategorySelect } from "./CategorySelect";
+import { ServiceDirectory } from "./ServiceDirectory";
+import { SavedServices } from "./SavedServices";
 import Link from "next/link";
-import { DataPlansForm } from "@/app/dashboard/data/DataPlansForm";
 import { DigitalCategoryPicker } from "@/components/dashboard/DigitalCategoryPicker";
 import { useLiveServiceExplorer, type LiveState } from "@/components/dashboard/useLiveServiceExplorer";
 import { useDigitalExplorer } from "@/components/dashboard/useDigitalExplorer";
 import { QuickShortcuts, type QuickShortcut } from "@/components/QuickShortcuts";
 import { CountrySelector } from "@/components/dashboard/CountrySelector";
-import { UnitsStatus } from "@/components/dashboard/UnitsStatus";
 
 import { formatNaira } from "@/lib/services/catalog";
 import { formatUnitCount } from "@/lib/services/service-units";
 import { explorerShortcuts, shortcutForExplorerItem } from "@/lib/services/quick-shortcuts";
 import {
-  orderByReadiness,
-  readinessSummary,
+
+  customerReadinessSummary,
   SERVICE_STATE_LABEL,
   type ServiceReadinessEntry,
 } from "@/lib/services/service-states";
@@ -56,28 +60,6 @@ const NUMBER_TAGS = ["Single use", "Rental", "Bundle"];
 const DATA_TAGS = ["MTN", "Airtel", "Glo", "9mobile"];
 
 /** Group related services in the compact category picker. */
-const SERVICE_CATEGORY_GROUPS: ReadonlyArray<{
-  id: string;
-  label: string;
-  categories: readonly ExplorerCategory[];
-}> = [
-  {
-    id: "connectivity",
-    label: "Phone & connectivity",
-    categories: ["numbers", "verification", "esim", "data", "proxies"],
-  },
-  {
-    id: "digital-products",
-    label: "Digital products & accounts",
-    categories: ["accounts", "subscriptions", "games", "topups", "gift-cards", "prepaid"],
-  },
-  {
-    id: "growth-tools",
-    label: "Growth & everyday tools",
-    categories: ["social", "email", "tools"],
-  },
-];
-
 const POPULAR_COUNTRIES = [
   { code: "ng", name: "Nigeria", desc: "Local numbers & data" },
   { code: "us", name: "United States", desc: "US numbers & proxies" },
@@ -86,65 +68,48 @@ const POPULAR_COUNTRIES = [
   { code: "gh", name: "Ghana", desc: "Regional African plans" },
 ];
 
-export function ServiceCard({ item, countryName }: { item: ExplorerItem; countryName: string }) {
+export function ServiceCard({ item, countryName, demo = false }: { item: ExplorerItem; countryName: string; demo?: boolean }) {
   const coverage = item.source === "live"
       ? (item.coverage === "catalog-country" ? `Reported region: ${countryName}` : item.coverage === "unconfirmed" ? "Country coverage unconfirmed" : "Not country-specific")
       : item.coverage === "catalog-country" ? `Catalog region: ${countryName}` : item.coverage === "unconfirmed" ? "Country coverage unconfirmed" : "Not filtered by country";
-  const noAction = item.orderingPaused ? "Ordering paused" : item.category === "verification" && item.source === "live"
+  const noAction = demo ? "Preview only" : item.orderingPaused ? "Ordering paused" : item.category === "verification" && item.source === "live"
     ? "Purchasing locked"
     : item.source === "live" ? "Ordering paused" : "Not available";
-  const action = item.action;
+  const soldOut = item.stock === 0 && item.source === "live";
+  const action = soldOut || item.orderingPaused ? null : item.action;
+  const disabledLabel = soldOut ? "Out of stock" : noAction;
+  const kind = item.category === "verification" ? "Single-use SMS" : item.tag === "Rental" ? "Number rental" : item.tag;
   const price = item.price;
   const sourceLabel = item.source === "live" ? "Live listing" : item.source === "tool" ? "Tool" : "Catalog";
-  const sourceTone = item.source === "live"
-    ? "border border-emerald-200 bg-emerald-50 text-emerald-800"
-    : item.source === "tool"
-    ? "border border-indigo-200 bg-indigo-50 text-indigo-700"
-    : "border border-line bg-cream-2 text-ink-2";
   const priceLine = price !== null
     ? `${item.source === "live" ? "Indicative" : "Listed"} ${item.priceFrom ? "from " : "price "}${formatNaira(price)}`
-    : item.category === "verification" && item.source === "live"
-      ? "Purchasing locked"
-      : item.category === "esim" && item.source === "live" ? "Price unavailable" : "See details";
+    : action ? "See details" : "Price unavailable";
 
-  /* A single text-first card keeps the name, source and action readable on
-     phones without duplicating the listing for different breakpoints. */
   return (
-    <article className="group flex min-w-0 flex-col items-stretch gap-2.5 rounded-xl border border-line bg-white p-2.5 shadow-xs transition-all duration-200 hover:border-lav-300 sm:h-full sm:gap-0 sm:rounded-2xl sm:p-4 sm:hover:-translate-y-0.5 sm:hover:shadow-md">
-      <div className="min-w-0 flex-1">
-        <div className="flex min-w-0 items-start justify-between gap-2">
-          <h3 className="min-w-0 break-words text-[0.875rem] font-semibold leading-snug text-ink sm:whitespace-normal sm:text-[0.9375rem]">{item.name}</h3>
-          <span className={`inline-flex shrink-0 rounded-full px-2.5 py-1 text-micro font-bold uppercase tracking-[0.08em] ${sourceTone}`}>
-            {sourceLabel}
-          </span>
+    <article className="offer-card flex min-w-0 flex-col gap-3 rounded-2xl border border-line bg-white p-3 shadow-xs [overflow-wrap:anywhere] sm:p-4">
+      <div className="min-w-0 flex-1 break-words">
+        <div className="flex flex-wrap items-center justify-between gap-1 text-micro font-medium">
+          <span className="text-lav-700">{kind}</span>
+          <span className="text-ink-3">{sourceLabel}</span>
         </div>
-        {/* One price line for every width: a phone needs the same figures as a
-            desktop, and a second hidden copy would be read out twice. */}
-        <p className="mt-0.5 break-words text-micro text-ink-3">
-          <span className="capitalize">{item.tag}</span>
-          {" · "}
-          <span>{priceLine}</span>
-        </p>
-        {/* OTP stock is the live count for this app's selected pool. Keep it
-            visible on phones too; hiding UnitsStatus at the mobile breakpoint made
-            a live listing look empty even when the count was positive. */}
-        {item.category === "verification" && item.source === "live" && (
-          <p className="mt-0.5 break-words text-micro text-ink-3 sm:hidden">
-            <span className="font-semibold">Stocks left:</span> {formatUnitCount(item.stock, "Not reported")}
-          </p>
-        )}
-        <p className="mt-1 hidden text-meta text-ink-3 sm:block">{item.description}</p>
-        {/* Variants of one product differ by refill and order bounds, so a phone
-            needs that line as much as a desktop does — one node, not two. */}
-        <p className="mt-0.5 break-words text-micro leading-relaxed text-ink-3 sm:mt-3">{item.detail ?? coverage}</p>
+        <div className="mt-2 flex min-w-0 items-center gap-2.5">
+          <ListingArtwork artwork={item.artwork} name={item.name} />
+          <h3 className="min-w-0 text-sm font-semibold leading-snug text-ink sm:text-base">{item.name}</h3>
+        </div>
+        {item.description !== item.name && item.description !== kind && <p className="mt-1 text-meta text-ink-2">{item.description}</p>}
+        <p className="mt-1 text-meta text-ink-3">{item.detail ?? coverage}</p>
       </div>
-      <div className="w-full sm:mt-auto sm:pt-3">
-        <div className="hidden sm:mt-2 sm:block"><UnitsStatus stock={item.stock} owned={item.myUnits} /></div>
+      <div className="w-full border-t border-line pt-3 tabular-nums">
+        <p className="break-words text-sm font-semibold text-ink">{priceLine}</p>
+        {item.source !== "tool" && <p className="mt-1 text-meta text-ink-2">
+          <span>Stock: </span><span>{formatUnitCount(item.stock, "Not reported")}</span>
+        </p>}
         {action ? (
           <Link
+            prefetch={false}
             href={action.href}
             aria-label={action.label}
-            className="flex min-h-11 w-full items-center justify-center rounded-xl border border-lav-200 bg-lav-50 px-2.5 py-2 text-center text-micro font-semibold leading-snug text-lav-800 [overflow-wrap:anywhere] transition-colors hover:border-lav-400 hover:bg-lav-100 sm:mt-3 sm:min-h-10 sm:w-full sm:px-3 sm:text-meta"
+            className="flex min-h-11 w-full items-center justify-center rounded-xl border border-lav-200 bg-lav-50 px-2.5 py-2 text-center text-micro font-semibold leading-snug text-lav-800 [overflow-wrap:anywhere] transition-colors hover:border-lav-400 hover:bg-lav-100 mt-3 sm:min-h-11 sm:w-full sm:px-3 sm:text-meta"
           >
             <span>{action.label}</span>
 
@@ -153,11 +118,11 @@ export function ServiceCard({ item, countryName }: { item: ExplorerItem; country
           <button
             type="button"
             disabled
-            aria-label={noAction}
-            title={noAction}
-            className="flex min-h-11 w-full items-center justify-center rounded-xl border border-line bg-cream/60 px-2.5 py-2 text-center text-micro font-semibold leading-snug text-ink-3 [overflow-wrap:anywhere] disabled:cursor-not-allowed sm:mt-3 sm:min-h-10 sm:w-full sm:px-3 sm:text-meta"
+            aria-label={disabledLabel}
+            title={disabledLabel}
+            className="flex min-h-11 w-full items-center justify-center rounded-xl border border-line bg-cream/60 px-2.5 py-2 text-center text-micro font-semibold leading-snug text-ink-3 [overflow-wrap:anywhere] disabled:cursor-not-allowed mt-3 sm:min-h-11 sm:w-full sm:px-3 sm:text-meta"
           >
-            <span>{noAction}</span>
+            <span>{disabledLabel}</span>
 
           </button>
         )}
@@ -182,11 +147,12 @@ function numberPlansOffer(item: ExplorerItem, countryCode: string): ExplorerItem
   }
 }
 
-/** The verification feed is also the app-specific part of Number plans. Keep
+/** The verification feed is also the app-specific part of Virtual numbers & rentals. Keep
  * its status separate from rentals and retain every offer's own checkout link. */
 function NumberAppOffers({
-  countryName, countryCode, feed, pending, search, shortcutKey, retryBlocked, onRetry,
+  demo, countryName, countryCode, feed, pending, search, shortcutKey, retryBlocked, onRetry,
 }: {
+  demo: boolean;
   countryName: string;
   countryCode: string;
   feed: LiveState | null;
@@ -240,7 +206,7 @@ function NumberAppOffers({
         {feed?.fetchedAt && <p>Apps checked: <time dateTime={feed.fetchedAt}>{new Date(feed.fetchedAt).toISOString().replace("T", " ").replace(/\.\d{3}Z$/, " UTC")}</time></p>}
         {!pending && retryable && <button type="button" onClick={onRetry} disabled={retryBlocked} className="mt-1 font-semibold text-lav-700 underline disabled:opacity-50">Retry apps</button>}
       </div>
-      <div className="mt-3 grid gap-2">
+      <div className="mt-3 grid grid-cols-1 gap-2">
         {groups.slice(0, visible).map((group, index) => {
           const open = openGroups.get(group.key) ?? (index === 0 || !!search.trim());
           const limit = visibleOffers.get(group.key) ?? PAGE_SIZE;
@@ -250,7 +216,7 @@ function NumberAppOffers({
               <h4 className="m-0">
                 <button type="button" aria-expanded={open} aria-controls={open ? panelId : undefined}
                   onClick={() => setOpenGroups((current) => new Map(current).set(group.key, !open))}
-                  className="flex w-full items-center gap-2.5 px-3 py-2.5 text-left hover:bg-cream/60 focus:outline-none focus-visible:ring-2 focus-visible:ring-lav-400">
+                  className="offer-toggle flex w-full items-center gap-2.5 px-3 py-2.5 text-left hover:bg-cream/60 focus:outline-none focus-visible:ring-2 focus-visible:ring-lav-400">
                   <span className="min-w-0 flex-1 break-words font-semibold text-ink">{group.name}</span>
                   <span className="shrink-0 text-micro text-ink-3">{group.items.length} {group.items.length === 1 ? "option" : "options"}</span>
                   <span className="shrink-0 text-micro font-semibold text-lav-700">{open ? "Hide" : "Show"}</span>
@@ -258,7 +224,7 @@ function NumberAppOffers({
               </h4>
               {open && <div id={panelId} className="border-t border-line p-2.5">
                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
-                  {group.items.slice(0, limit).map((item) => <ServiceCard key={item.id} item={numberPlansOffer(item, countryCode)} countryName={countryName} />)}
+                  {group.items.slice(0, limit).map((item) => <ServiceCard demo={demo} key={item.id} item={numberPlansOffer(item, countryCode)} countryName={countryName} />)}
                 </div>
                 {limit < group.items.length && <button type="button" onClick={() => setVisibleOffers((current) => new Map(current).set(group.key, limit + PAGE_SIZE))}
                   className="mt-3 rounded-full border border-line px-3 py-2 text-micro font-semibold text-ink-2">More options for {group.name} ({group.items.length - limit} remaining)</button>}
@@ -341,8 +307,14 @@ function resolveExplorerCountry(initialCountry: string | null) {
 }
 
 export function ServiceExplorer({
+  initialSearch = "",
+  initialBrowseAll = false,
+  topCategories,
+  userId,
   initialCountry,
   initialCategory,
+  hidden = [],
+  initialRentals = false,
   rejectedCountry = null,
   rejectedCategory = null,
   readiness = [],
@@ -350,8 +322,14 @@ export function ServiceExplorer({
   reviewedItems = [],
   enableDigitalCatalogue = false,
 }: {
+  initialSearch?: string;
+  initialBrowseAll?: boolean;
+  topCategories?: ExplorerCategory[];
+  userId?: string;
   initialCountry: string | null;
   initialCategory: string | null;
+  hidden?: string[];
+  initialRentals?: boolean;
   /** Link values the server could not honour, echoed so the reset is visible. */
   rejectedCountry?: string | null;
   rejectedCategory?: string | null;
@@ -371,21 +349,32 @@ export function ServiceExplorer({
   const [country, setCountry] = useState(() => explorerCountry(initialCountry)?.code ?? "ng");
   const [countryReady, setCountryReady] = useState(() => !!explorerCountry(initialCountry));
   const [category, setCategory] = useState<ExplorerFilter>(() => explorerCategory(initialCategory));
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useState(initialSearch);
   // Keep the catalogue's current query while a shortcut filters loaded items.
   // This avoids restarting paginated reads or losing an existing search page.
   const [quickSelection, setQuickSelection] = useState<(QuickShortcut & { catalogueSearch: string }) | null>(null);
-  const [tag, setTag] = useState("all");
+  const [tag, setTag] = useState(initialRentals && category === "numbers" ? "Rental" : "all");
   const [visible, setVisible] = useState(PAGE_SIZE);
   const [platformOpen, setPlatformOpen] = useState<Record<string, boolean>>({});
   const [groupVisible, setGroupVisible] = useState<Record<string, number>>({});
+  const [submittedSearch, setSubmittedSearch] = useState(initialSearch);
+  const liveQuery = submittedSearch && search.trim() === submittedSearch ? submittedSearch : "";
+  const [browseAll, setBrowseAll] = useState(initialBrowseAll);
+  const directory = category === "all" && topCategories !== undefined && !browseAll;
+  const demo = readiness.some(entry => entry.state === "demo");
+  const popular = category === "social" ? "social" : category === "verification" || (category === "numbers" && !initialRentals && !hidden.includes("verification")) ? "verification" : null;
+  const phone = category === "numbers" || category === "verification";
+  const shop = category !== "all" && topCategories !== undefined;
+  const showDigital = enableDigitalCatalogue && !phone && !["social", "email", "tools", "proxies"].includes(category);
+  const disconnected = category === "verification" && !demo && readiness.some(entry => entry.id === category && entry.state === "unavailable");
+  const loadFeeds = countryReady && category !== "data" && !directory && !disconnected;
   const [liveRevision, setLiveRevision] = useState(0);
-  const liveState = useLiveServiceExplorer(country, liveRevision, category === "esim" && allEsimDestinations, category, countryReady && category !== "data");
+  const liveState = useLiveServiceExplorer(country, liveRevision, category === "esim" && allEsimDestinations, category, loadFeeds, liveQuery);
   const [stockOnly, setStockOnly] = useState(true);
   const selectedCountry = explorerCountry(country);
   const selectedCategory = EXPLORER_CATEGORIES.find((entry) => entry.id === category);
   const [subcategory, setSubcategory] = useState<{ id: string; name: string; root?: string } | null>(null);
-  const digital = useDigitalExplorer(enableDigitalCatalogue && countryReady && category !== "data", category, quickSelection?.catalogueSearch ?? search, stockOnly, subcategory);
+  const digital = useDigitalExplorer(showDigital && loadFeeds, category, quickSelection?.catalogueSearch ?? search, stockOnly, subcategory);
   const items = useMemo(() => {
     const base = subcategory ? [] : buildServiceExplorer(country);
     // Retain the feed's category metadata, but prefer the reviewed checkout for
@@ -399,15 +388,15 @@ export function ServiceExplorer({
     return mergeExplorerSources([
       !subcategory && liveState?.country === country ? liveState.items : [], base, catalogue,
       subcategory ? [] : reviewedItems.filter((item) => !loadedIds.has(item.id)),
-    ]);
-  }, [country, liveState, digital.items, reviewedItems, subcategory]);
+    ]).filter(item => visibleItem(hidden, item));
+  }, [country, liveState, digital.items, reviewedItems, subcategory, hidden]);
   // An unresolved or failed verification feed is not a zero-stock result. The
   // hook can be null for the first render or immediately after a country switch.
   const verificationPending = category === "verification" && !!selectedCountry && (!liveState || liveState.country !== country || liveState.loading);
   const verificationUnavailable = category === "verification" && !verificationPending && !!liveState &&
     (!liveState.live || liveState.failed || liveState.partial);
-  const appFeed = liveState?.verificationFeed ?? null;
-  const numberAppsPending = category === "numbers" && (!liveState || !appFeed || liveState.verificationLoading);
+  const appFeed = hidden.includes("verification") ? null : liveState?.verificationFeed ?? null;
+  const numberAppsPending = !hidden.includes("verification") && category === "numbers" && (!liveState || !appFeed || liveState.verificationLoading);
   const numberAppsUnconfirmed = category === "numbers" && !!appFeed && (!appFeed.live || appFeed.failed || appFeed.partial);
 
   // Only actual, settled live feeds can contribute app shortcuts. In particular,
@@ -433,6 +422,7 @@ export function ServiceExplorer({
   }, [items, category, numberAppsPending, appFeed, shortcutLiveIds]);
   const filtered = useMemo(() => {
     const matches = filterExplorerItems(items, category, quickSelection ? "" : search, tag);
+    if (category === "numbers" && tag === "all") matches.sort((a, b) => Number(b.tag === "Rental") - Number(a.tag === "Rental"));
     return quickSelection ? matches.filter((item) => (item.source !== "live" || shortcutLiveIds.has(item.id)) && shortcutForExplorerItem(item)?.key === quickSelection.key) : matches;
   }, [items, category, search, tag, quickSelection, shortcutLiveIds]);
   /**
@@ -455,34 +445,25 @@ export function ServiceExplorer({
   // A search or a type filter must reveal its own matches, so filtering opens
   // every section regardless of what was collapsed while browsing.
   const filtering = search.trim().length > 0 || tag !== "all";
+  function chooseType(type: string) {
+    if (category === "numbers" && (quickSelection || liveQuery) && type !== "all" && type !== "Single use") clearQuickSelection();
+    setTag(type);
+    setVisible(PAGE_SIZE);
+  }
+
   const tags = category === "verification"
     ? VERIFICATION_TAGS
     : category === "social"
     ? SOCIAL_TAGS
     : category === "numbers"
-    ? NUMBER_TAGS
+    ? hidden.includes("verification") ? ["Rental"] : NUMBER_TAGS
     : category === "data"
     ? DATA_TAGS
     : [];
 
   const readinessById = useMemo(() => new Map(readiness.map((entry) => [entry.id, entry])), [readiness]);
   const selectedReadiness = category === "all" ? null : readinessById.get(category) ?? null;
-  // Categories a customer can act on come first; ties keep the catalogue order.
-  // The constant itself is untouched, so links and tests stay stable.
-  const orderedCategories = useMemo(() => {
-    // Ordering is derived here as well as on the server: the prop arrives
-    // sorted, but a component that reorders silently when handed a different
-    // array is one refactor away from putting an unconnected category first.
-    const entries = EXPLORER_CATEGORIES.map((entry) => ({
-      entry,
-      state: readinessById.get(entry.id)?.state ?? ("unavailable" as const),
-      known: readinessById.has(entry.id),
-    }));
-    const known = orderByReadiness(entries.filter((item) => item.known)).map((item) => item.entry);
-    const unknown = entries.filter((item) => !item.known).map((item) => item.entry);
-    return [...known, ...unknown];
-  }, [readinessById]);
-  const summary = readinessSummary(readiness);
+  const summary = customerReadinessSummary(readiness);
 
 
   useEffect(() => {
@@ -505,6 +486,7 @@ export function ServiceExplorer({
   // Handle browser back/forward when a history entry from another page is restored.
   useEffect(() => {
     function restoreSelection() {
+      setBrowseAll(false);
       const params = new URLSearchParams(window.location.search);
       setCountry(explorerCountry(params.get("country"))?.code ?? resolveExplorerCountry(null));
       setSubcategory(null);
@@ -532,7 +514,9 @@ export function ServiceExplorer({
   }
 
   function chooseCategory(next: ExplorerFilter) {
+    setBrowseAll(false);
     setSubcategory(null);
+    setSubmittedSearch("");
     setCategory(next);
     setTag("all");
     setSearch("");
@@ -544,6 +528,7 @@ export function ServiceExplorer({
   function clearQuickSelection() {
     setQuickSelection(null);
     setSearch("");
+    setSubmittedSearch("");
     setVisible(PAGE_SIZE);
   }
 
@@ -558,6 +543,17 @@ export function ServiceExplorer({
     setVisible(PAGE_SIZE);
   }
 
+  const shortcuts = <QuickShortcuts
+              key={`${country}:${category}:${subcategory?.id ?? ""}`}
+              label="Quick app and product shortcuts"
+              title={category === "numbers" || category === "verification" ? "Find an app:" : category === "social" ? "Find a platform:" : category === "email" ? "Find an app or provider:" : "Find an app or product:"}
+              description="These shortcuts filter loaded listings, which may be incomplete or out of date. Check stock, region and checkout on each offer."
+              options={quickChoices}
+              selected={quickSelection?.key ?? null}
+              onSelect={chooseShortcut}
+              onClear={clearQuickSelection}
+            />;
+
   const rejectedNotice = rejectedCountry || rejectedCategory ? (
     <p role="status" className="flex items-start gap-2 rounded-2xl border border-amber-200 bg-amber-50/80 px-4 py-3 text-meta leading-relaxed text-amber-900">
 
@@ -571,77 +567,52 @@ export function ServiceExplorer({
   ) : null;
   if (!countryReady) return <div className="grid gap-4">{rejectedNotice}<p role="status" className="text-meta text-ink-2">Restoring your country selection…</p></div>;
 
-  if (category === "data") return <div className="grid gap-5">
+  const savedServices = userId && <SavedServices hidden={hidden} key={userId} userId={userId} current={category} onChoose={chooseCategory} />;
+  if (directory) return <div>
     {rejectedNotice}
-    <div>
-      <h1 className="text-[1.6rem] font-semibold text-ink">Mobile data &amp; airtime</h1>
-      <p className="mt-2 text-meta text-ink-2">Browse current Nigerian data bundles by network, lowest published price first. Airtime listings are not connected yet. Purchases are not available from this catalogue yet.</p>
-    </div>
-    <button type="button" onClick={() => chooseCategory("all")} className="w-fit text-meta font-semibold text-lav-700 underline">Back to all services</button>
-    {selectedReadiness && selectedReadiness.state !== "buy" && selectedReadiness.state !== "free" ? (
-      <div role="note" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-white px-3.5 py-2.5 text-meta text-ink-2">
-        <span>{selectedReadiness.detail}</span>
-        <Link href={`/dashboard/support#ask=${encodeURIComponent(`When will ${selectedReadiness.label} be available to order?`)}`} className="shrink-0 font-semibold text-lav-700 underline underline-offset-2">Ask about it</Link>
-      </div>
-    ) : null}
-    <DataPlansForm />
+    <h1 className="text-2xl font-semibold tracking-tight">Marketplace</h1>
+    <ServiceDirectory hidden={hidden} ranked={topCategories} readiness={readiness} choose={chooseCategory} browse={() => setBrowseAll(true)} />
+    {savedServices}
   </div>;
 
   return (
-    <div className="grid gap-4">
+    <div className="grid min-w-0 grid-cols-1 gap-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <p className="text-micro font-bold uppercase tracking-[0.16em] text-lav-700">Explore PryvaLogs</p>
-          <h1 className="mt-1 text-[1.6rem] font-semibold leading-tight text-ink sm:text-[1.9rem]">{selectedCategory?.label ?? "Marketplace"}</h1>
-          <p className="mt-1.5 max-w-2xl text-[0.8125rem] leading-relaxed text-ink-2">{selectedCategory ? `${selectedCategory.description}. Check each listing for availability and any location requirements.` : "Choose a service, then browse its offers. Location and checkout requirements vary by service."}</p>
+          <h1 className="mt-1 text-[1.375rem] font-semibold leading-tight text-ink sm:text-[1.9rem]">{category === "topups" && hidden.includes("stars") ? "Digital top-ups" : selectedCategory?.label ?? "Marketplace"}</h1>
+          <p className="mt-1 text-meta text-ink-2">{phone ? category === "verification" ? "Receive one SMS code for the app you choose." : "Choose a number plan or rental duration." : selectedCategory?.description ?? "Choose a service to see available offers."}</p>
         </div>
-        <Link href="/dashboard/orders" className="inline-flex items-center gap-1 text-meta font-semibold text-lav-700 hover:underline">My orders </Link>
+        <Link prefetch={false} href="/dashboard/orders" className="inline-flex items-center gap-1 text-meta font-semibold text-lav-700 hover:underline">My orders </Link>
       </div>
 
       {rejectedNotice}
 
+      {phone || shop ? (
+        <button type="button" className="w-fit text-meta font-semibold text-lav-700" onClick={() => chooseCategory("all")}>← All services</button>
+      ) : (
       <section aria-labelledby="categories-title" className="rounded-[1.5rem] border border-line bg-[#fffdfa] p-4 sm:p-6">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <p className="text-micro font-bold uppercase tracking-[0.16em] text-lav-700">Step 01</p>
-            <h2 id="categories-title" className="mt-1 text-[1rem] font-semibold text-ink">Choose a service</h2>
+        <div className="grid items-start gap-3 md:grid-cols-2">
+          <div className="min-w-0">
+            <h2 id="categories-title" className={selectedCategory ? "sr-only" : "font-semibold text-ink"}>Choose a service</h2>
+            <CategorySelect hidden={hidden} category={category} readiness={readiness} chooseCategory={chooseCategory} />
           </div>
-          {selectedCountry && <span className="inline-flex items-center gap-2 rounded-full border border-line bg-white px-3 py-1.5 text-meta font-semibold text-ink-2">
-            {selectedCountry.name}
-          </span>}
-        </div>
-        {summary ? <p className="mt-1.5 text-meta text-ink-3">{summary} Labels describe setup, not current stock. Check each listing for availability.</p> : null}
-        <div className="mt-3 sm:mt-4">
-          <label htmlFor="service-category" className="sr-only">Service category</label>
-          <select
-            id="service-category"
-            value={category}
-            onChange={(event) => chooseCategory(explorerCategory(event.target.value))}
-            aria-describedby={selectedCategory ? "service-category-description" : undefined}
-            className="min-h-11 w-full rounded-xl border border-line bg-white px-3.5 py-2.5 text-meta font-semibold text-ink focus:border-lav-400 focus:outline-none focus:ring-4 focus:ring-lav-100 sm:max-w-lg"
-          >
-            <option value="all">All categories</option>
-            {SERVICE_CATEGORY_GROUPS.map((group) => (
-              <optgroup key={group.id} label={group.label}>
-                {orderedCategories.filter((entry) => group.categories.includes(entry.id)).map((entry) => {
-                  const state = readinessById.get(entry.id);
-                  return (
-                    <option key={entry.id} value={entry.id}>
-                      {entry.label}{state ? ` · ${SERVICE_STATE_LABEL[state.state]}` : ""}
-                    </option>
-                  );
-                })}
-              </optgroup>
-            ))}
-          </select>
-          {selectedCategory && (
-            <p id="service-category-description" className="mt-2 text-meta text-ink-3">{selectedCategory.description}</p>
+          {(!selectedCountry || ["all", "numbers", "verification", "esim"].includes(category)) && (
+            <div className="min-w-0">
+              <h2 id="choose-country-title" className={selectedCategory ? "sr-only" : "font-semibold text-ink"}>Country for relevant offers</h2>
+              <div className="mt-3 sm:mt-4">
+                <CountrySelector id="service-country" value={country} onChange={chooseCountry} />
+              </div>
+            </div>
           )}
         </div>
-        {(category === "all" || category === "accounts") && <p className="mt-3 text-meta leading-relaxed text-ink-2">
-          Looking for paid email or social accounts? <Link href="/dashboard/accounts" className="font-semibold text-lav-700 underline underline-offset-2">Browse account listings</Link> without choosing a country. {category === "all" && <>For a free disposable address, <Link href="/dashboard/inbox" className="font-semibold text-lav-700 underline underline-offset-2">open the temporary inbox</Link>.</>}
+        {!selectedCategory && summary ? <p className="mt-1.5 text-meta text-ink-3">{summary} Labels describe setup, not current stock. Check each listing for availability.</p> : null}
+        {!selectedCategory && savedServices}
+
+        {browseAll && <button type="button" className="mt-3 text-meta font-semibold text-lav-700 underline" onClick={() => chooseCategory("all")}>Back to service categories</button>}
+        {!hidden.includes("accounts") && (category === "all" || category === "accounts") && <p className="mt-3 text-meta leading-relaxed text-ink-2">
+          Looking for paid email or social accounts? <Link href="/dashboard/accounts" className="font-semibold text-lav-700 underline underline-offset-2">Browse account listings</Link> without choosing a country. {!hidden.includes("email") && category === "all" && <>For a free disposable address, <Link href="/dashboard/inbox" className="font-semibold text-lav-700 underline underline-offset-2">open the temporary inbox</Link>.</>}
         </p>}
-        {selectedReadiness && selectedReadiness.state !== "buy" && selectedReadiness.state !== "free" ? (
+        {selectedReadiness && !demo && selectedReadiness.state !== "buy" && selectedReadiness.state !== "free" ? (
           <div className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1.5 rounded-xl border border-line bg-white px-3.5 py-2.5 text-meta text-ink-2">
             <span className="min-w-0 flex-1">
               <strong className="font-semibold text-ink">{SERVICE_STATE_LABEL[selectedReadiness.state]}.</strong>{" "}
@@ -656,21 +627,13 @@ export function ServiceExplorer({
           </div>
         ) : null}
       </section>
+      )}
+      {shop && !phone && selectedReadiness && !demo && !["buy", "free"].includes(selectedReadiness.state) && <p role="note" className="text-meta text-ink-2">{selectedReadiness.detail}</p>}
+      {selectedCategory && !disconnected && <div className="order-last">{savedServices}</div>}
 
-      <section aria-labelledby="choose-country-title" className="rounded-[1.5rem] border border-lav-200/80 bg-[#f6f1fc] p-4 sm:p-5">
-        <div className="grid gap-3 md:grid-cols-[1fr_1.1fr] md:items-center md:gap-4">
-          <div>
-            <p className="inline-flex items-center gap-1.5 text-micro font-bold uppercase tracking-[0.16em] text-lav-700">Step 02</p>
-            <h2 id="choose-country-title" className="mt-1 text-[1rem] font-semibold text-ink">Country for relevant offers</h2>
-            <p className="mt-1.5 max-w-sm text-meta leading-relaxed text-ink-2">Some services aren’t country-specific. Change your selection any time; it is remembered on this device when browser storage is available.</p>
-          </div>
-          <div className="rounded-xl border border-white/80 bg-white/60 p-3">
-            <CountrySelector id="service-country" value={country} onChange={chooseCountry} />
-          </div>
-        </div>
-      </section>
-
-      {!selectedCountry ? (
+      {disconnected ? (
+        <p role="status" className="rounded-2xl border border-line bg-white p-5 text-ink-2">SMS verification is temporarily unavailable. No new numbers can be ordered right now.</p>
+      ) : !selectedCountry ? (
         <div className="rounded-[1.5rem] border border-dashed border-lav-200 bg-white/70 px-4 py-8 text-center sm:px-6 sm:py-10">
 
           <h2 className="mt-3 text-[1rem] font-semibold text-ink">Choose a country to explore</h2>
@@ -693,63 +656,65 @@ export function ServiceExplorer({
         <>
 
 
-          <div role="note" className={`flex items-start gap-2.5 rounded-2xl border px-4 py-3 text-meta leading-relaxed border-amber-200 bg-amber-50/70 text-amber-900`}>
+          {((!phone && !shop) || (shop && liveState?.partial && liveState.items.length > 0) || (category === "verification" && ((liveState?.partial && liveState.items.length > 0) || liveState?.reason === "environment" || liveState?.reason === "unconfigured"))) && <div role="note" className={`flex items-start gap-2.5 rounded-2xl border px-4 py-3 text-meta leading-relaxed border-amber-200 bg-amber-50/70 text-amber-900`}>
 
             {verificationPending || numberAppsPending || liveState?.loading ? <p><strong>Checking live availability.</strong> Results will appear as soon as the catalogue responds.</p>
-              : numberAppsUnconfirmed && !liveState?.reason ? <p><strong>App availability is not confirmed.</strong> General plans and rentals can still be browsed below. <Link href="/dashboard/orders" className="font-semibold underline underline-offset-2">View existing orders</Link>.</p>
-              : liveState?.country === country && liveState.live && liveState.reason !== "funding" && !liveState.partial && !liveState.failed && !numberAppsUnconfirmed ? <p><strong>Live listings loaded.</strong> Available listings, catalog plans and tools are labelled separately. Prices and coverage can change. <Link href="/dashboard/esim" className="font-semibold underline underline-offset-2">Check current eSIM plans</Link> or <Link href="/dashboard/orders" className="font-semibold underline underline-offset-2">view existing orders</Link>.</p> : <p><strong>{liveUnavailableCopy(liveState?.country === country ? liveState.reason : null).lead}</strong>{" "}{liveUnavailableCopy(liveState?.country === country ? liveState.reason : null).rest} <Link href="/dashboard/orders" className="font-semibold underline underline-offset-2">View existing orders</Link>.</p>}
-          </div>
+              : numberAppsUnconfirmed && !liveState?.reason ? <p><strong>App availability is not confirmed.</strong> General plans and rentals can still be browsed below. <Link prefetch={false} href="/dashboard/orders" className="font-semibold underline underline-offset-2">View existing orders</Link>.</p>
+              : liveState?.country === country && liveState.live && liveState.reason !== "funding" && !liveState.partial && !liveState.failed && !numberAppsUnconfirmed ? <p><strong>Live listings loaded.</strong> Available listings, catalog plans and tools are labelled separately. Prices and coverage can change. {!hidden.includes("esim") && <><Link href="/dashboard/esim" className="font-semibold underline underline-offset-2">Check current eSIM plans</Link> or </>}<Link prefetch={false} href="/dashboard/orders" className="font-semibold underline underline-offset-2">view existing orders</Link>.</p> : <p><strong>{liveUnavailableCopy(liveState?.country === country ? liveState.reason : null).lead}</strong>{" "}{liveUnavailableCopy(liveState?.country === country ? liveState.reason : null).rest} <Link prefetch={false} href="/dashboard/orders" className="font-semibold underline underline-offset-2">View existing orders</Link>.</p>}
+          </div>}
 
-          <section aria-labelledby="services-title" aria-busy={verificationPending || numberAppsPending || undefined} className="rounded-[1.5rem] border border-line bg-[#fffdfa] p-3.5 sm:p-6">
+          <section aria-labelledby="services-title" aria-busy={verificationPending || numberAppsPending || undefined} className="min-w-0 rounded-[1.5rem] sm:border sm:border-line sm:bg-[#fffdfa] sm:p-6">
+            {(phone || (shop && category === "esim")) && <div className="grid items-end gap-3 sm:grid-cols-2">
+              <CountrySelector compact id="service-country" value={country} onChange={chooseCountry} />
+              <label className="text-meta font-semibold text-ink-2">{category === "verification" ? "App" : "Search"}
+                <input type="search" maxLength={128} value={search} onChange={event => { setQuickSelection(null); setSearch(event.target.value); setVisible(PAGE_SIZE); }} onKeyDown={event => { if (event.key === "Enter" && !event.nativeEvent.isComposing) { setQuickSelection(null); setSubmittedSearch(search.trim()); setVisible(PAGE_SIZE); } }} aria-label="Search services" placeholder={category === "verification" ? "Search apps" : category === "esim" ? "Search data plans" : "Search plans or apps"} className="mt-2 block min-h-12 w-full rounded-xl border border-line bg-white px-3 font-normal" />
+              </label>
+            </div>}
+            {phone && selectedReadiness?.state === "paused" && !demo && <p role="note" className="mt-3 text-meta">{selectedReadiness.detail}</p>}
             <div className="flex flex-wrap items-end justify-between gap-3">
               <div>
-                <p className="inline-flex items-center gap-1.5 text-micro font-bold uppercase tracking-[0.16em] text-lav-700">Step 03</p>
-                <h2 id="services-title" className="mt-1 text-[1rem] font-semibold text-ink">{selectedCategory ? `Explore ${selectedCategory.label}` : "Explore services"}</h2>
+                <h2 id="services-title" className={selectedCategory ? "sr-only" : "font-semibold"}>{selectedCategory ? `Explore ${selectedCategory.label}` : "Explore services"}</h2>
+                {liveState?.partial && liveState.fetchedAt && <time className="text-meta" dateTime={liveState.fetchedAt}>{liveState.fetchedAt.slice(0,19).replace("T", " ")} UTC</time>}
                 <p aria-live="polite" className="mt-1 text-meta text-ink-3">
-                  {verificationPending && filtered.length === 0 ? "Loading app verification listings…"
-                    : verificationUnavailable && filtered.length === 0 ? "App verification listings are unavailable right now"
+                  {verificationPending && filtered.length === 0 ? "Loading SMS OTP verification listings…"
+                    : verificationUnavailable && filtered.length === 0 ? "SMS OTP verification listings are unavailable right now"
                     : category === "numbers" ? <>{filtered.length} general plan or rental {`listing${filtered.length === 1 ? "" : "s"}`}</>
                     : <>{filtered.length} {`listing${filtered.length === 1 ? "" : "s"}`}{verificationPending ? " so far" : ""}</>}
-                  {" · "}{selectedCountry.name} selected
+                  {(!shop || phone || category === "esim" && !allEsimDestinations) && <> · {selectedCountry.name} selected</>}
                 </p>
-                {liveState?.country === country && liveState.fetchedAt && <p className="mt-1 text-micro text-ink-3">Catalogue checked: <time dateTime={liveState.fetchedAt}>{new Date(liveState.fetchedAt).toISOString().replace("T", " ").replace(/\.\d{3}Z$/, " UTC")}</time></p>}
               </div>
-              <div className="relative w-full sm:max-w-[260px]">
+              {!phone && !(shop && category === "esim") && <div className="relative w-full sm:max-w-[260px]">
 
-                <input type="search" value={search} onChange={(event) => { setQuickSelection(null); setSearch(event.target.value); setVisible(PAGE_SIZE); }} aria-label="Search services" placeholder="Search services or platforms" className="min-h-11 w-full rounded-xl border border-line bg-white py-2 px-3 text-meta text-ink outline-none placeholder:text-ink-3 focus:border-lav-400 focus:ring-4 focus:ring-lav-100" />
-              </div>
+                <input type="search" maxLength={128} value={search} onChange={(event) => { setQuickSelection(null); setSearch(event.target.value); setVisible(PAGE_SIZE); }} onKeyDown={event => { if (event.key === "Enter" && !event.nativeEvent.isComposing) { setQuickSelection(null); setSubmittedSearch(search.trim()); setVisible(PAGE_SIZE); } }} aria-label="Search services" placeholder="Search services or platforms" className="min-h-11 w-full rounded-xl border border-line bg-white py-2 px-3 text-meta text-ink outline-none placeholder:text-ink-3 focus:border-lav-400 focus:ring-4 focus:ring-lav-100" />
+              </div>}
             </div>
 
-            {category === "email" && <div role="note" className="mt-4 rounded-xl border border-lav-200 bg-lav-50/60 p-3 text-meta leading-relaxed text-ink-2">
+            {popular && <PopularPlatforms service={popular} query={search} onSearch={term => {
+              setQuickSelection(null);
+              setSearch(term);
+              setSubmittedSearch(term);
+              setTag("all");
+              setVisible(PAGE_SIZE);
+              setPlatformOpen({});
+              setGroupVisible({});
+            }} />}
+            {!hidden.includes("accounts") && category === "email" && <div role="note" className="mt-4 rounded-xl border border-lav-200 bg-lav-50/60 p-3 text-meta leading-relaxed text-ink-2">
               <p><strong className="text-ink">Looking to buy an email account?</strong> Temporary inbox and email verification services are separate from paid accounts. Browse paid email accounts, including Gmail and others when listed, in Social &amp; Digital Accounts. Availability and checkout depend on the listing.</p>
               <Link href="/dashboard/accounts" className="mt-2 inline-block font-semibold text-lav-700 underline underline-offset-2">Browse email accounts</Link>
             </div>}
 
-            <QuickShortcuts
-              key={`${country}:${category}:${subcategory?.id ?? ""}`}
-              label="Quick app and product shortcuts"
-              title={category === "numbers" || category === "verification" ? "Find an app:" : category === "social" ? "Find a platform:" : category === "email" ? "Find an app or provider:" : "Find an app or product:"}
-              description="These shortcuts filter loaded listings, which may be incomplete or out of date. Check stock, region and checkout on each offer."
-              options={quickChoices}
-              selected={quickSelection?.key ?? null}
-              onSelect={chooseShortcut}
-              onClear={clearQuickSelection}
-            />
+            {popular && quickChoices.length > 0 && !liveQuery ? <details className="mb-2">
+              <summary className="cursor-pointer text-meta font-semibold text-lav-700">More loaded shortcuts</summary>
+              {shortcuts}
+            </details> : !popular || quickSelection ? shortcuts : null}
 
-            {(category === "numbers" || category === "verification") && <div role="note" className="mt-3 rounded-xl border border-lav-200 bg-lav-50/60 p-3 text-meta leading-relaxed text-ink-2">
-              <p><strong className="text-ink">Not sure which category?</strong> Number plans includes app-specific single-use offers alongside general plans and rentals for {selectedCountry.name}. App verification focuses on those same app-specific offers. Availability and checkout depend on each offer and country.</p>
-              <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1">
-                <button type="button" onClick={() => chooseCategory("numbers")} className="font-semibold text-lav-700 underline">Browse number plans</button>
-                <button type="button" onClick={() => chooseCategory("verification")} className="font-semibold text-lav-700 underline">Browse app-specific SMS</button>
-              </div>
-            </div>}
-            {enableDigitalCatalogue && <label className="mt-3 flex items-center gap-2 text-meta text-ink-2"><input type="checkbox" checked={stockOnly} onChange={(event) => { setStockOnly(event.target.checked); setVisible(PAGE_SIZE); }} />Show catalogue listings with reported stock only</label>}
+            {showDigital && <details className="mt-3"><summary className="cursor-pointer text-meta font-semibold text-lav-700">Filter products</summary><label className="mt-3 flex items-center gap-2 text-meta text-ink-2"><input type="checkbox" checked={stockOnly} onChange={(event) => { setStockOnly(event.target.checked); setVisible(PAGE_SIZE); }} />Show catalogue listings with reported stock only</label></details>}
             {enableDigitalCatalogue && category === "subscriptions" && <p className="mt-2 text-meta text-ink-2">Browse subscription product types below or search by product name. {stockOnly ? "Out-of-stock and unknown-stock listings are hidden; clear the stock filter to include them." : "All reported availability states are included; ordering is checked separately."} Use load more to browse remaining catalogue pages.</p>}
-            {enableDigitalCatalogue && <DigitalCategoryPicker key={category} category={category} onSelect={(entry) => { setSubcategory(entry); if (quickSelection) clearQuickSelection(); setVisible(PAGE_SIZE); }} />}
+            {showDigital && <DigitalCategoryPicker key={category} category={category} onSelect={(entry) => { setSubcategory(entry); if (quickSelection) clearQuickSelection(); setVisible(PAGE_SIZE); }} />}
             {category === "esim" && <label className="mt-3 flex items-center gap-2 text-meta text-ink-2"><input type="checkbox" checked={allEsimDestinations} onChange={(event) => { setAllEsimDestinations(event.target.checked); setVisible(PAGE_SIZE); }} />Browse all destinations</label>}
-            {enableDigitalCatalogue && <div className="mt-3 text-meta text-ink-3" aria-live="polite">
-              <p>Search filters the listings loaded in this category; load more pages to see further matches.</p>
-              <p>Offers are grouped by service, across catalogues. Check each offer’s region and terms before buying; digital catalogue coverage is unconfirmed.</p>
+            {showDigital && <div className="mt-3 text-meta text-ink-3" aria-live="polite">
+              {!shop && <p>Search filters the listings loaded in this category; load more pages to see further matches.</p>}
+              {!shop && <p>Offers are grouped by service, across catalogues. Check each offer’s region and terms before buying; digital catalogue coverage is unconfirmed.</p>}
               {digital.loading && <p>Loading more service offers…</p>}
               {digital.error && <p>
                 {digital.reason === "environment" ? "The digital catalogue is unavailable in this environment."
@@ -761,27 +726,22 @@ export function ServiceExplorer({
                 {(digital.reason === "error" || digital.reason === "throttled") && <button type="button" onClick={digital.retry} disabled={digital.loading || digital.loadingMore || digital.retryBlocked} className="font-semibold underline disabled:opacity-50">Retry catalogue</button>}
               </p>}
               {digital.limited && <p>Search results are limited. Browse category pages for more offers.</p>}
-              {digital.hasMore && <button type="button" disabled={digital.pageLoading || digital.loadingMore || digital.retryBlocked} onClick={digital.loadMore} className="mt-2 rounded-lg border border-line px-3 py-2 font-semibold disabled:opacity-50">{digital.loadingMore ? "Loading…" : "Load more digital listings"}</button>}
             </div>}
 
-            {tags.length > 0 && (
-              <div className="mt-4 flex flex-wrap gap-1.5 border-t border-line pt-4" role="group" aria-label="Service types">
-                <button type="button" onClick={() => { setTag("all"); setVisible(PAGE_SIZE); }} aria-pressed={tag === "all"} className={`rounded-lg px-2.5 py-1.5 text-micro font-semibold ${tag === "all" ? "bg-lav-100 text-lav-800" : "text-ink-3 hover:bg-cream"}`}>All types</button>
-                {tags.map((type) => <button key={type} type="button" onClick={() => { if (category === "numbers" && quickSelection && type !== "Single use") clearQuickSelection(); setTag(type); setVisible(PAGE_SIZE); }} aria-pressed={tag === type} className={`rounded-lg px-2.5 py-1.5 text-micro font-semibold ${tag === type ? "bg-lav-100 text-lav-800" : "text-ink-3 hover:bg-cream"}`}>{type}</button>)}
-              </div>
+            {category !== "verification" && tags.length > 0 && (
+              <>
+                <label className="mt-4 block border-t border-line pt-4 text-meta font-semibold text-ink sm:hidden">Service type
+                  <select className="field mt-1 block font-normal" value={tag} onChange={event => chooseType(event.target.value)}>
+                    <option value="all">All types</option>
+                    {tags.map(type => <option key={type}>{type}</option>)}
+                  </select>
+                </label>
+                <div className="mt-4 hidden flex-wrap sm:flex gap-1.5 border-t border-line pt-4" role="group" aria-label="Service types">
+                  <button type="button" onClick={() => chooseType("all")} aria-pressed={tag === "all"} className={`rounded-lg px-2.5 py-1.5 text-micro font-semibold ${tag === "all" ? "bg-lav-100 text-lav-800" : "text-ink-3 hover:bg-cream"}`}>All types</button>
+                  {tags.map((type) => <button key={type} type="button" onClick={() => chooseType(type)} aria-pressed={tag === type} className={`rounded-lg px-2.5 py-1.5 text-micro font-semibold ${tag === type ? "bg-lav-100 text-lav-800" : "text-ink-3 hover:bg-cream"}`}>{type}</button>)}
+                </div>
+              </>
             )}
-
-            {category === "numbers" && (tag === "all" || tag === "Single use") && <NumberAppOffers
-              key={`${country}:${quickSelection?.key ?? ""}`}
-              countryName={selectedCountry.name}
-              countryCode={selectedCountry.code}
-              feed={appFeed}
-              pending={numberAppsPending}
-              search={search}
-              shortcutKey={quickSelection?.key ?? null}
-              retryBlocked={liveState?.verificationRetryBlocked ?? false}
-              onRetry={() => setLiveRevision((value) => value + 1)}
-            />}
 
             {liveState?.loading && <p role="status" className="mt-3 text-meta text-ink-3">Live listings are still loading. Available feeds are shown as they arrive.</p>}
             {liveState?.country === country && (liveState.reason === "funding" || liveState.reason === "throttled" || liveState.reason === "error" || liveState.reason === "sign-in") && (
@@ -795,9 +755,9 @@ export function ServiceExplorer({
                 {(liveState.reason === "error" || liveState.reason === "throttled") && <button type="button" className="font-semibold underline disabled:opacity-50" disabled={!liveState.canRetry} onClick={() => setLiveRevision((value) => value + 1)}>Retry</button>}
               </p>
             )}
-            {category === "numbers" && <h3 className="mt-5 text-[0.9375rem] font-semibold text-ink">General plans &amp; rentals</h3>}
+            {category === "numbers" && filtered.length > 0 && <h3 className="mt-5 text-[0.9375rem] font-semibold text-ink">{tag === "Rental" ? "Number rentals" : tag === "Single use" ? "Single-use plans" : "General plans & rentals"}</h3>}
             {platformGroups ? (
-              <div className="mt-3 grid gap-2.5 sm:mt-4 sm:gap-3">
+              <div className="mt-3 grid grid-cols-1 gap-2.5 sm:mt-4 sm:gap-3">
                 {platformGroups.map((group, index) => {
                   // Browsing opens the first platform only; the rest stay as
                   // headers so 300 offers do not arrive as 300 cards at once.
@@ -814,7 +774,7 @@ export function ServiceExplorer({
                           onClick={() => setPlatformOpen((current) => ({ ...current, [group.platform]: !open }))}
                           aria-expanded={open}
                           aria-controls={open ? panelId : undefined}
-                          className="flex w-full items-center gap-2.5 px-3 py-2.5 text-left transition-colors hover:bg-cream/60 focus:outline-none focus-visible:ring-2 focus-visible:ring-lav-400"
+                          className="offer-toggle flex w-full items-center gap-2.5 px-3 py-2.5 text-left transition-colors hover:bg-cream/60 focus:outline-none focus-visible:ring-2 focus-visible:ring-lav-400"
                         >
                           <span className="min-w-0 flex-1 break-words text-[0.9375rem] font-semibold text-ink">{group.platform}</span>
                           <span className="shrink-0 rounded-full bg-cream px-2 py-0.5 text-micro font-semibold text-ink-2">
@@ -826,7 +786,7 @@ export function ServiceExplorer({
                       {open && (
                         <div id={panelId} className="border-t border-line p-2.5 sm:p-3">
                           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 sm:gap-3 xl:grid-cols-3">
-                            {group.items.slice(0, limit).map((item) => <ServiceCard key={item.id} item={item} countryName={selectedCountry.name} />)}
+                            {group.items.slice(0, limit).map((item) => <ServiceCard demo={demo} key={item.id} item={item} countryName={selectedCountry.name} />)}
                           </div>
                           {limit < group.items.length && (
                             <div className="mt-3 text-center">
@@ -847,14 +807,14 @@ export function ServiceExplorer({
               </div>
             ) : (
               <div className="mt-3 grid grid-cols-1 gap-2 sm:mt-4 sm:grid-cols-2 sm:gap-3 xl:grid-cols-3">
-                {filtered.slice(0, visible).map((item) => <ServiceCard key={item.id} item={item} countryName={selectedCountry.name} />)}
+                {filtered.slice(0, visible).map((item) => <ServiceCard demo={demo} key={item.id} item={item} countryName={selectedCountry.name} />)}
               </div>
             )}
             {filtered.length === 0 && !verificationPending && (!verificationUnavailable || filtering) && (
               <div className="rounded-2xl border border-dashed border-line bg-cream/50 p-8 text-center">
                 <p className="text-[0.875rem] font-semibold text-ink">
                   {verificationUnavailable ? "Matches cannot be confirmed while listings are unavailable"
-                    : category === "verification" && !filtering ? `No app verification listings were reported for ${selectedCountry.name}`
+                    : category === "verification" && !filtering ? `No SMS OTP verification listings were reported for ${selectedCountry.name}`
                     : category === "numbers" ? "No general plans or rentals match these filters"
                     : "No listings match these filters"}
                 </p>
@@ -870,7 +830,32 @@ export function ServiceExplorer({
                 <button type="button" onClick={() => setVisible((current) => current + PAGE_SIZE)} className="inline-flex items-center gap-2 rounded-full border border-line bg-white px-4 py-2.5 text-meta font-semibold text-ink-2 transition-colors hover:border-lav-300 hover:text-lav-700">Show more <span className="text-ink-3">({filtered.length - visible} remaining)</span></button>
               </div>
             )}
-            <p className="mt-5 border-t border-line pt-4 text-micro leading-relaxed text-ink-3">Stock means available inventory. My units means your remaining purchased units. Unknown and not tracked are not the same as zero. Listings do not guarantee platform support or verified coverage.</p>
+            {!hidden.includes("verification") && category === "numbers" && (tag === "all" || tag === "Single use") && <NumberAppOffers demo={demo}
+              key={`${country}:${quickSelection?.key ?? ""}`}
+              countryName={selectedCountry.name}
+              countryCode={selectedCountry.code}
+              feed={appFeed}
+              pending={numberAppsPending}
+              search={search}
+              shortcutKey={quickSelection?.key ?? null}
+              retryBlocked={liveState?.verificationRetryBlocked ?? false}
+              onRetry={() => setLiveRevision((value) => value + 1)}
+            />}
+
+              {showDigital && digital.hasMore && <button type="button" disabled={digital.pageLoading || digital.loadingMore || digital.retryBlocked} onClick={digital.loadMore} className="mt-2 rounded-lg border border-line px-3 py-2 font-semibold disabled:opacity-50">{digital.loadingMore ? "Loading…" : "Load more digital listings"}</button>}
+            {liveState && (liveState.pages.length > 0 || liveQuery) && (
+              <div className="mt-3 flex flex-wrap items-center gap-2 text-meta text-ink-2">
+                {liveState.pages.length > 0 && <p>More live listings are available.</p>}
+                {liveState.pages.map(page => <button key={page.label} type="button" disabled={page.pending}
+                  onClick={page.load} className="rounded-xl border border-line bg-white px-3 py-2 font-semibold text-lav-700 disabled:opacity-50">
+                  {page.pending ? "Loading…" : `Load more: ${page.label}`}
+                </button>)}
+                {!quickSelection && search.trim() && !liveQuery && <button type="button" className="font-semibold text-lav-700 underline"
+                  onClick={() => { setSubmittedSearch(search.trim()); setVisible(PAGE_SIZE); }}>Search all live listings</button>}
+                {liveQuery && <button type="button" className="font-semibold text-lav-700 underline" onClick={clearQuickSelection}>Clear live search</button>}
+              </div>
+            )}
+            {!phone && <p className="mt-5 border-t border-line pt-4 text-micro leading-relaxed text-ink-3">Stock means available inventory. Unknown stock is not the same as zero. Listings do not guarantee platform support or verified coverage.</p>}
           </section>
         </>
       )}

@@ -1,3 +1,6 @@
+import { storefrontHidden } from "@/lib/services/storefront";
+import { visibleDigital } from "@/lib/services/visibility";
+import { salesPaused, pausedMessage } from "@/lib/services/sales-controls";
 import "server-only";
 import { createHash, randomUUID } from "node:crypto";
 import { and, eq, gt, inArray, isNull, lte, or, sql } from "drizzle-orm";
@@ -23,8 +26,10 @@ export function listedCodeOffers() {
 }
 export async function quoteCode(userId: string, publicId: string): Promise<Result> {
   if (!/^digital-[a-f0-9]{24}$/.test(publicId)) return { kind: "error", code: "invalid", message: "Invalid product." };
+  if (await salesPaused("codes")) return { kind: "error", code: "unavailable", message: pausedMessage };
   if (!configured()) return { kind: "error", code: "unavailable", message: "Code purchases are unavailable right now." };
   const offer = approvedCodeOffers().find((entry) => publicCodeId(entry.id) === publicId);
+  if (offer && !visibleDigital(await storefrontHidden(), offer.name, "codes")) return { kind: "error", code: "unavailable", message: "Product unavailable." };
   if (!offer) return { kind: "error", code: "unavailable", message: "This product is unavailable." };
   const product = await readFoxreloadProductContract(offer.id).catch(() => null);
   const rate = await foxreloadRate();
@@ -62,10 +67,12 @@ export async function buyCode(input: { userId: string; quoteId: string; requestI
   const quoteId = input.quoteId.toLowerCase(), requestId = input.requestId.toLowerCase(), requestIntent = intent(quoteId);
   const [existing] = await db.select().from(orders).where(and(eq(orders.userId, input.userId), eq(orders.requestId, requestId))).limit(1);
   if (existing) return replay(existing, requestIntent);
+  if (await salesPaused("codes")) return { kind: "error", code: "unavailable", message: pausedMessage };
   if (!configured()) return { kind: "error", code: "unavailable", message: "Code purchases are unavailable right now." };
   const [quote] = await db.select().from(foxreloadQuotes).where(and(eq(foxreloadQuotes.id, quoteId), eq(foxreloadQuotes.userId, input.userId))).limit(1);
   if (!quote || quote.orderId || quote.expiresAt <= new Date() || quote.quantity !== 1 || quote.currency !== "usd") return { kind: "error", code: "changed", message: "Quote expired or already used. Get a new quote." };
   const offer = approvedCodeOffers().find((entry) => entry.id === quote.productId && offerFingerprint(entry) === quote.productName);
+  if (offer && !visibleDigital(await storefrontHidden(), offer.name, "codes")) return { kind: "error", code: "unavailable", message: "Product unavailable." };
   if (!offer) return { kind: "error", code: "changed", message: "Product terms changed. Get a new quote." };
   const product = await readFoxreloadProductContract(offer.id).catch(() => null);
   const rate = await foxreloadRate();

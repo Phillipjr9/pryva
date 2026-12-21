@@ -1,3 +1,4 @@
+import { accountReadRateLimiter, rateLimitRefusal } from "@/lib/platform/rate-limit";
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/db";
 import { bankAccounts } from "@/db/schema";
@@ -24,6 +25,9 @@ export async function GET() {
   try {
     const user = await requireAuthApi();
     if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    const refusal = rateLimitRefusal(await accountReadRateLimiter(`saved-banks:${user.id}`));
+    if (refusal) return refusal;
+
     const accounts = await db.select().from(bankAccounts)
       .where(eq(bankAccounts.userId, user.id)).orderBy(desc(bankAccounts.isDefault));
     // A saved account that the payout rule will refuse is worth saying out loud

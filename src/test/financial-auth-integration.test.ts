@@ -1,4 +1,6 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+// Exercise the published service, independently of the launch defaults.
+vi.mock("@/lib/services/storefront", () => ({ storefrontHidden: async () => [] }));
 import { readFile } from "node:fs/promises";
 import { createHmac } from "node:crypto";
 import { PGlite } from "@electric-sql/pglite";
@@ -80,7 +82,7 @@ vi.mock("@/lib/platform/rate-limit", () => ({
 }));
 vi.mock("@/lib/providers/accszone", async (original) => {
   const actual = await original<typeof import("@/lib/providers/accszone")>();
-  return { ...actual, isAccsZoneConfigured: () => true, getListing: mocks.getListing, purchaseAccounts: mocks.purchase, validatePromo: mocks.promo };
+  return { ...actual, getBalance: async () => "100.00", isAccsZoneConfigured: () => true, getListing: mocks.getListing, purchaseAccounts: mocks.purchase, validatePromo: mocks.promo };
 });
 vi.mock("@/lib/providers/fleexa", async (original) => {
   const actual = await original<typeof import("@/lib/providers/fleexa")>();
@@ -141,7 +143,7 @@ function purchaseRequest(id = REQUEST_ID, origin = "https://pryva.test", type = 
     method: "POST", headers: { host: "pryva.test", "x-forwarded-proto": "https", origin, "content-type": type },
     // Listing ids are opaque routing tokens: the prefix says which source owns
     // the reference, so a purchase can never be sent to the wrong supplier.
-    body: JSON.stringify({ slug: "p2:listing", quantity: 1, requestId: id }),
+    body: JSON.stringify({ slug: "p2:listing", quantity: 1, expectedTotalNgn: 2000, requestId: id }),
   });
 }
 function adminRefund(orderId: string, extra: Record<string, unknown> = {}) {
@@ -210,6 +212,15 @@ beforeAll(async () => {
   await pg.exec(await readFile("migrations/0045_shared_catalog_snapshots.sql", "utf8"));
   await pg.exec(await readFile("migrations/0046_proxy_slots.sql", "utf8"));
   await pg.exec(await readFile("migrations/0047_wallet_reservations.sql", "utf8"));
+  await pg.exec(await readFile("migrations/0048_purchase_instructions.sql", "utf8"));
+  await pg.exec(await readFile("migrations/0049_sales_controls.sql", "utf8"));
+  await pg.exec(await readFile("migrations/0050_order_support.sql", "utf8"));
+  await pg.exec(await readFile("migrations/0051_delivery_alerts.sql", "utf8"));
+  await pg.exec(await readFile("migrations/0052_expiry_email.sql", "utf8"));
+  await pg.exec(await readFile("migrations/0053_core_visibility.sql", "utf8"));
+  await pg.exec(await readFile("migrations/0054_emergency_controls.sql", "utf8"));
+  await pg.exec(await readFile("migrations/0055_financial_evidence.sql", "utf8"));
+  await pg.exec(await readFile("migrations/0056_gmail_signup.sql", "utf8"));
   database = drizzle(pg, { schema });
   mocks.db = database;
   [purchaseRoute, refundRoute, bankRoute, verifyBankRoute, googleRoute, signupRoute, contactRoute, deleteRoute, passwordRoute, sessionsRoute, autoRefund, giftPurchaseRoute, giftCheckRoute, giftRedeemRoute, topUpRoute, verifyTopUpRoute, webhookRoute, profileRoute, notificationsRoute, markReadRoute, logoutRoute, syncRoute, scheduledRoute, promoRoute, withdrawalRoute, adminWithdrawalRoute, integrity] = await Promise.all([
@@ -255,14 +266,14 @@ beforeEach(async () => {
   await database.insert(schema.users).values({ id: USER, name: "Buyer", email: "buyer@example.com", passwordHash: "hash", walletBalance: 10000 });
   mocks.user.mockResolvedValue({ id: USER, email: "buyer@example.com", name: "Buyer", walletBalance: 10000 });
   mocks.getListing.mockResolvedValue({ id: 7, slug: "listing", title: "Test listing", price: "1.00", available_stock: 10, category: null, subcategory: null });
-  mocks.price.mockResolvedValue({ totalNgn: 2000, unitNgn: 2000, discountNgn: 0, profitNgn: 500 });
+  mocks.price.mockResolvedValue({ totalNgn: 2000, unitNgn: 2000, discountNgn: 0, profitNgn: 500, exactCostNgn: 1500, fxSource: "live" });
   mocks.purchase.mockResolvedValue({ order_id: 42, accounts: ["user:secret"] });
   mocks.getBanks.mockResolvedValue([{ code: "044", name: "Access Bank" }]);
   mocks.resolveBank.mockResolvedValue({ status: true, data: { account_name: "Verified Person", account_number: "1234567890", bank_id: 1 } });
   mocks.createRecipient.mockResolvedValue({ status: true, data: { recipient_code: "RCP-test" } });
   mocks.cookies.mockResolvedValue({ get: (name: string) => name === "pryva_google_state" ? { value: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" } : undefined });
   mocks.exchange.mockResolvedValue("access-token");
-  mocks.googleProfile.mockResolvedValue({ sub: "google-subject-1", email: "new@example.com", name: "Google User", emailVerified: true });
+  mocks.googleProfile.mockResolvedValue({ sub: "google-subject-1", email: "new@gmail.com", name: "Google User", emailVerified: true });
   mocks.session.mockResolvedValue("session");
 });
 
@@ -338,23 +349,38 @@ describe("withdrawal request idempotency on embedded PostgreSQL", () => {
     expect((await database.select().from(schema.users))[0].walletBalance).toBe(3940);
   });
 
-  it("refunds instead of leaving the money stranded when the provider refuses the payout", async () => {
+  it("holds an initiation rejection for reconciliation instead of risking a duplicate payout", async () => {
     await addBank();
-    mocks.initiateTransfer.mockResolvedValueOnce({
-      status: false, message: "Your balance is not enough to process this transfer", data: undefined as never,
-    } as never);
+    mocks.initiateTransfer.mockResolvedValueOnce({ status: false, message: "duplicate reference", data: undefined as never } as never);
     const submitted = await withdrawalRoute.POST(withdrawalRequest());
     expect(submitted.status).toBe(200);
-    const body = await submitted.json();
-    expect(body.withdrawal.status).toBe("failed");
-    expect(body.message).toContain("returned to your wallet");
-    expect(body.newBalance).toBe(10000);
     const [stored] = await database.select().from(schema.withdrawals);
-    expect(stored.status).toBe("failed");
-    expect(stored.failureReason).toContain("refused");
-    const ledger = await database.select().from(schema.walletTransactions);
-    expect(ledger).toHaveLength(2);
-    expect(ledger[1]).toMatchObject({ type: "refund", amount: stored.amount + stored.fee, balanceAfter: 10000 });
+    expect(stored.status).toBe("processing");
+    expect((await database.select().from(schema.users))[0].walletBalance).toBe(3940);
+    expect(await database.select().from(schema.walletTransactions)).toHaveLength(1);
+  });
+
+  it("blocks a second distinct withdrawal while the first remains in flight", async () => {
+    await addBank();
+    const first = await withdrawalRoute.POST(withdrawalRequest());
+    expect(first.status).toBe(200);
+    const second = await withdrawalRoute.POST(withdrawalRequest(OTHER_REQUEST_ID));
+    expect(second.status).toBe(409);
+    expect(mocks.initiateTransfer).toHaveBeenCalledTimes(1);
+    expect(await database.select().from(schema.withdrawals)).toHaveLength(1);
+    expect(await database.select().from(schema.walletTransactions)).toHaveLength(1);
+  });
+
+  it("serializes simultaneous different withdrawal requests", async () => {
+    await addBank();
+    const responses = await Promise.all([
+      withdrawalRoute.POST(withdrawalRequest()),
+      withdrawalRoute.POST(withdrawalRequest(OTHER_REQUEST_ID, 2000)),
+    ]);
+    expect(responses.map(response => response.status).sort()).toEqual([200, 409]);
+    expect(mocks.initiateTransfer).toHaveBeenCalledTimes(1);
+    expect(await database.select().from(schema.withdrawals)).toHaveLength(1);
+    expect(await database.select().from(schema.walletTransactions)).toHaveLength(1);
   });
 
   it("never refunds a payout whose outcome it could not confirm", async () => {
@@ -413,6 +439,7 @@ describe("withdrawal request idempotency on embedded PostgreSQL", () => {
   it("enforces unique Paystack transfer references in the migrated database", async () => {
     await addBank();
     const { withdrawal: first } = await (await withdrawalRoute.POST(withdrawalRequest())).json();
+    await database.update(schema.withdrawals).set({ status: "completed" }).where(eq(schema.withdrawals.id, first.id));
     const { withdrawal: second } = await (await withdrawalRoute.POST(withdrawalRequest(OTHER_REQUEST_ID, 2000))).json();
     const reference = `wd-${first.id.replace(/-/g, "")}`;
     await database.update(schema.withdrawals).set({ paystackReference: reference }).where(eq(schema.withdrawals.id, first.id));
@@ -533,6 +560,21 @@ describe("marketplace money safety", () => {
     expect(await database.select().from(schema.orders)).toHaveLength(0);
   });
 
+  it("pauses a single account source before a new lookup but preserves a paid replay", async () => {
+    const first = await purchaseRoute.POST(purchaseRequest());
+    expect(first.status).toBe(200);
+    await database.update(schema.salesControls).set({ paused: ["source:p2"] });
+    try {
+      const paused = await purchaseRoute.POST(purchaseRequest(crypto.randomUUID()));
+      expect(paused.status).toBe(503);
+      expect(await paused.json()).toMatchObject({ code: "sales_paused" });
+      expect((await purchaseRoute.POST(purchaseRequest())).status).toBe(200);
+      expect(mocks.getListing).toHaveBeenCalledTimes(1);
+      expect(mocks.purchase).toHaveBeenCalledTimes(1);
+      expect(await database.select().from(schema.walletTransactions)).toHaveLength(1);
+    } finally { await database.update(schema.salesControls).set({ paused: [] }); }
+  });
+
   it("atomically records the debit, order and ledger; replaying the request returns the same receipt", async () => {
     const first = await purchaseRoute.POST(purchaseRequest());
     expect(first.status).toBe(200);
@@ -583,6 +625,22 @@ describe("marketplace money safety", () => {
     expect((await refundRoute.POST(adminRefund(review.id, { reconciliationConfirmed: true, reason: "Verified with supplier" }))).status).toBe(200);
     expect((await refundRoute.POST(adminRefund(review.id, { reconciliationConfirmed: true, reason: "Verified" }))).status).toBe(409);
     expect((await database.select().from(schema.users))[0].walletBalance).toBe(10000);
+    expect(await database.select().from(schema.walletTransactions)).toHaveLength(2);
+  });
+
+  it("reverses a confirmed refusal exactly once even on checkout replay", async () => {
+    const { AccsZoneError } = await import("@/lib/providers/accszone");
+    const failure = new AccsZoneError("Rejected", "insufficient_stock", 400);
+    failure.confirmedRefusal = true;
+    mocks.purchase.mockRejectedValueOnce(failure);
+    const req = purchaseRequest();
+    const replay = req.clone();
+    const result = await purchaseRoute.POST(req);
+    expect((await result.json()).refunded).toBe(true);
+    expect((await purchaseRoute.POST(replay as typeof req)).status).toBe(409);
+    expect(mocks.purchase).toHaveBeenCalledTimes(1);
+    expect((await database.select().from(schema.users))[0].walletBalance).toBe(10000);
+    expect((await database.select().from(schema.orders))[0].status).toBe("refunded");
     expect(await database.select().from(schema.walletTransactions)).toHaveLength(2);
   });
 
@@ -736,6 +794,36 @@ describe("bank recipients", () => {
 });
 
 describe("Google subject binding and account protection", () => {
+  it("blocks unlisted domains on both signup paths without creating an account", async () => {
+    const email = "buyer@unknown.test";
+    const response = await signupRoute.POST(new Request("https://pryva.test/api/auth/signup", {
+      method: "POST", headers: { origin: "https://pryva.test", "content-type": "application/json" },
+      body: JSON.stringify({ name: "New Buyer", email, password: "securepassword123" }),
+    }));
+    expect((await response.json()).error).toContain("approved personal email");
+    mocks.googleProfile.mockResolvedValueOnce({ sub: "new-subject", email, name: "Test", emailVerified: true });
+    expect((await googleRoute.GET(googleRequest())).headers.get("location")).toBe("/login?error=unsupported-email");
+    expect(await database.select().from(schema.users).where(eq(schema.users.email, email))).toHaveLength(0);
+  });
+  it("blocks Gmail aliases across both signup paths without linking the existing user", async () => {
+    await database.update(schema.users).set({email:"my.buyer+old@googlemail.com"}).where(eq(schema.users.id, USER));
+    const response = await signupRoute.POST(new Request("https://pryva.test/api/auth/signup", {
+      method: "POST", headers: { origin: "https://pryva.test", "content-type": "application/json" },
+      body: JSON.stringify({ name: "New Buyer", email: "MYBUYER+new@gmail.com", password: "securepassword123" }),
+    }));
+    expect(response.status).toBe(409);
+    mocks.googleProfile.mockResolvedValueOnce({ sub: "new-subject", email: "mybu.yer@gmail.com", name: "Test", emailVerified: true });
+    expect((await googleRoute.GET(googleRequest())).headers.get("location")).toBe("/login?error=google-account-exists");
+    expect(mocks.session).not.toHaveBeenCalled();
+    const [original] = await database.select().from(schema.users).where(eq(schema.users.id, USER));
+    expect(original.email).toBe("my.buyer+old@googlemail.com");
+    expect(original.googleSubject).toBeNull();
+  });
+  it("rejects disposable Google signups even with a verified profile", async () => {
+    mocks.googleProfile.mockResolvedValueOnce({ sub: "new-subject", email: "new@orcagator.com", name: "Test", emailVerified: true });
+    expect((await googleRoute.GET(googleRequest())).headers.get("location")).toBe("/login?error=temporary-email");
+    expect(mocks.session).not.toHaveBeenCalled();
+  });
   it("does not link an unverified password signup to a Google identity by email", async () => {
     mocks.googleProfile.mockResolvedValueOnce({ sub: "victim-subject", email: "buyer@example.com", name: "Victim", emailVerified: true });
     const response = await googleRoute.GET(googleRequest());
@@ -748,12 +836,12 @@ describe("Google subject binding and account protection", () => {
 
   it("creates and later signs in only the same verified subject; different subjects and email changes fail closed", async () => {
     expect((await googleRoute.GET(googleRequest())).headers.get("location")).toBe("/dashboard");
-    const [created] = await database.select().from(schema.users).where(eq(schema.users.email, "new@example.com"));
+    const [created] = await database.select().from(schema.users).where(eq(schema.users.email, "new@gmail.com"));
     expect(created.googleSubject).toBe("google-subject-1");
     expect(mocks.session).toHaveBeenCalledWith(created.id, expect.any(Request));
     expect((await googleRoute.GET(googleRequest())).headers.get("location")).toBe("/dashboard");
     expect(mocks.session).toHaveBeenCalledTimes(2);
-    mocks.googleProfile.mockResolvedValueOnce({ sub: "different-subject", email: "new@example.com", name: "Other", emailVerified: true });
+    mocks.googleProfile.mockResolvedValueOnce({ sub: "different-subject", email: "new@gmail.com", name: "Other", emailVerified: true });
     expect((await googleRoute.GET(googleRequest())).headers.get("location")).toBe("/login?error=google-account-exists");
     mocks.googleProfile.mockResolvedValueOnce({ sub: "google-subject-1", email: "changed@example.com", name: "Other", emailVerified: true });
     expect((await googleRoute.GET(googleRequest())).headers.get("location")).toBe("/login?error=google-account-exists");
@@ -1190,17 +1278,17 @@ describe("Google subject binding and account protection", () => {
     const request = new Request("https://pryva.test/api/auth/signup", {
       method: "POST",
       headers: { origin: "https://pryva.test", "content-type": "application/json" },
-      body: JSON.stringify({ name: "New Buyer", email: "new-buyer@example.com", password: "securepassword123" }),
+      body: JSON.stringify({ name: "New Buyer", email: "new-buyer@yahoo.com", password: "securepassword123" }),
     });
 
     expect((await signupRoute.POST(request)).status).toBe(200);
     const payloads = sentEmails(fetchSpy);
     expect(payloads.find((payload) => payload.subject.toLowerCase().includes("new customer signup"))).toBeUndefined();
     // The account is real and unverified; the customer still gets their link.
-    const [created] = await database.select().from(schema.users).where(eq(schema.users.email, "new-buyer@example.com"));
+    const [created] = await database.select().from(schema.users).where(eq(schema.users.email, "new-buyer@yahoo.com"));
     expect(created).toBeTruthy();
     expect(created.emailVerifiedAt).toBeNull();
-    expect(payloads.some((payload) => payload.to.includes("new-buyer@example.com"))).toBe(true);
+    expect(payloads.some((payload) => payload.to.includes("new-buyer@yahoo.com"))).toBe(true);
   });
 
   it("refuses a signup that fills the hidden honeypot, and creates nothing", async () => {
@@ -1294,12 +1382,10 @@ describe("gift-card SQL and bearer-code safety", () => {
 
   it("debits the purchaser, checks without URL secrets, and credits a card exactly once", async () => {
     await database.insert(schema.users).values({ id: RECIPIENT, name: "Recipient", email: "recipient@example.com", passwordHash: "hash", walletBalance: 0 });
-    const purchase = await giftPurchaseRoute.POST(giftRequest("purchase", { amount: 1000, requestId: crypto.randomUUID(), recipientEmail: "recipient@example.com" }));
-    expect(purchase.status).toBe(200);
-    expect(purchase.headers.get("cache-control")).toContain("no-store");
-    const { code } = await purchase.json();
+    const { createGiftCard } = await import("@/lib/services/gift-cards/credit");
+    // Model a previously issued card. New issuance through the API is retired.
+    const { code } = await createGiftCard({ userId: USER, amount: 1000, requestId: crypto.randomUUID(), recipientEmail: "recipient@example.com" });
     expect(code).toMatch(/^PRYVA-/);
-    expect(await database.select().from(schema.walletEmailOutbox).where(eq(schema.walletEmailOutbox.eventKind, "first_purchase"))).toMatchObject([{ userId: USER }]);
     expect((await giftCheckRoute.GET()).status).toBe(405);
     const checked = await giftCheckRoute.POST(giftRequest("check", { code }));
     expect(checked.status).toBe(200);
@@ -1315,29 +1401,16 @@ describe("gift-card SQL and bearer-code safety", () => {
     expect(await database.select().from(schema.walletTransactions)).toHaveLength(2);
   });
 
-  it("replays a gift-card purchase without issuing or charging twice and rejects changed details", async () => {
-    const requestId = crypto.randomUUID();
-    const body = { amount: 1000, requestId, recipientEmail: "recipient@example.com" };
-    const first = await giftPurchaseRoute.POST(giftRequest("purchase", body));
-    const card = await first.json();
-    expect(first.status).toBe(200);
-    const replay = await giftPurchaseRoute.POST(giftRequest("purchase", body));
-    expect(replay.status).toBe(200);
-    expect((await replay.json()).code).toBe(card.code);
-    expect((await giftPurchaseRoute.POST(giftRequest("purchase", { ...body, amount: 2000 }))).status).toBe(409);
-    expect(await database.select().from(schema.giftCards)).toHaveLength(1);
-    expect(await database.select().from(schema.walletTransactions)).toHaveLength(1);
-    expect((await database.select().from(schema.users).where(eq(schema.users.id, USER)))[0].walletBalance).toBe(9000);
-  });
-
-  it("rejects invalid or cross-origin gift-card requests before changing funds", async () => {
-    expect((await giftPurchaseRoute.POST(giftRequest("purchase", { amount: 1000 }, "https://evil.pryva.test"))).status).toBe(403);
-    expect((await giftPurchaseRoute.POST(giftRequest("purchase", { amount: 1000, recipientEmail: "x".repeat(250) }))).status).toBe(400);
+  it("rejects new issuance without a debit or a card", async () => {
+    for (const request of [giftRequest("purchase", { amount: 1000, requestId: crypto.randomUUID() }), giftRequest("purchase", { amount: 1000 }, "https://evil.pryva.test")]) {
+      expect((await giftPurchaseRoute.POST(request)).status).toBe(410);
+    }
     expect((await giftRedeemRoute.POST(giftRequest("redeem", { code: "not-a-code" }))).status).toBe(400);
     expect(await database.select().from(schema.giftCards)).toHaveLength(0);
-    const [buyer] = await database.select().from(schema.users).where(eq(schema.users.id, USER));
-    expect(buyer.walletBalance).toBe(10000);
+    expect(await database.select().from(schema.walletTransactions)).toHaveLength(0);
+    expect((await database.select().from(schema.users).where(eq(schema.users.id, USER)))[0].walletBalance).toBe(10000);
   });
+
 });
 
 describe("Paystack top-up safety", () => {
@@ -1370,23 +1443,23 @@ describe("Paystack top-up safety", () => {
     expect(await database.select().from(schema.paymentTopups)).toHaveLength(0);
   });
 
-  it("accepts inclusive ₦1 to ₦10,000,000 top-ups and sends the matching kobo amount", async () => {
+  it("accepts inclusive ₦100 to ₦10,000,000 top-ups and sends the matching kobo amount", async () => {
     mocks.initializePayment.mockImplementation(async ({ reference, amount }: { reference: string; amount: string }) => ({
       status: true,
       data: { reference, authorization_url: "https://checkout.paystack.com/safe", amount },
     }));
 
-    const minimum = await topUpRoute.POST(request("", { amount: 1 }));
+    const minimum = await topUpRoute.POST(request("", { amount: 100 }));
     const maximum = await topUpRoute.POST(request("", { amount: 10_000_000 }));
 
     expect(minimum.status).toBe(200);
     expect(maximum.status).toBe(200);
-    expect(mocks.initializePayment.mock.calls.map(([payload]) => payload.amount)).toEqual(["100", "1000000000"]);
-    expect((await database.select().from(schema.paymentTopups)).map((row) => row.amount).sort((a, b) => a - b)).toEqual([1, 10_000_000]);
+    expect(mocks.initializePayment.mock.calls.map(([payload]) => payload.amount)).toEqual(["10000", "1000000000"]);
+    expect((await database.select().from(schema.paymentTopups)).map((row) => row.amount).sort((a, b) => a - b)).toEqual([100, 10_000_000]);
   });
 
   it("rejects top-ups outside the amount limits and fractional naira before checkout", async () => {
-    for (const amount of [0, -1, 1.5, 10_000_001, Number.MAX_SAFE_INTEGER]) {
+    for (const amount of [0, -1, 1, 99, 100.5, 10_000_001, Number.MAX_SAFE_INTEGER]) {
       expect((await topUpRoute.POST(request("", { amount }))).status).toBe(400);
     }
     expect(mocks.initializePayment).not.toHaveBeenCalled();
@@ -1415,7 +1488,7 @@ describe("Paystack top-up safety", () => {
   it("does not silently ignore a selected method and leaves channel choice to Paystack", async () => {
     const rejected = await topUpRoute.POST(request("", { amount: 2500, method: "card" }));
     expect(rejected.status).toBe(400);
-    expect((await rejected.json()).error).toContain("Paystack checkout");
+    expect((await rejected.json()).error).toContain("at checkout");
     expect(mocks.initializePayment).not.toHaveBeenCalled();
     mocks.initializePayment.mockImplementationOnce(async ({ reference }: { reference: string }) => ({
       status: true, data: { authorization_url: "https://checkout.paystack.com/session", reference },
@@ -1571,6 +1644,7 @@ describe("Paystack top-up safety", () => {
     });
     expect((await database.select().from(schema.users))[0].walletBalance).toBe(12500);
 
+    expect((await database.select().from(schema.paymentTopups).where(eq(schema.paymentTopups.reference, reference)))[0].reportedFeeKobo).toBe(13959);
     // Matching the net must not have loosened the check: a charge that came in
     // short of what we requested is still refused.
     mocks.initializePayment.mockImplementationOnce(async ({ reference: ref }: { reference: string }) => ({
@@ -1638,6 +1712,20 @@ describe("Paystack top-up safety", () => {
     expect(await webhook.json()).toMatchObject({ ok: true, duplicate: true });
     expect((await database.select().from(schema.users))[0].walletBalance).toBe(12500);
     expect(await database.select().from(schema.walletTransactions)).toHaveLength(1);
+  });
+
+  it.each([240000, null])("rejects a short or missing gross charge even with matching requested amount %s", async gross => {
+    const reference = "TOP-short-webhook";
+    await database.insert(schema.paymentTopups).values({ reference, userId: USER, amount: 2500 });
+    const payment = { status: "success", reference, amount: gross, requested_amount: 250000, currency: "NGN", customer: { email: "buyer@example.com" }, metadata: { userId: USER, type: "wallet_topup" } };
+    const body = JSON.stringify({ event: "charge.success", data: payment });
+    const signature = createHmac("sha512", "test-secret").update(body).digest("hex");
+    const response = await webhookRoute.POST(new NextRequest("https://pryva.test/api/webhooks/payment", { method: "POST", headers: { "x-paystack-signature": signature }, body }));
+    expect(response.status).toBe(400);
+    mocks.verifyPayment.mockResolvedValueOnce({status: true, data: payment});
+    expect((await verifyTopUpRoute.POST(request("/verify", { reference }))).status).toBe(409);
+    expect((await database.select().from(schema.users))[0].walletBalance).toBe(10000);
+    expect(await database.select().from(schema.walletTransactions)).toHaveLength(0);
   });
 
   it("lets a signed webhook credit first and returns the same ledger receipt on callback", async () => {
@@ -1731,7 +1819,7 @@ describe("payout settlement from the provider's own events", () => {
     expect(row.completedAt).toBeNull();
 
     const first = await send("transfer.success", {
-      status: "success", reference: providerReference, amount: 500000, currency: "NGN", transfer_code: "TRF-1",
+      status: "success", reference: providerReference, amount: 500000, currency: "NGN", transfer_code: "TRF-auto",
     });
     expect(first.status).toBe(200);
     expect(await first.json()).toMatchObject({ ok: true, outcome: "settled" });
@@ -1739,13 +1827,13 @@ describe("payout settlement from the provider's own events", () => {
     const [settled] = await database.select().from(schema.withdrawals).where(eq(schema.withdrawals.id, row.id));
     expect(settled.status).toBe("completed");
     expect(settled.completedAt).toBeInstanceOf(Date);
-    expect(settled.transferReference).toBe("TRF-1");
+    expect(settled.transferReference).toBe("TRF-auto");
     // Settlement moves money out of our balance, not back into the wallet.
     expect(await balance()).toBe(afterRequest);
     expect(await database.select().from(schema.walletTransactions)).toHaveLength(1);
 
     const replay = await send("transfer.success", {
-      status: "success", reference: providerReference, amount: 500000, currency: "NGN", transfer_code: "TRF-1",
+      status: "success", reference: providerReference, amount: 500000, currency: "NGN", transfer_code: "TRF-auto",
     });
     expect(await replay.json()).toMatchObject({ ok: true, outcome: "already_settled" });
     expect(await database.select().from(schema.walletTransactions)).toHaveLength(1);
@@ -1759,7 +1847,7 @@ describe("payout settlement from the provider's own events", () => {
 
     const failed = await send("transfer.failed", {
       status: "failed", reference: providerReference, amount: 500000, currency: "NGN",
-      transfer_code: "TRF-2", reason: "declined by the recipient bank",
+      transfer_code: "TRF-auto", reason: "declined by the recipient bank",
     });
     expect(failed.status).toBe(200);
     expect(await failed.json()).toMatchObject({ ok: true, outcome: "refunded" });
@@ -1776,7 +1864,7 @@ describe("payout settlement from the provider's own events", () => {
     expect(ledger[1]).toMatchObject({ type: "refund", amount: row.amount + row.fee, balanceAfter: 10000 });
 
     const replay = await send("transfer.failed", {
-      status: "failed", reference: providerReference, amount: 500000, currency: "NGN", transfer_code: "TRF-2",
+      status: "failed", reference: providerReference, amount: 500000, currency: "NGN", transfer_code: "TRF-auto",
     });
     expect(await replay.json()).toMatchObject({ ok: true, outcome: "already_failed" });
     expect(await database.select().from(schema.walletTransactions)).toHaveLength(2);
@@ -1785,12 +1873,12 @@ describe("payout settlement from the provider's own events", () => {
 
   it("refunds a payout the bank reverses after it looked settled", async () => {
     const { row, providerReference } = await inFlightPayout(4000, "5c2a1f0e-0000-4000-8000-000000000003");
-    await send("transfer.success", { status: "success", reference: providerReference, amount: 400000, currency: "NGN", transfer_code: "TRF-3" });
+    await send("transfer.success", { status: "success", reference: providerReference, amount: 400000, currency: "NGN", transfer_code: "TRF-auto" });
     const [completed] = await database.select().from(schema.withdrawals).where(eq(schema.withdrawals.id, row.id));
     expect(completed.status).toBe("completed");
 
     const reversal = await send("transfer.reversed", {
-      status: "reversed", reference: providerReference, amount: 400000, currency: "NGN", transfer_code: "TRF-3",
+      status: "reversed", reference: providerReference, amount: 400000, currency: "NGN", transfer_code: "TRF-auto",
     });
     expect(await reversal.json()).toMatchObject({ ok: true, outcome: "refunded" });
     expect(await balance()).toBe(10000);
@@ -1801,13 +1889,13 @@ describe("payout settlement from the provider's own events", () => {
 
   it("refuses a contradictory event rather than crediting on it", async () => {
     const { row, providerReference } = await inFlightPayout(3000, "5c2a1f0e-0000-4000-8000-000000000004");
-    await send("transfer.success", { status: "success", reference: providerReference, amount: 300000, currency: "NGN", transfer_code: "TRF-4" });
+    await send("transfer.success", { status: "success", reference: providerReference, amount: 300000, currency: "NGN", transfer_code: "TRF-auto" });
     const settledBalance = await balance();
 
     // A plain failure cannot follow a success. The wallet is not credited and the
     // row is left as it was for a person to read.
     const contradictory = await send("transfer.failed", {
-      status: "failed", reference: providerReference, amount: 300000, currency: "NGN", transfer_code: "TRF-4",
+      status: "failed", reference: providerReference, amount: 300000, currency: "NGN", transfer_code: "TRF-auto",
     });
     expect(await contradictory.json()).toMatchObject({ ok: true, outcome: "held" });
     expect(await balance()).toBe(settledBalance);
@@ -1831,6 +1919,15 @@ describe("payout settlement from the provider's own events", () => {
     const [after] = await database.select().from(schema.withdrawals).where(eq(schema.withdrawals.id, row.id));
     expect(after.status).toBe("processing");
     expect(after.completedAt).toBeNull();
+    expect(await balance()).toBe(before);
+  });
+
+  it.each([{status: "success", transfer_code: "TRF-auto"}, {status: "failed", transfer_code: "TRF-other"}])("holds conflicting transfer events %j", async details => {
+    const { row, providerReference } = await inFlightPayout(2500);
+    const before = await balance();
+    const response = await send("transfer.failed", { reference: providerReference, amount: 250000, currency: "NGN", ...details });
+    expect(response.status).toBe(400);
+    expect((await database.select().from(schema.withdrawals).where(eq(schema.withdrawals.id, row.id)))[0].status).toBe("processing");
     expect(await balance()).toBe(before);
   });
 
@@ -1879,10 +1976,26 @@ describe("payout settlement from the provider's own events", () => {
     expect(settled.completedAt).toBeInstanceOf(Date);
   });
 
+  it.each([
+    { reference: "wrong", amount: 500000, currency: "NGN" },
+    { amount: 1, currency: "NGN" },
+    { amount: 500000, currency: "USD" },
+  ])("does not settle or refund a payout from mismatched verification %j", async mismatch => {
+    const { row, providerReference } = await inFlightPayout(5000, "5c2a1f0e-0000-4000-8000-000000000019");
+    await database.update(schema.withdrawals).set({ createdAt: new Date(Date.now() - 30 * 60_000) }).where(eq(schema.withdrawals.id, row.id));
+    mocks.verifyTransfer.mockResolvedValueOnce({ status: true, data: { transfer_code: "TRF-auto", status: "failed", reference: providerReference, ...mismatch } });
+    const payouts = await import("@/lib/payments/payouts");
+    const result = await payouts.reconcileInFlightPayouts();
+    expect(result.refunded).toBe(0);
+    expect(result.settled).toBe(0);
+    expect((await database.select().from(schema.withdrawals).where(eq(schema.withdrawals.id, row.id)))[0].status).toBe("processing");
+    expect(await balance()).toBe(5000);
+  });
+
   it("records every delivery, and records nothing from a body it does not trust", async () => {
     const { providerReference } = await inFlightPayout(5000, "5c2a1f0e-0000-4000-8000-000000000008");
     await send("transfer.success", {
-      status: "success", reference: providerReference, amount: 500000, currency: "NGN", transfer_code: "TRF-8",
+      status: "success", reference: providerReference, amount: 500000, currency: "NGN", transfer_code: "TRF-auto",
     });
     const recorded = await database.select().from(schema.webhookEvents);
     expect(recorded).toHaveLength(1);
@@ -1965,6 +2078,9 @@ describe("profile and notification mutation guards", () => {
       { userId: USER, title: "Three", message: "Three", read: 1 },
       { userId: other, title: "Private", message: "Private", read: 0 },
     ]).returning();
+    const badge = await notificationsRoute.GET(new NextRequest("https://pryva.test/api/notifications?view=badge"));
+    expect(await badge.json()).toEqual({ unreadCount: 2 });
+    expect(badge.headers.get("cache-control")).toBe("private, no-store");
     const page = await notificationsRoute.GET(new NextRequest("https://pryva.test/api/notifications?limit=1&offset=1"));
     expect(page.headers.get("cache-control")).toContain("no-store");
     expect(await page.json()).toMatchObject({ notifications: expect.arrayContaining([expect.any(Object)]), total: 3, unreadCount: 2 });
@@ -2046,6 +2162,10 @@ describe("order sync and scheduler safety", () => {
       .toMatchObject({ otpCode: "654321", status: "delivered" });
     const [saved] = await database.select().from(schema.orders).where(eq(schema.orders.id, order.id));
     expect(saved).toMatchObject({ otpCode: "654321", status: "delivered" });
+    const summary = await syncRoute.GET(new Request(`${url}?view=dashboard`), context);
+    expect(await summary.json()).toEqual({ state: "ready" });
+    expect(summary.headers.get("cache-control")).toContain("no-store");
+    expect(mocks.otpActivation).toHaveBeenCalledTimes(2);
   });
 
   it("keeps a rental active after a code so a later message can still be synced", async () => {
@@ -2182,4 +2302,66 @@ describe("the ten-year horizon for closed accounts", () => {
     expect(await retention.countDueForPurge()).toBe(1);
     expect(await database.select().from(schema.users)).toHaveLength(4);
   });
+});
+
+describe("persistent delivery alerts", () => {
+  it("only publishes committed events and never includes private delivery content", async () => {
+    const { remindExpiringRentals } = await import("@/lib/notifications/rental-reminders");
+    const { notificationDestination } = await import("@/lib/notifications/destination");
+    const base = { userId: USER, productSlug: "rent-us", productName: "private-value", planLabel: "private-value", region: "US", duration: "Rent for 7 days", amount: 1000, provider: "fleexa" };
+    const [rental] = await database.insert(schema.orders).values({ ...base, service: "numbers", reference: "RENT-1", status: "active", expiresAt: new Date(Date.now() + 3600000) }).returning();
+    for (let i = 0; i < 2; i++) {
+      await database.update(schema.orders).set({ otpCode: "812345" }).where(eq(schema.orders.id, rental.id));
+      await remindExpiringRentals();
+    }
+    for (const service of ["accounts", "social", "esim"] as const) {
+      const [row] = await database.insert(schema.orders).values({ ...base, service, reference: service, status: "processing" }).returning();
+      for (let i = 0; i < 2; i++) await database.update(schema.orders).set({ status: "delivered", esimActivationCode: service === "esim" ? "private-value" : null }).where(eq(schema.orders.id, row.id));
+    }
+    await database.update(schema.orders).set({ status: "refunded" }).where(eq(schema.orders.id, rental.id));
+    const alerts = () => database.select().from(schema.notifications).where(eq(schema.notifications.userId, USER));
+    expect(await alerts()).toHaveLength(5);
+    await database.insert(schema.walletTransactions).values({ userId: USER, orderId: rental.id, type: "refund", amount: 1000, balanceAfter: 1000, description: "private-value", reference: "REFUND-ALERT" });
+    const rows = await alerts();
+    expect(rows.map(row => row.type).sort()).toEqual(["order_code", "order_delivery", "order_delivery", "order_delivery", "order_refund", "rental_expiry"]);
+    for (const row of rows) expect(notificationDestination(row)).toBe(`/dashboard/orders/${row.targetId}`);
+    expect(JSON.stringify(rows)).not.toMatch(/812345|private-value/);
+  });
+});
+
+it("links support replies once per message without disclosing subjects", async () => {
+  const { notifyUserOfChatReply } = await import("@/lib/notifications/chat-notifications");
+  const { notificationDestination } = await import("@/lib/notifications/destination");
+  const ticketId = crypto.randomUUID(), messageId = crypto.randomUUID();
+  for (let i = 0; i < 2; i++) await notifyUserOfChatReply({ userId: USER, ticketId, messageId, ticketSubject: "private-subject", actorName: "private-name", actorRole: "admin" });
+  const rows = await database.select().from(schema.notifications).where(eq(schema.notifications.userId, USER));
+  expect(rows).toHaveLength(1);
+  expect(notificationDestination(rows[0])).toBe(`/dashboard/support/${ticketId}`);
+  expect(JSON.stringify(rows)).not.toContain("private-");
+  expect(notificationDestination({ type: "chat_reply", targetId: "//example.test" })).toBeNull();
+});
+
+it("returns only dated messages within the buyer's active rental period", async () => {
+  const { POST } = await import("@/app/api/orders/[id]/messages/route");
+  const [row] = await database.insert(schema.orders).values({ userId: USER, reference: "RENTAL-HISTORY", service: "numbers", productSlug: "rent-us-30", productName: "Rental", planLabel: "30 days", region: "US", duration: "Rent for 30 days", amount: 1000, provider: "fleexa", providerRequestId: "private-reference", status: "active", createdAt: new Date(Date.now() - 60_000), expiresAt: new Date(Date.now() + 60_000) }).returning();
+  mocks.rentalSms.mockResolvedValueOnce({ raw: "private", messages: [{ at: new Date().toISOString(), body: "current" }, { at: null, body: "undated" }, { at: new Date(0).toISOString(), body: "previous" }] });
+  const read = () => POST(new Request("https://pryva.test/api/orders/messages", { method: "POST", headers: { host: "pryva.test", origin: "https://pryva.test" } }), { params: Promise.resolve({ id: row.id }) });
+  const response = await read();
+  expect(response.status).toBe(200);
+  expect(response.headers.get("Cache-Control")).toContain("no-store");
+  expect(await response.json()).toEqual({ messages: [{ time: expect.any(Number), sender: null, text: "current" }] });
+  await database.update(schema.orders).set({ refundedAt: new Date() }).where(eq(schema.orders.id, row.id));
+  expect((await read()).status).toBe(404);
+  expect(mocks.rentalSms).toHaveBeenCalledTimes(1);
+});
+
+it("counts usable proxy slots beyond the first page and excludes elapsed slots", async () => {
+  const { GET } = await import("@/app/api/proxies/orders/route");
+  const [row] = await database.insert(schema.orders).values({ userId: USER, reference: "PROXY-SLOTS", service: "proxies", productSlug: "plan", productName: "Proxy", planLabel: "Plan", region: "US", duration: "6h", amount: 1000, provider: "fleexa", status: "active" }).returning();
+  await database.insert(schema.proxySlots).values(Array.from({ length: 102 }, (_, i) => ({ orderId: row.id, country: "US", proxyType: 2, providerSlotId: `private-${i}`, status: i < 2 ? "active" : "purchased", expiresAt: i === 0 ? new Date(0) : null })));
+  const response = await GET(new Request("https://pryva.test/api/proxies/orders"));
+  const body = await response.json();
+  expect(body).toMatchObject({ available: 100, active: 1, next: 100 });
+  expect(body.slots).toHaveLength(100);
+  expect(JSON.stringify(body)).not.toContain("private-");
 });

@@ -12,6 +12,9 @@ import * as refunds from "@/app/api/admin/refunds/route";
 import * as metrics from "@/app/api/admin/security/metrics/route";
 import * as cloudflare from "@/app/api/admin/security/cloudflare/route";
 import * as stats from "@/app/api/admin/stats/route";
+import * as instructions from "@/app/api/admin/instructions/route";
+import * as sales from "@/app/api/admin/integrations/sales/route";
+import * as supplierCheck from "@/app/api/admin/integrations/check/route";
 import * as suppliers from "@/app/api/admin/suppliers/route";
 import * as userDetails from "@/app/api/admin/users/[id]/route";
 import * as users from "@/app/api/admin/users/route";
@@ -45,6 +48,9 @@ const handlers: Array<{ path: string; method: string; handler: Handler }> = [
   { path: "security/metrics", method: "GET", handler: metrics.GET },
   { path: "security/cloudflare", method: "GET", handler: cloudflare.GET },
   { path: "stats", method: "GET", handler: stats.GET },
+  { path: "integrations/check", method: "POST", handler: supplierCheck.POST },
+  { path: "integrations/sales", method: "POST", handler: sales.POST },
+  { path: "instructions", method: "POST", handler: instructions.POST },
   { path: "suppliers", method: "GET", handler: suppliers.GET },
   { path: "users", method: "GET", handler: users.GET },
   { path: "users/test-id", method: "GET", handler: userDetails.GET },

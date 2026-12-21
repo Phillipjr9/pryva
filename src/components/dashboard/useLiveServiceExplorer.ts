@@ -11,6 +11,7 @@ type Reason = "environment" | "unconfigured" | "funding" | "sign-in" | "throttle
 export type LiveState = {
   country: string; items: ExplorerItem[]; live: boolean; partial: boolean;
   failed: boolean; reason: Reason; fetchedAt: string | null; loading: boolean;
+  nextOffset?: number;
   retryAt?: number;
 };
 type Feed = "numbers" | "social" | "esim" | "verification";
@@ -19,13 +20,14 @@ const FEED_CATEGORIES: Record<Feed, string[]> = {
   numbers: ["numbers", "email"], social: ["social"], esim: ["esim"], verification: ["verification"],
 };
 const FEED_LABELS: Record<Feed, string> = {
-  numbers: "Number plans and inboxes", social: "Social promotion", esim: "eSIM", verification: "App verification",
+  numbers: "Virtual numbers & rentals and inboxes", social: "Social media boosts", esim: "eSIM data plans", verification: "SMS OTP verification",
 };
 
 type State = { sessionKey: object; value: LiveState; feeds: Array<[Feed, LiveState]>; pending: Feed[] };
 type Session = {
   scope: string; controller: AbortController; results: Map<Feed, LiveState>; pending: Set<Feed>;
   revision: number | null;
+  lastPageRequest?: object;
 };
 
 function feedsFor(category: ExplorerFilter): Feed[] {
@@ -50,8 +52,9 @@ function feedReason(entries: LiveState[], live: boolean, complete: boolean): Rea
 
 /** Independent, on-demand feeds render as they arrive. Completed and in-flight
  * reads are reused when changing categories; a country/scope change aborts them. */
-export function useLiveServiceExplorer(country: string, revision: number, allEsimDestinations: boolean, category: ExplorerFilter = "all", enabled = true) {
-  const scope = `${country}:${allEsimDestinations}`;
+export function useLiveServiceExplorer(country: string, revision: number, allEsimDestinations: boolean, category: ExplorerFilter = "all", enabled = true, query = "") {
+  const scope = `${country}:${allEsimDestinations}:${query}`;
+  const [more, setMore] = useState<{ session: object; feed: Feed; offset: number } | null>(null);
   // Identity changes on every scope or enabled transition, including when the
   // shopper quickly returns to a previous country or reopens the explorer.
   // The old session's rows must not flash as current before the new effect runs.
@@ -74,12 +77,17 @@ export function useLiveServiceExplorer(country: string, revision: number, allEsi
     if (!enabled || !current || current.scope !== scope || current.controller.signal.aborted) return;
     const explicitRetry = current.revision !== null && current.revision !== revision;
     current.revision = revision;
+    const requested = more?.session === sessionKey && more !== current.lastPageRequest ? more : null;
+    if (requested) current.lastPageRequest = requested;
     const targets = feedsFor(category).flatMap((feed) => {
       if (current.pending.has(feed)) return [];
       const previous = current.results.get(feed);
-      if (!previous) return [{ feed, refresh: false }];
+      if (!previous) return [{ feed, refresh: false, offset: 0 }];
+      if (requested?.feed === feed && previous.nextOffset === requested.offset) {
+        return [{ feed, refresh: false, offset: requested.offset }];
+      }
       return explicitRetry && retryable(previous) && (previous.retryAt ?? 0) <= Date.now()
-        ? [{ feed, refresh: true }] : [];
+        ? [{ feed, refresh: true, offset: previous.failed ? previous.nextOffset ?? 0 : 0 }] : [];
     });
     for (const { feed } of targets) current.pending.add(feed);
 
@@ -107,10 +115,12 @@ export function useLiveServiceExplorer(country: string, revision: number, allEsi
     void Promise.resolve().then(() => {
       if (current.controller.signal.aborted) return;
       publish();
-      for (const { feed, refresh } of targets) {
+      for (const { feed, refresh, offset } of targets) {
         const params = new URLSearchParams({ country, feed });
         if (feed === "esim" && allEsimDestinations) params.set("allDestinations", "1");
         if (refresh) params.set("refresh", "1");
+        params.set("offset", String(offset));
+        if (query) params.set("q", query);
         void (async () => {
           let value: LiveState = { country, items: [], live: false, partial: true,
             failed: true, reason: "error", fetchedAt: null, loading: false };
@@ -118,6 +128,7 @@ export function useLiveServiceExplorer(country: string, revision: number, allEsi
             const response = await fetchCatalogue(`/api/services/catalog?${params}`, current.controller.signal, { timeoutMs: SHARED_CATALOGUE_TIMEOUT_MS });
             const data = await response.json().catch(() => null);
             if (response.ok && data?.ok === true && data.country === country && Array.isArray(data.items)) {
+              if (data.nextOffset != null && (!Number.isSafeInteger(data.nextOffset) || data.nextOffset <= offset)) throw new Error("Invalid catalogue cursor");
               const declaredReason: Reason = ["environment", "unconfigured", "funding"].includes(data.reason) ? data.reason : null;
               const live = data.live === true;
               // Missing or contradictory availability metadata cannot establish
@@ -127,7 +138,7 @@ export function useLiveServiceExplorer(country: string, revision: number, allEsi
               const malformedPartial = data.partial !== undefined && typeof data.partial !== "boolean";
               const parsed = live && !invalidState ? readLiveExplorerItems(data.items, FEED_CATEGORIES[feed], country) : { items: [], incomplete: false };
               const partial = data.partial === true || parsed.incomplete || invalidState || malformedPartial;
-              value = { country, items: parsed.items, live: live && !invalidState, partial,
+              value = { country, nextOffset: data.nextOffset ?? undefined, items: parsed.items, live: live && !invalidState, partial,
                 failed: invalidState || (parsed.incomplete && parsed.items.length === 0 && data.items.length > 0),
                 reason: parsed.incomplete || invalidState || malformedPartial ? "error" : partial && !declaredReason ? "error" : declaredReason,
                 fetchedAt: typeof data.fetchedAt === "string" && Number.isFinite(Date.parse(data.fetchedAt)) ? data.fetchedAt : null,
@@ -141,7 +152,12 @@ export function useLiveServiceExplorer(country: string, revision: number, allEsi
           } catch { /* Working feeds remain visible; upstream details stay private. */ }
           if (current.controller.signal.aborted) return;
           const previous = current.results.get(feed);
-          if (value.failed && previous?.items.length) {
+          if (offset && previous && !value.failed && value.live) {
+            const seen = new Set(previous.items.map(item => item.id));
+            value.items = [...previous.items, ...value.items.filter(item => !seen.has(item.id))];
+            if (previous.fetchedAt) value.fetchedAt = previous.fetchedAt;
+          } else if (value.failed && previous?.items.length) {
+            value.nextOffset = previous.nextOffset;
             value = { ...value, items: previous.items, live: previous.live, fetchedAt: previous.fetchedAt };
           }
           current.results.set(feed, value);
@@ -150,7 +166,7 @@ export function useLiveServiceExplorer(country: string, revision: number, allEsi
         })();
       }
     });
-  }, [country, revision, allEsimDestinations, scope, enabled, category, sessionKey]);
+  }, [country, revision, allEsimDestinations, scope, enabled, category, sessionKey, more, query]);
 
   // Report only the selected shelf's status; unrelated failures do not make a
   // healthy shelf look broken. Missing, not-yet-started feeds are still loading.
@@ -176,7 +192,13 @@ export function useLiveServiceExplorer(country: string, revision: number, allEsi
   const gaps = entries.filter(hasGap);
   const live = entries.some((entry) => entry.live);
   const affectedFeeds = scopedFeeds.filter(([feed, entry]) => relevant.includes(feed) && hasGap(entry)).map(([feed]) => FEED_LABELS[feed]);
-  return { ...state.value, live, reason: feedReason(entries, live, relevant.length > 0 && entries.length === relevant.length),
+  const pages = scopedFeeds.flatMap(([feed, entry]) => {
+    const offset = entry.nextOffset;
+    if (!offset || !relevant.includes(feed) || entry.failed) return [];
+    return [{ label: FEED_LABELS[feed], pending: isPending(feed),
+      load: () => setMore({ session: sessionKey, feed, offset }) }];
+  });
+  return { ...state.value, pages, live, reason: feedReason(entries, live, relevant.length > 0 && entries.length === relevant.length),
     partial: gaps.length > 0, failed: entries.some((entry) => entry.failed),
     loading: relevant.some(isPending), retryBlocked, canRetry, verificationFeed, verificationLoading, verificationRetryBlocked, socialFeed, socialLoading, numbersFeed, numbersLoading, affectedFeeds,
     fetchedAt: entries.flatMap((entry) => entry.fetchedAt ? [entry.fetchedAt] : []).sort()[0] ?? null };

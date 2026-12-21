@@ -1,4 +1,5 @@
 import { formatCurrency } from "@/lib/platform/format";
+import { customerWalletDescription } from "@/lib/payments/wallet-activity";
 
 import type {
   AnswerContext,
@@ -98,14 +99,14 @@ const depositMissing: Playbook = {
       // The absence is evidence, not the lack of it: a deposit that is not
       // recorded here was not paid into this account, whatever the customer was
       // told. Saying that is more useful than asking them to repeat themselves.
-      signals.push({ weight: 0.6, note: "No deposit has ever been created on this account." });
+      signals.push({ weight: 0.6, note: "No deposit appears in the recent records." });
     }
     if (facts.account.walletBalance === 0) {
       signals.push({ weight: 0.1, note: "The wallet is at zero, which fits a deposit that never landed." });
     }
     return signals;
   },
-  ask: "Happy to check this. Which payment is it — the reference from your bank alert or the Paystack receipt, and roughly how much did you send?",
+  ask: "Happy to check this. What amount did you send and roughly when? Support can check your recent payments.",
   remedy(facts): RemedyPlan {
     const open = openDeposit(facts);
     if (open) {
@@ -123,22 +124,13 @@ const depositMissing: Playbook = {
   },
   answer({ facts, action }) {
     const open = openDeposit(facts);
-    const target = action?.remedy === "recheck_topup" ? facts.topUps.find((topUp) => topUp.status === "completed") : undefined;
-
-    if (action?.status === "succeeded" && target) {
-      return `That one is sorted. Your ${formatCurrency(target.amount)} deposit cleared and the wallet now shows ${formatCurrency(facts.account.walletBalance)}. You can see the entry at the top of Wallet → History.`;
+    const completed = facts.topUps.find((topUp) => topUp.status === "completed");
+    if (action?.status === "succeeded" && completed) {
+      return `Your ${formatCurrency(completed.amount)} deposit (${completed.reference}) was confirmed. Check Wallet → History for the credit.`;
     }
-    if (action?.status === "succeeded" && open) {
-      return `I asked the payment provider about that ${formatCurrency(open.amount)} deposit just now. It has not confirmed the charge yet, which usually means your bank is still moving the money — it is not lost, and nothing needs to be paid again. As soon as the provider confirms it, the wallet is credited automatically. If it has not arrived within a day, reply here and a person will trace it with the reference.`;
-    }
-    if (open) {
-      return `I can see a ${formatCurrency(open.amount)} deposit (${open.reference}) from ${ago(facts.now, open.createdAt)} that has not settled yet. I checked with the payment provider and it has not confirmed the charge, so I cannot credit the wallet: crediting money the provider has not confirmed would be inventing it. It is not lost — the moment it confirms it is credited automatically, and the same deposit can never be credited twice. Reply here if it has not appeared within a day.`;
-    }
-    const settled = facts.topUps.find((topUp) => topUp.status === "completed");
-    if (settled) {
-      return `Every deposit on this account is accounted for. The most recent one — ${formatCurrency(settled.amount)}, ${settled.paidAt ? ago(facts.now, settled.paidAt) : "earlier"} — was credited, and your wallet balance is ${formatCurrency(facts.account.walletBalance)}. If you were charged for something that is not in this list, it may have been paid from a different Pryva account or an address that is not the one on this login, and a person will need the reference to trace it.`;
-    }
-    return `There is no deposit on this account at all, and your wallet balance is ${formatCurrency(facts.account.walletBalance)}. If money left your bank for Pryva, the payment may belong to a different account — a person can trace it if you send the reference.`;
+    if (open) return `Your ${formatCurrency(open.amount)} deposit (${open.reference}) is still recorded as ${open.status}. I cannot confirm the payment has settled. Check Wallet → History and avoid paying again until the payment has been traced.`;
+    if (completed) return `A recent deposit (${completed.reference}) is marked completed. Check Wallet → History for its credit. If this is not the payment you mean, tell support the amount and roughly when you paid.`;
+    return `I cannot find the payment in the recent records on this account. Tell support the amount and roughly when you paid, but never send your password, card details or verification codes.`;
   },
   verify(after, target) {
     if (target.kind !== "topup") return { ok: false, note: "Nothing to verify." };
@@ -179,7 +171,7 @@ const orderProblem: Playbook = {
     const order = facts.orders[0];
     if (!order) return [];
     if (order.status === "active") {
-      return [{ weight: 0.75, note: `The most recent order (${order.reference}, ${order.productName}) is active, so it was delivered ${ago(facts.now, order.createdAt)}.` }];
+      return [{ weight: 0.75, note: `The most recent order (${order.reference}, ${order.productName}) is active; created ${ago(facts.now, order.createdAt)}.` }];
     }
     if (order.status === "pending" || order.status === "processing") {
       return [{ weight: 0.85, note: `The most recent order (${order.reference}, ${order.productName}) is still ${order.status} after ${ago(facts.now, order.createdAt)}.` }];
@@ -189,30 +181,23 @@ const orderProblem: Playbook = {
     }
     return [{ weight: 0.4, note: `The most recent order (${order.reference}) is ${order.status}.` }];
   },
-  ask: "Which order is it? The reference from your orders page is fastest, but the service and the day you bought it is enough.",
+  ask: "Which product is it, and roughly when did you buy it? Support can check your recent orders.",
   answer({ facts }) {
     const order = facts.orders[0];
-    if (!order) {
-      return "I cannot see any order on this account yet. If you paid just now, the order may still be finishing — check Orders in a moment. If you have never ordered here, a person can look into it; tell them the service and the day.";
-    }
-    const where = "Open the order from Orders to see its code and, where the product has one, its expiry timer.";
-    if (order.status === "active") {
-      return `Your latest order is ${order.productName} (${order.reference}), bought ${ago(facts.now, order.createdAt)} for ${formatCurrency(order.amount)}, and it is marked active — that means it was delivered. ${where} If the code is rejected by the service itself, reply here with the error it shows and I will take it further.`;
-    }
-    if (order.status === "pending" || order.status === "processing") {
-      return `Your latest order is ${order.productName} (${order.reference}), bought ${ago(facts.now, order.createdAt)} for ${formatCurrency(order.amount)}, and it is still ${order.status}. Nothing has been marked delivered yet, so there is no code to show. It is not lost: if it cannot be completed it is refunded to your wallet automatically. I am passing this to a person because it is taking longer than it should.`;
-    }
+    if (!order) return "I cannot find that order in your recent account records. Tell support the product and roughly when you bought it; do not share passwords or verification codes.";
+    const summary = `Order ${order.reference} (${order.productName}) is marked ${order.status}.`;
     if (order.status === "refunded") {
-      return `Your latest order (${order.reference}, ${order.productName}) was refunded${order.refundedAt ? ` ${ago(facts.now, order.refundedAt)}` : ""} for ${formatCurrency(order.amount)}. The money went back to your wallet, not to your bank — your balance is ${formatCurrency(facts.account.walletBalance)} and the refund is in Wallet → History.`;
+      const refund = facts.ledger.find(entry => entry.type === "refund" && order.id && entry.orderId === order.id);
+      return refund ? `${summary} A matching wallet refund is recorded for ${formatCurrency(refund.amount)}. Check Wallet → History.` : `${summary} I cannot confirm a matching refund in the recent wallet entries. Support can check the full history.`;
     }
-    return `Your latest order (${order.reference}, ${order.productName}) is marked ${order.status}. ${where}`;
+    if (order.status === "pending" || order.status === "processing" || order.status === "review") return `${summary} The outcome is not yet confirmed. Check the order page and avoid placing the same order again until it has been checked.`;
+    return `${summary} Open Orders to check the available details. An active status alone does not confirm that a code was received or a service is usable.`;
   },
   needsHuman({ facts }) {
     const order = facts.orders[0];
-    if (!order) return "There is no order on this account to look at.";
-    if ((order.status === "pending" || order.status === "processing") && minutesSince(facts.now, order.createdAt) > 10) {
-      return `The order has been sitting at ${order.status} for ${ago(facts.now, order.createdAt)}, which is longer than completing an order should take.`;
-    }
+    if (!order) return "The order could not be found in the recent records.";
+    if (["pending", "processing", "review"].includes(order.status)) return "The order outcome needs confirmation.";
+    if (order.status === "refunded" && !facts.ledger.some(entry => entry.type === "refund" && order.id && entry.orderId === order.id)) return "The matching wallet entry was not found in the recent records.";
     return null;
   },
 };
@@ -241,28 +226,22 @@ const refundMissing: Playbook = {
       signals.push({ weight: 0.85, note: `The ledger holds a ${formatCurrency(refundEntry.amount)} refund (${refundEntry.reference}) written ${ago(facts.now, refundEntry.createdAt)}.` });
     }
     if (refundedOrder && !refundEntry) {
-      signals.push({ weight: 1, note: "The order is marked refunded but the ledger has no refund entry for it, which should never happen." });
+      signals.push({ weight: 1, note: "A refunded order and no refund entry are visible in the bounded recent records; a person should check the full history." });
     }
     return signals;
   },
-  ask: "Which order was refunded? If you have the reference from your orders page, paste it here.",
-  answer({ facts, action }) {
-    const refundEntry = facts.ledger.find((entry) => entry.type === "refund");
-    const refundedOrder = facts.orders.find((order) => order.status === "refunded" || order.refundedAt);
-    if (refundEntry) {
-      return `Refunds come back to your Pryva wallet, not to your bank — and yours is there: ${formatCurrency(refundEntry.amount)} for ${refundEntry.description.replace(/^Refund[:\s-]*/i, "")}, written ${ago(facts.now, refundEntry.createdAt)}. Your balance is ${formatCurrency(facts.account.walletBalance)}. If you meant you want it sent to your bank instead, use Wallet → Withdraw, which moves it out (that is a withdrawal, not a refund).`;
-    }
-    if (refundedOrder) {
-      return `Order ${refundedOrder.reference} is marked refunded, but I cannot find the matching wallet entry. That is a discrepancy I am not going to paper over: I am passing it to a person with the order and ledger lines so they can trace it.`;
-    }
-    return `I cannot see a refund on this account: no order is marked refunded and the ledger has no refund entry. If you were promised one, a person needs the order reference to check it.`;
+  ask: "Which product was refunded, and roughly when did you buy it? Support can check your recent orders.",
+  answer({ facts }) {
+    const order = facts.orders[0];
+    if (!order) return "I cannot identify the order from your recent records. Tell support the product and roughly when you bought it; do not share verification codes.";
+    const refund = facts.ledger.find(entry => entry.type === "refund" && !!order.id && entry.orderId === order.id);
+    if (refund) return `A wallet refund of ${formatCurrency(refund.amount)} is recorded for order ${order.reference}. Check Wallet → History for the entry.`;
+    return `I cannot confirm a matching wallet refund for order ${order.reference} in the recent entries. This does not prove one is missing; support can check the full ledger and the order outcome.`;
   },
   needsHuman({ facts }) {
-    const refundedOrder = facts.orders.find((order) => order.status === "refunded" || order.refundedAt);
-    const refundEntry = facts.ledger.find((entry) => entry.type === "refund");
-    if (refundedOrder && !refundEntry) return "A refunded order has no ledger entry, which means the books disagree.";
-    if (!refundedOrder && !refundEntry) return "No refund exists on this account, so the claim cannot be confirmed from the records.";
-    return null;
+    const order = facts.orders[0];
+    if (order && facts.ledger.some(entry => entry.type === "refund" && !!order.id && entry.orderId === order.id)) return null;
+    return "The relevant order or matching wallet entry needs further review.";
   },
 };
 
@@ -291,9 +270,9 @@ const balanceWrong: Playbook = {
   answer({ facts }) {
     const last = facts.ledger[0];
     if (!last) {
-      return `Your wallet balance is ${formatCurrency(facts.account.walletBalance)} and there are no transactions on it yet — so nothing has moved.`;
+      return `Your wallet balance is ${formatCurrency(facts.account.walletBalance)}. I cannot see any recent wallet transactions; support can check the full history.`;
     }
-    return `Your wallet balance is ${formatCurrency(facts.account.walletBalance)}. The newest movement was ${last.type} of ${formatCurrency(last.amount)} — "${last.description}" — ${ago(facts.now, last.createdAt)}, which left the balance at ${formatCurrency(last.balanceAfter)}. Everything before that is on Wallet → History. If the arithmetic does not match what you expected, say what you expected and a person will go through it with you.`;
+    return `Your wallet balance is ${formatCurrency(facts.account.walletBalance)}. The newest movement was ${last.type} of ${formatCurrency(last.amount)} — "${customerWalletDescription(last.description)}" — ${ago(facts.now, last.createdAt)}, which left the balance at ${formatCurrency(last.balanceAfter)}. Everything before that is on Wallet → History. If the arithmetic does not match what you expected, say what you expected and a person will go through it with you.`;
   },
   needsHuman({ facts }) {
     const last = facts.ledger[0];
@@ -339,10 +318,10 @@ const emailVerification: Playbook = {
   },
   answer({ facts, action }) {
     if (facts.account.emailVerified) {
-      return `Your address (${facts.account.email}) is already verified — there is nothing outstanding there. If a link told you it had expired, it was simply an older link; a newer one has already done the job.`;
+      return `Your address (${facts.account.email}) is already verified — there is nothing outstanding there. If a link says it has expired, your account is already marked verified; try signing in.`;
     }
     if (action?.status === "succeeded") {
-      return `Done — I sent a fresh verification link to ${facts.account.email}. It is valid for 24 hours and each new request cancels the previous link. If it is not in your inbox in a minute or two, check the spam folder; if it never arrives, tell me and I will hand it to a person, because a link that cannot be delivered is an email delivery problem and not something I can fix from here.`;
+      return `A fresh verification email was requested for ${facts.account.email}. Check your inbox and spam folder; sending does not guarantee delivery. If it does not arrive, contact support. Never share the verification link or code in chat.`;
     }
     return `Your address (${facts.account.email}) is not verified yet. I could not send a fresh link just now, so I am passing this to a person rather than leaving you without a way forward.`;
   },
@@ -385,7 +364,7 @@ const signInTrouble: Playbook = {
       return `Your account is locked until ${facts.account.lockedUntil?.toISOString()}. That happens after eight wrong passwords in a row, and it is deliberate — it is what stops someone guessing their way in. You do not have to wait it out: the reset link on the sign-in page clears the lock immediately, because proving you can read the account's email beats a forgotten password.`;
     }
     if (facts.account.twoFactorEnabled) {
-      return `Two-factor is on for this account, so signing in asks for a 6-digit code from your authenticator app after the password. If that code is being rejected, check the phone's clock is set automatically — these codes are time-based and a clock a minute out will fail. Your recovery codes are on Settings → Security; if you have lost both, a person has to verify you before anything is switched off, and I will not do that from here.`;
+      return `Two-factor is on for this account, so signing in asks for a 6-digit code from your authenticator app after the password. If that code is being rejected, check the phone's clock is set automatically — these codes are time-based and a clock a minute out will fail. If you cannot sign in, contact support for account recovery. Never share your authenticator or recovery codes.`;
     }
     return `You are signed in right now, so nothing is blocking this session. If a different device or browser is being refused: eight wrong passwords in a row locks the account for 30 minutes, and a password reset clears that lock immediately. If it is asking for an authenticator code you no longer have, the recovery codes are on Settings → Security — without those, a person has to verify you first, and I will not switch two-factor off from here.`;
   },
@@ -417,9 +396,9 @@ const suspiciousActivity: Playbook = {
     return `Please do these three things now, in this order:
 1. Change your password on Settings, and do it from a device only you use.
 2. Turn on two-factor on Settings → Security and sign out the other sessions listed there.
-3. If any money moved that was not you, reply with the transaction reference.
+3. If any money moved that was not you, tell support the amount and roughly when it happened.
 
-I am a support assistant: I can see what happened on your account but not who was at the keyboard, so I am not going to guess at that. A person is picking this up now, and everything above — the sessions, the ledger, the sign-in attempts — is in the thread with it.`;
+I am a support assistant: I can see what happened on your account but not who was at the keyboard, so I am not going to guess at that. A person will review this thread; I cannot confirm who accessed the account or see all sign-in activity here.`;
   },
   needsHuman() {
     return "Account access concerns need a person to verify the owner and review the sign-in history.";
@@ -427,6 +406,13 @@ I am a support assistant: I can see what happened on your account but not who wa
 };
 
 /* ------------------------------------------------------ scheduled orders --- */
+
+function explicitlyRequestsScheduleStop(message: string): boolean {
+  const text = message.toLowerCase();
+  if (/\b(do not|don'?t|never|not|shouldn'?t|wouldn'?t|without)\b.{0,35}\b(cancel|stop|pause|end|disable|turn off)\b/.test(text)) return false;
+  if (/\b(how|can i|could i|can you explain|what if|would it|is it possible)\b/.test(text)) return false;
+  return /\b(cancel|stop|pause|end|disable|turn off)\b/.test(text);
+}
 
 const scheduleStop: Playbook = {
   id: "schedule-stop",
@@ -449,9 +435,10 @@ const scheduleStop: Playbook = {
   ask: "Which scheduled order should stop? The one you are on about will be listed on the Scheduled page.",
   clarify(facts, message) {
     const active = facts.schedules.filter((schedule) => schedule.status === "active");
+    if (!explicitlyRequestsScheduleStop(message)) return "I have not changed any schedules. Would you like to cancel a scheduled order, or are you asking how cancellation works?";
     if (active.length <= 1) return null;
-    const named = active.find((schedule) => message.includes(schedule.productLabel.toLowerCase()));
-    if (named) return null;
+    const named = active.filter((schedule) => message.toLowerCase().includes(schedule.productLabel.toLowerCase()));
+    if (named.length === 1) return null;
     return `You have ${active.length} scheduled orders running, so I want to stop the right one rather than all of them:\n${active.map((schedule) => `• ${schedule.productLabel} — ${schedule.frequency.toLowerCase()}, next run ${schedule.nextRunAt.toISOString()}`).join("\n")}\nWhich one should stop?`;
   },
   remedy(facts, message): RemedyPlan {
@@ -459,9 +446,10 @@ const scheduleStop: Playbook = {
     if (active.length === 0) {
       return { ok: false, reason: "There is no active scheduled order on this account to stop." };
     }
-    const named = active.find((schedule) => message.includes(schedule.productLabel.toLowerCase()));
-    if (active.length === 1 || named) {
-      const target = named ?? active[0];
+    if (!explicitlyRequestsScheduleStop(message)) return { ok: false, reason: "A clear cancellation request is needed before changing a schedule." };
+    const named = active.filter((schedule) => message.toLowerCase().includes(schedule.productLabel.toLowerCase()));
+    if (active.length === 1 || named.length === 1) {
+      const target = named[0] ?? active[0];
       return {
         ok: true,
         remedy: "cancel_schedule",
@@ -507,37 +495,12 @@ const giftCardIssue: Playbook = {
     { label: "code problem", pattern: /\b(code|voucher|redeem)\b[^.]{0,40}\b(not working|invalid|expired|used|error|rejected|won'?t)\b/, weight: 0.5 },
     { label: "redeem", pattern: /\bredeem/, weight: 0.3 },
   ],
-  corroborate(facts) {
-    const card = facts.giftCards[0];
-    if (!card) return [{ weight: 0.2, note: "No gift card has ever been bought or received on this account." }];
-    const expired = card.expiresAt.getTime() < facts.now.getTime();
-    return [{
-      weight: expired ? 1 : 0.8,
-      note: `The newest card is ${card.code.slice(0, 8)}…, ${formatCurrency(card.amount)}, status ${card.status}, ${expired ? "expired" : `valid until ${card.expiresAt.toISOString().slice(0, 10)}`}.`,
-    }];
+  corroborate() { return []; },
+  ask: "What error do you see when using a previously issued code? Please do not send the code itself.",
+  answer() {
+    return "New wallet gift cards are no longer offered. Previously issued codes can still be checked on the legacy redemption page. Do not paste the code into chat; tell support the error and roughly when you bought it instead.";
   },
-  ask: "Which gift card is it — the code starts PRYVA- — and what does it say when you try to redeem it?",
-  answer({ facts }) {
-    const card = facts.giftCards[0];
-    if (!card) {
-      return "There is no gift card on this account. If one was sent to your email, it has to be redeemed into an account first: enter the code on Gift cards → Redeem and it moves into your wallet. Gift cards are not refundable once issued, which is why the code itself matters.";
-    }
-    const expired = card.expiresAt.getTime() < facts.now.getTime();
-    if (card.status === "redeemed") {
-      return `That card was already redeemed, so the code will not work a second time — that is what a single-use code does. Its value is in your wallet, and the balance is ${formatCurrency(facts.account.walletBalance)}.`;
-    }
-    if (expired) {
-      return `That card has expired: it was valid until ${card.expiresAt.toISOString().slice(0, 10)}. Gift cards are not refundable once issued, so an expired code cannot be turned back into money.`;
-    }
-    return `The card on your account (${card.code.slice(0, 8)}…) is ${card.status} and still valid until ${card.expiresAt.toISOString().slice(0, 10)}, so a code that will not redeem is a real problem and not something a rule explains away. I am passing it to a person, who will look at the redemption itself.`;
-  },
-  needsHuman({ facts }) {
-    const card = facts.giftCards[0];
-    if (!card) return "There is no gift card on the account to look at.";
-    const expired = card.expiresAt.getTime() < facts.now.getTime();
-    if (card.status === "redeemed" || expired) return null;
-    return "The card is still valid, so a failed redemption needs a person to inspect.";
-  },
+  needsHuman() { return "Previously issued wallet credit needs a person to review the reported issue."; },
 };
 
 const withdrawalPending: Playbook = {
@@ -563,26 +526,13 @@ const withdrawalPending: Playbook = {
   ask: "Is this about a withdrawal you have already requested? If so, roughly when, and how much?",
   answer({ facts }) {
     const withdrawal = facts.withdrawals[0];
-    if (!withdrawal) {
-      return `There is no withdrawal on this account. Withdrawals go to a bank account in the account holder's own name, which has to match the name on the deposits — that check is why a payout cannot be sent to somebody else's account. Your wallet balance is ${formatCurrency(facts.account.walletBalance)}, and the withdraw form is on Wallet.`;
-    }
-    if (withdrawal.status === "pending") {
-      return `Your withdrawal of ${formatCurrency(withdrawal.amount)} was requested ${ago(facts.now, withdrawal.createdAt)} and is waiting for a person to approve it — every payout is checked by hand before the bank transfer, so it is not instant by design. If it has been sitting there for more than a day, that is worth a look and I am passing it on.`;
-    }
-    if (withdrawal.status === "completed") {
-      return `Your withdrawal of ${formatCurrency(withdrawal.amount)} was paid ${ago(facts.now, withdrawal.createdAt)}. If the money is not in your bank by now, the bank's own processing is the likely reason — a person can send you the transfer reference, which is what your bank will ask for.`;
-    }
-    return `Your withdrawal of ${formatCurrency(withdrawal.amount)} is marked ${withdrawal.status}${withdrawal.status === "rejected" ? ", so the money never left your wallet — it is still there and you can request it again once whatever blocked it is sorted" : ""}. Your balance is ${formatCurrency(facts.account.walletBalance)}.`;
+    if (!withdrawal) return "I cannot find a withdrawal in the recent records on this account. Tell support the amount and roughly when you requested it, but never your password or verification code.";
+    const reference = withdrawal.reference ? ` (${withdrawal.reference})` : "";
+    if (withdrawal.status === "processing" || withdrawal.status === "pending") return `Your ${formatCurrency(withdrawal.amount)} withdrawal${reference} is marked ${withdrawal.status}. Bank settlement is not confirmed yet. Avoid submitting the same withdrawal again while it is being checked.`;
+    if (withdrawal.status === "completed") return `Your ${formatCurrency(withdrawal.amount)} withdrawal${reference} is marked completed. If it has not reached your bank, support can check the transfer reference with you.`;
+    return `Your ${formatCurrency(withdrawal.amount)} withdrawal${reference} is marked ${withdrawal.status}. Check Wallet → History; support can confirm whether a refund was recorded.`;
   },
-  needsHuman({ facts }) {
-    const withdrawal = facts.withdrawals[0];
-    if (!withdrawal) return "No withdrawal exists on the account.";
-    if (withdrawal.status === "pending" && hoursSince(facts.now, withdrawal.createdAt) >= 24) {
-      return `The withdrawal has been waiting on approval for ${hoursSince(facts.now, withdrawal.createdAt)} hours.`;
-    }
-    if (withdrawal.status === "completed") return "The payout is marked paid, so a person should send the transfer reference.";
-    return null;
-  },
+  needsHuman() { return "The withdrawal and its provider outcome need review."; },
 };
 
 /* --------------------------------------------------------- general things --- */
@@ -649,7 +599,7 @@ const greeting: Playbook = {
   answer({ facts }) {
     return `Hello — tell me what is going wrong and I will look at the account rather than guess.
 
-What I can settle on the spot: a deposit that never reached the wallet, an order that has not arrived or arrived wrong, a refund that has not landed, a scheduled order you want stopped, a gift card that will not redeem, a verification email that never came, and sign-in trouble. Anything else I hand to a person with the account summary attached.
+What I can help check: a deposit that never reached the wallet, an order that has not arrived or arrived wrong, a refund that has not landed, a scheduled order you want stopped, a verification email that never came, and sign-in trouble. Anything else I hand to a person with the account summary attached.
 
 As it stands I can see a wallet balance of ${formatCurrency(facts.account.walletBalance)} and ${facts.orders.length} recent order${facts.orders.length === 1 ? "" : "s"}.`;
   },
@@ -673,7 +623,7 @@ const pricingQuestion: Playbook = {
   },
   ask: "Which service are you asking about? I can point you at the exact price rather than a stale one.",
   answer() {
-    return `Prices live in the app and change without notice, so I will not quote one from memory — the number you see next to a plan on Pricing (or in the purchase screen itself) is the number you pay, in naira, with no added fee at checkout. If a price there looks wrong, reply with the service and the plan and I will have it checked.`;
+    return `Prices live in the app and change without notice, so I will not quote one from memory — check the current price and any fees shown at checkout before confirming. If a price there looks wrong, reply with the service and the plan and I will have it checked.`;
   },
   needsHuman() {
     return null;
@@ -707,6 +657,55 @@ If you tell me the exact thing you are trying to do — for example, "I want to 
     return null;
   },
 };
+
+/** Focused product guidance. These do not claim delivery or perform a purchase. */
+const productGuides: Playbook[] = [
+  {
+    id: "esim-guidance", title: "Travel eSIM help", category: "orders", priority: "normal", mixing: { intent: 1, evidence: 0 },
+    intents: [
+      { label: "eSIM", pattern: /\b(e[ -]?sim|qr code|iccid)\b/, weight: 0.8 },
+      { label: "question", pattern: /\b(install|activate|activation|travel|setup|not working|missing|where|how|qr)\b/, weight: 0.2 },
+    ],
+    corroborate: () => [], ask: "Is the issue finding the activation details, installing the eSIM, or getting data after installation?",
+    answer: () => "Open the eSIM order to view its activation details. Check that your device supports eSIM and is unlocked, follow its installation steps, and check the plan's coverage and data settings. Do not share the QR code or activation details in chat. If the order is pending or installation fails, avoid buying again and tell support the error and roughly when you bought it.",
+    needsHuman: ({message}) => /\b(fail|failed|error|not working|missing|pending|charged|stuck|unable|can'?t|cannot)\b/i.test(message) ? "The eSIM issue needs an order-specific review." : null,
+  },
+  {
+    id: "proxy-guidance", title: "Residential proxy help", category: "orders", priority: "normal", mixing: { intent: 1, evidence: 0 },
+    intents: [
+      { label: "proxy", pattern: /\b(prox(?:y|ies))\b/, weight: 0.8 },
+      { label: "question", pattern: /\b(extract|connect|credentials|rotation|rotate|expired|password|setup|not working|how)\b/, weight: 0.2 },
+    ],
+    corroborate: () => [], ask: "Is the issue extracting a proxy, connecting, or its expiry?",
+    answer: () => "Open your proxy slots and extract a purchased slot to reveal its connection details. Check the protocol, host, port and expiry in the application you are using. Keep the username and password private. If it still fails, tell support the destination and error—not the credentials—and do not repurchase until checked.",
+    needsHuman: ({message}) => /\b(fail|failed|error|not working|wrong|missing|charged|stuck|unable|can'?t|cannot)\b/i.test(message) ? "The proxy issue needs an order-specific review." : null,
+  },
+  {
+    id: "inbox-guidance", title: "Temporary email help", category: "orders", priority: "normal", mixing: { intent: 1, evidence: 0 },
+    intents: [
+      { label: "temporary email", pattern: /\b(temporary (email|mail|inbox)|disposable (email|inbox)|temp ?mail)\b/, weight: 0.9 },
+    ],
+    corroborate: () => [], ask: "Is the issue creating an inbox, switching to a saved inbox, or receiving a message?",
+    answer: () => "Open your inbox and select the address you used, then check for mail. Availability and message delivery depend on the mailbox provider; temporary addresses may not be private. If a message is missing, confirm the address and check again. Never share verification codes in chat. For a persistent error, contact support with the address and error, not the code.",
+    needsHuman: ({message}) => /\b(fail|failed|error|not working|missing|not received|charged|stuck|unable|can'?t|cannot)\b/i.test(message) ? "The inbox issue needs a person to investigate." : null,
+  },
+  {
+    id: "otp-guidance", title: "Verification code help", category: "orders", priority: "normal", mixing: { intent: 1, evidence: 0 },
+    intents: [
+      { label: "verification code", pattern: /\b(otp|sms code|verification code|verification number)\b/, weight: 0.85 },
+    ],
+    corroborate: () => [], ask: "Which service are you checking, and roughly when did you buy it? Never share the verification code.",
+    answer: () => "Open the number order to check its current status and timer. Enter the number with the correct country code in the intended service, then wait for the message. Refund eligibility depends on the order and confirmed delivery outcome; a pending outcome needs checking. Do not share the code, and avoid purchasing again until an uncertain order is reviewed.",
+    needsHuman: ({message}) => /\b(no code|not received|missing|not working|expired|charged|refund|stuck|unable|can'?t|cannot)\b/i.test(message) ? "The verification order needs an order-specific review." : null,
+  },
+  {
+    id: "rental-guidance", title: "Virtual number rental help", category: "orders", priority: "normal", mixing: { intent: 1, evidence: 0 },
+    intents: [{ label: "rental", pattern: /\b(rental|rented number|rent a number|renew(al)?|renewing)\b/, weight: 0.85 }],
+    corroborate: () => [], ask: "Is the issue receiving a message, expiry, or renewal? Tell us roughly when you bought it.",
+    answer: () => "Open the rental order to review its number, messages and displayed expiry. Availability of renewal depends on the current product and provider; do not assume a renewal or extension has succeeded until it is confirmed on your order. Never share verification codes. If you were charged or the status is unclear, tell support roughly when you bought it before trying again.",
+    needsHuman: ({message}) => /\b(fail|failed|error|not working|missing|charged|pending|stuck|unable|can'?t|cannot)\b/i.test(message) ? "The rental issue needs an order-specific review." : null,
+  },
+];
 
 const acknowledgement: Playbook = {
   id: "acknowledgement",
@@ -751,7 +750,7 @@ export const FALLBACK_PLAYBOOK: Playbook = {
   answer({ facts }) {
     return `I am not going to guess at this one. Nothing in what you wrote matches a problem I know how to check, and inventing an answer would waste your time.
 
-What I can check, if one of these is closer: a deposit that never reached the wallet, an order that has not arrived or arrived wrong, a refund that has not landed, a scheduled order you want stopped, a business gift card that will not redeem, a verification email that never came, and sign-in trouble. Send one of those in your own words and I will look properly.
+What I can check, if one of these is closer: a deposit that never reached the wallet, an order that has not arrived or arrived wrong, a refund that has not landed, a scheduled order you want stopped, a verification email that never came, and sign-in trouble. Send one of those in your own words and I will look properly.
 
 What I can see right now: wallet balance ${formatCurrency(facts.account.walletBalance)}, ${facts.orders.length} recent orders, ${facts.topUps.length} recent deposits. That summary goes to a person with this message, so you will not have to explain it twice. Orders, Wallet → History and the FAQ cover most of the common cases in the meantime.`;
   },
@@ -775,6 +774,7 @@ export const PLAYBOOKS: Playbook[] = [
   signInTrouble,
   acknowledgement,
   pricingQuestion,
+  ...productGuides,
   generalGuidance,
   FALLBACK_PLAYBOOK,
 ];

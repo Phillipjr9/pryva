@@ -27,7 +27,7 @@ async function page(from?: string | string[], offerId = id, country: string = "n
 }
 
 describe("number-plan app checkout navigation", () => {
-  it("returns to Number plans with the selected country when reached from that shelf", async () => {
+  it("returns to Virtual numbers & rentals with the selected country when reached from that shelf", async () => {
     const html = await page("numbers");
     expect(state.resolve).toHaveBeenCalledWith("ng", id);
     expect(html).toContain("href=\"/dashboard/services?country=ng&amp;category=numbers\"");

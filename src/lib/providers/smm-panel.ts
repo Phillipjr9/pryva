@@ -400,10 +400,22 @@ export async function getSmmOrderStatus(orderId: string): Promise<SmmOrderStatus
   const id = orderId.trim();
   if (!id || id.length > 60) throw new SmmPanelError("Invalid order reference", 400, "INVALID_ORDER");
   const payload = await panelRequest("status", { order: id });
+  const row = asRecord(payload);
+  for (const reported of [row.order, row.order_id, row.orderId]) {
+    if (reported != null && String(reported).trim() !== id) {
+      throw new SmmPanelError("Order reference mismatch", 502, "INVALID_ORDER");
+    }
+  }
+  const counts = [row.remains, row.remaining, row.remained].filter(value => value != null);
+  const remains = counts.length ? Number(counts[0]) : null;
+  if (counts.some(value => !["string", "number"].includes(typeof value) || !/^\d+$/.test(String(value).trim()) ||
+    !Number.isSafeInteger(Number(value)) || Number(value) !== remains)) {
+    throw new SmmPanelError("Invalid delivery count", 502, "INVALID_ORDER");
+  }
   return {
     orderId: id,
     status: orderState(pickString(payload, ["status", "state", "order_status"])),
-    remains: nonNegative(pickNumber(payload, ["remains", "remaining", "remained"])),
+    remains,
     startCount: nonNegative(pickNumber(payload, ["start_count", "startCount", "start"])),
     charge: nonNegative(pickNumber(payload, ["charge", "cost", "price"])),
     currency: currencyCode(pickString(payload, ["currency"])),

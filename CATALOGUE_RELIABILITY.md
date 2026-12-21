@@ -260,3 +260,23 @@ this investigation. Obtain the affected page/category, country, approximate UTC
 time and sanitized error or screenshot, then correlate with runtime logs and an
 authenticated, read-only catalogue response. Do not request or share credentials,
 cookies, authorization headers or complete supplier payloads.
+
+### Cold mobile regression budget
+
+Run `npm run build` and `npm run start` on port 3000 **only in an isolated
+preview without a persistent database, SMTP or supplier credentials**. The
+check creates a disposable local shopper. In a second shell, with Chromium
+installed, run:
+
+```sh
+npm install --prefix /tmp/pryva-budget playwright-core@1.66.0
+NODE_PATH=/tmp/pryva-budget/node_modules CHROMIUM_PATH=/path/to/chromium \
+  PRYVA_ISOLATED_PREVIEW=1 node scripts/check-dashboard-budget.mjs
+```
+
+The dashboard and default marketplace must each transfer under 350 KiB in
+fewer than 30 browser entries with caching disabled, and make no initial API
+calls beyond the version guard. This checks browser-reported transfer sizes,
+not hosting egress or production latency. Product artwork belongs on listing
+pages, not the dashboard shell or directory: use ServiceGlyph for generic
+categories and ServiceIcon for branded products.

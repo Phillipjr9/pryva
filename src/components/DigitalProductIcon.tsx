@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { BrandIcon } from "@/components/BrandIcon";
 import { Gift } from "@/components/icons";
-import { DIGITAL_ICON_VERSION, categoryArtworkSrc, digitalArtwork, parseDigitalArtwork, type DigitalArtwork } from "@/lib/content/digital-artwork";
+import { categoryArtworkSrc, digitalArtwork, parseDigitalArtwork, type DigitalArtwork } from "@/lib/content/digital-artwork";
 
 /** Fixed artwork registry only; never render a product-provided URL. */
 export function DigitalProductIcon({ name, artwork, size = 44 }: { name: string; artwork?: DigitalArtwork | null; size?: number }) {
@@ -12,7 +12,7 @@ export function DigitalProductIcon({ name, artwork, size = 44 }: { name: string;
   const src = art?.kind === "local"
     ? art.key === "likee" ? "/verification-logos/social-likee.png" : `/digital-brand-icons/${art.key}.png`
     : art?.kind === "indexed"
-      ? `https://cdn.jsdelivr.net/npm/simple-icons@${DIGITAL_ICON_VERSION}/icons/${art.key}.svg`
+      ? `/api/brand-icons/${art.key}`
     : art?.kind === "category"
     ? categoryArtworkSrc(art.key)
     : art?.kind === "simple" && ["pubg", "fortnite", "valorant", "googleplay", "itunes"].includes(art.key)

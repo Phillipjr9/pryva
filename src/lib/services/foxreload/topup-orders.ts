@@ -1,3 +1,6 @@
+import { storefrontHidden } from "@/lib/services/storefront";
+import { visibleDigital } from "@/lib/services/visibility";
+import { salesPaused, pausedMessage } from "@/lib/services/sales-controls";
 import "server-only";
 import { randomUUID } from "node:crypto";
 import { and, eq, gt, inArray, isNull, lte, or, sql } from "drizzle-orm";
@@ -26,8 +29,10 @@ export function listedTopupOffers() {
 }
 export async function quoteTopup(userId: string, publicId: string, quantity: number): Promise<Result> {
   if (!/^digital-[a-f0-9]{24}$/.test(publicId) || !Number.isSafeInteger(quantity) || quantity < 1 || quantity > 1_000_000) return { kind: "error", code: "invalid", message: "Invalid product or quantity." };
+  if (await salesPaused("topups")) return { kind: "error", code: "unavailable", message: pausedMessage };
   if (!anyConfigured()) return { kind: "error", code: "unavailable", message: "Top-ups are unavailable right now." };
   const offer = approvedTopupOffers().find((entry) => publicTopupId(entry.id) === publicId);
+  if (offer && !visibleDigital(await storefrontHidden(), offer.name, "topups")) return { kind: "error", code: "unavailable", message: "Product unavailable." };
   if (!offer || !enabledFor(offer.deliveryType ?? "direct_topup")) return { kind: "error", code: "unavailable", message: "This product is unavailable." };
   const product = await readFoxreloadProductContract(offer.id).catch(() => null);
   const rate = await foxreloadRate();
@@ -63,10 +68,12 @@ export async function buyTopup(input: { userId: string; quoteId: string; request
   if (!requestIntent) return { kind: "error", code: "unavailable", message: "Top-up recovery is unavailable right now." };
   const [existing] = await db.select().from(orders).where(and(eq(orders.userId, input.userId), eq(orders.requestId, requestId))).limit(1);
   if (existing) return replay(existing, requestIntent);
+  if (await salesPaused("topups")) return { kind: "error", code: "unavailable", message: pausedMessage };
   if (!anyConfigured()) return { kind: "error", code: "unavailable", message: "Top-ups are unavailable right now." };
   const [quote] = await db.select().from(foxreloadQuotes).where(and(eq(foxreloadQuotes.id, quoteId), eq(foxreloadQuotes.userId, input.userId))).limit(1);
   if (!quote || quote.orderId || quote.expiresAt <= new Date() || quote.currency !== "usd") return { kind: "error", code: "changed", message: "Quote expired or already used. Get a new quote." };
   const offer = approvedTopupOffers().find((entry) => entry.id === quote.productId && topupFingerprint(entry) === quote.productName);
+  if (offer && !visibleDigital(await storefrontHidden(), offer.name, "topups")) return { kind: "error", code: "unavailable", message: "Product unavailable." };
   if (!offer || quote.customerTerms !== offer.terms) return { kind: "error", code: "changed", message: "Product terms changed. Get a new quote." };
   const deliveryType = offer.deliveryType ?? "direct_topup", productSlug = slug(deliveryType);
   if (!enabledFor(deliveryType)) return { kind: "error", code: "unavailable", message: "This product is unavailable." };

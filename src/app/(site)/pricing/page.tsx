@@ -1,3 +1,4 @@
+import { storefrontHidden } from "@/lib/services/storefront";
 import { Metadata } from "next";
 import Link from "next/link";
 import { plans, services, formatNaira } from "@/lib/services/catalog";
@@ -29,13 +30,15 @@ export const metadata: Metadata = {
 
 export const dynamic = "force-dynamic";
 
-export default function PricingPage() {
+export default async function PricingPage() {
+  const hidden = await storefrontHidden();
+  const visiblePlans = plans.filter(plan => !(plan.service === "numbers" && !plan.slug.startsWith("rent-") && hidden.includes("verification")));
   const serviceGroups = [
     { slug: "numbers", name: "Virtual Numbers" },
     { slug: "esim", name: "eSIM" },
     { slug: "proxies", name: "Residential Proxies" },
     { slug: "email-otp", name: "Email OTP" },
-  ];
+  ].filter(group => !hidden.includes(group.slug === "email-otp" ? "email" : group.slug));
 
   return (
     <div className="min-h-screen bg-cream">
@@ -55,7 +58,7 @@ export default function PricingPage() {
         <div className="shell">
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-3">
             {serviceGroups.map((group) => {
-              const count = group.slug === "proxies" ? null : plans.filter((plan) => plan.service === group.slug).length;
+              const count = group.slug === "proxies" ? null : visiblePlans.filter((plan) => plan.service === group.slug).length;
               return (
                 <div key={group.slug} className="rounded-xl border border-line bg-white/85 p-2.5 text-left shadow-[var(--shadow-card)] sm:rounded-2xl sm:p-3">
                   <p className="text-[0.8125rem] font-semibold uppercase tracking-[0.12em] text-ink-3 sm:text-[0.8125rem]">{group.name}</p>
@@ -97,7 +100,7 @@ export default function PricingPage() {
             </section>
           );
         }
-        const servicePlans = plans.filter((p) => p.service === group.slug);
+        const servicePlans = visiblePlans.filter((p) => p.service === group.slug);
         if (servicePlans.length === 0) return null;
 
         return (
@@ -209,7 +212,7 @@ export default function PricingPage() {
                 What payment methods do you accept?
               </h3>
               <p className="text-[0.875rem] text-ink-2">
-                Top-ups use Paystack. Paystack shows the payment methods available to you at checkout.
+                Payment methods are shown at checkout.
               </p>
             </div>
             <div className="rounded-2xl border border-line bg-white p-6">

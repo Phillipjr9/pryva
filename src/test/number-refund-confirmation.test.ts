@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { readdir, readFile } from "node:fs/promises";
 import { PGlite } from "@electric-sql/pglite";
 import { drizzle, type PgliteDatabase } from "drizzle-orm/pglite";
@@ -25,8 +26,8 @@ beforeAll(async () => {
 afterAll(async () => { await pg?.close(); });
 beforeEach(async () => {
   vi.clearAllMocks(); mocks.cancel.mockResolvedValue(true);
-  await database.delete(schema.walletTransactions); await database.delete(schema.orders);
-  await database.update(schema.users).set({ walletBalance: 10000 }).where(eq(schema.users.id, USER));
+  await database.delete(schema.walletReservations); await database.delete(schema.walletTransactions); await database.delete(schema.orders);
+  await database.update(schema.users).set({ walletBalance: 10000, walletReserved: 0 }).where(eq(schema.users.id, USER));
 });
 async function order(overrides: Partial<typeof schema.orders.$inferInsert> = {}) {
   const [row] = await database.insert(schema.orders).values({
@@ -39,6 +40,38 @@ async function order(overrides: Partial<typeof schema.orders.$inferInsert> = {})
 const activation = (status: string, code: string | null = null) => ({ status, code });
 
 describe("final number delivery confirmation", () => {
+  it("releases the same order's hold in the refund transaction without a second credit", async () => {
+    const row = await order();
+    await database.update(schema.users).set({ walletReserved: 1000 }).where(eq(schema.users.id, USER));
+    await database.insert(schema.walletReservations).values({ id: randomUUID(), userId: USER, requestId: randomUUID(), orderId: row.id, service: "numbers", amount: 1000, status: "held", fingerprint: "test" });
+    mocks.activation.mockResolvedValue(activation("expired"));
+    expect(await processAutoRefunds()).toEqual({ refunded: 1, cancelled: 1 });
+    expect(await processAutoRefunds()).toEqual({ refunded: 0, cancelled: 0 });
+    const [account] = await database.select().from(schema.users);
+    expect(account.walletBalance).toBe(11000);
+    expect(account.walletReserved).toBe(0);
+    expect((await database.select().from(schema.walletReservations))[0].status).toBe("released");
+    expect((await database.select().from(schema.walletTransactions)).filter(entry => entry.type === "refund")).toHaveLength(1);
+  });
+
+  it("does not pay again when a refund exists but order status is stale", async () => {
+    const row = await order();
+    await database.insert(schema.walletTransactions).values({ userId: USER, orderId: row.id, type: "refund", amount: 1000, balanceAfter: 10000, description: "Prior credit", reference: "PRIOR" });
+    mocks.activation.mockResolvedValue(activation("expired"));
+    expect(await processAutoRefunds()).toEqual({ refunded: 0, cancelled: 0 });
+    expect((await database.select().from(schema.users))[0].walletBalance).toBe(10000);
+    expect(mocks.cancel).not.toHaveBeenCalled();
+  });
+  it("preserves a code saved while checking an expired activation", async () => {
+    const row = await order();
+    mocks.activation.mockImplementationOnce(async () => {
+      await database.update(schema.orders).set({ otpCode: "012345", status: "delivered" }).where(eq(schema.orders.id, row.id));
+      return activation("expired");
+    });
+    expect(await processAutoRefunds()).toEqual({ refunded: 0, cancelled: 0 });
+    expect((await database.select().from(schema.orders))[0].otpCode).toBe("012345");
+    expect(mocks.cancel).not.toHaveBeenCalled();
+  });
   it("saves a code found after the window and does not refund", async () => {
     await order(); mocks.activation.mockResolvedValue(activation("received", "123456"));
     expect(await processAutoRefunds()).toEqual({ refunded: 0, cancelled: 0 });
@@ -59,6 +92,16 @@ describe("final number delivery confirmation", () => {
     mocks.activation.mockClear();
     expect(await processAutoRefunds()).toEqual({ refunded: 0, cancelled: 0 });
     expect(mocks.activation).not.toHaveBeenCalled();
+  });
+  it("shares a short provider-read lease between scheduled workers and retries after expiry", async () => {
+    await order();
+    mocks.activation.mockResolvedValue(activation("pending"));
+    await Promise.all([processAutoRefunds(), processAutoRefunds()]);
+    expect(mocks.activation).toHaveBeenCalledTimes(1);
+    await database.update(schema.orders).set({refundCheckedAt: new Date(Date.now() - 91000)});
+    mocks.activation.mockResolvedValue(activation("expired"));
+    expect(await processAutoRefunds()).toEqual({refunded:1, cancelled:1});
+    expect(mocks.activation).toHaveBeenCalledTimes(2);
   });
   it("rotates past 100 unconfirmed candidates so later orders are not starved", async () => {
     const createdAt = new Date(Date.now() - 600000);
@@ -88,4 +131,100 @@ describe("final number delivery confirmation", () => {
     expect((await database.select().from(schema.users))[0].walletBalance).toBe(11000);
     expect((await database.select().from(schema.walletTransactions)).filter((entry) => entry.type === "refund")).toHaveLength(1);
   });
+});
+
+it("recognises a Fleexa refund behind a numeric response code, credits once and never re-cancels", async () => {
+  const row = await order({ provider: "fleexa", providerRequestId: "sms6:abc", createdAt: new Date(Date.now()-60000), expiresAt: new Date(Date.now()-1000) });
+  vi.stubEnv("FLEEXA_API_KEY", "fixture");
+  const send = vi.fn(async () => Response.json({data:{requestId:"abc",code:200,status:"REFUNDED"}}));
+  vi.stubGlobal("fetch",send);
+  try {
+    expect(await processAutoRefunds()).toEqual({ refunded:1, cancelled:0 });
+    expect(await processAutoRefunds()).toEqual({ refunded:0, cancelled:0 });
+    expect((await database.select().from(schema.users))[0].walletBalance).toBe(11000);
+    expect((await database.select().from(schema.orders).where(eq(schema.orders.id,row.id)))[0].status).toBe("refunded");
+    expect(mocks.cancel).not.toHaveBeenCalled();
+    expect((await database.select().from(schema.orders).where(eq(schema.orders.id,row.id)))[0].supplierRefundObservedAt).toBeInstanceOf(Date);
+    const alerts = await database.select().from(schema.notifications).where(eq(schema.notifications.targetId, row.id));
+    expect(alerts.filter(alert => alert.type === "order_refund")).toHaveLength(1);
+    expect(send).toHaveBeenCalledTimes(1);
+  } finally { vi.unstubAllGlobals(); vi.unstubAllEnvs(); }
+});
+
+vi.mock("@/lib/identity/auth", () => ({ getCurrentUser: async () => ({ id: USER }) }));
+it("credits a confirmed early SMS6 refund through the owned order endpoint only once", async () => {
+  const { POST } = await import("@/app/api/orders/[id]/refund/route");
+  const row = await order({provider:"fleexa",providerRequestId:"sms6:early",createdAt:new Date(),expiresAt:new Date(Date.now()+600000)});
+  vi.stubEnv("FLEEXA_API_KEY", "fixture");
+  vi.stubGlobal("fetch",vi.fn(async () => Response.json({data:{request_id:"early",refunded:true}})));
+  const check = () => POST(new Request("https://pryva.test/api/orders/"+row.id+"/refund", {method:"POST",headers:{host:"pryva.test",origin:"https://pryva.test","x-forwarded-proto":"https"}}),{params:Promise.resolve({id:row.id})});
+  try {
+    expect(await (await check()).json()).toMatchObject({ok:true,balance:11000});
+    expect(await (await check()).json()).toMatchObject({settled:true});
+    expect((await database.select().from(schema.walletTransactions)).filter(r => r.type === "refund")).toHaveLength(1);
+    expect(mocks.cancel).not.toHaveBeenCalled();
+  } finally { vi.unstubAllGlobals(); vi.unstubAllEnvs(); }
+});
+
+describe("early automatic SMS6 refunds", () => {
+  it("returns a supplier-confirmed refund before expiry without a customer action, once", async () => {
+    const row = await order({ provider: "fleexa", providerRequestId: "sms6:early-auto", createdAt: new Date(), expiresAt: new Date(Date.now() + 600000) });
+    vi.stubEnv("FLEEXA_API_KEY", "fixture");
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ data: { request_id: "early-auto", refunded: true } })));
+    try {
+      const results = await Promise.all([processAutoRefunds(), processAutoRefunds()]);
+      expect(results.reduce((sum, value) => sum + value.refunded, 0)).toBe(1);
+      expect((await database.select().from(schema.users))[0].walletBalance).toBe(11000);
+      expect((await database.select().from(schema.walletTransactions)).filter(entry => entry.type === "refund")).toHaveLength(1);
+      expect((await database.select().from(schema.orders).where(eq(schema.orders.id, row.id)))[0]).toMatchObject({ status: "refunded", otpCode: null });
+      expect(mocks.cancel).not.toHaveBeenCalled();
+    } finally { vi.unstubAllGlobals(); vi.unstubAllEnvs(); }
+  });
+
+  it.each(["PENDING", "EXPIRED"])("does not refund early from %s without a confirmed supplier refund", async (status) => {
+    await order({ provider: "fleexa", providerRequestId: "sms6:early-wait", createdAt: new Date(), expiresAt: new Date(Date.now() + 600000) });
+    vi.stubEnv("FLEEXA_API_KEY", "fixture");
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ data: { request_id: "early-wait", status } })));
+    try {
+      expect(await processAutoRefunds()).toEqual({ refunded: 0, cancelled: 0 });
+      expect((await database.select().from(schema.users))[0].walletBalance).toBe(10000);
+      expect(mocks.cancel).not.toHaveBeenCalled();
+    } finally { vi.unstubAllGlobals(); vi.unstubAllEnvs(); }
+  });
+
+  it("never refunds an order with a recorded delivery timestamp even if its code field is empty", async () => {
+    await order({ provider: "fleexa", providerRequestId: "sms6:delivered", createdAt: new Date(), expiresAt: new Date(Date.now() + 600000), codeReceivedAt: new Date() });
+    vi.stubEnv("FLEEXA_API_KEY", "fixture");
+    const fetcher = vi.fn(async () => Response.json({ data: { request_id: "delivered", refunded: true } }));
+    vi.stubGlobal("fetch", fetcher);
+    try {
+      expect(await processAutoRefunds()).toEqual({ refunded: 0, cancelled: 0 });
+      expect(fetcher).not.toHaveBeenCalled();
+      expect((await database.select().from(schema.users))[0].walletBalance).toBe(10000);
+    } finally { vi.unstubAllGlobals(); vi.unstubAllEnvs(); }
+  });
+});
+
+it("credits at most once when the automatic sweep races a customer refund check", async () => {
+  const { POST } = await import("@/app/api/orders/[id]/refund/route");
+  const row = await order({ provider: "fleexa", providerRequestId: "sms6:race", createdAt: new Date(), expiresAt: new Date(Date.now() + 600000) });
+  vi.stubEnv("FLEEXA_API_KEY", "fixture");
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json({ data: { request_id: "race", refunded: true } })));
+  try {
+    const request = new Request(`https://pryva.test/api/orders/${row.id}/refund`, { method: "POST", headers: { host: "pryva.test", origin: "https://pryva.test", "x-forwarded-proto": "https" } });
+    await Promise.all([processAutoRefunds(), POST(request, { params: Promise.resolve({ id: row.id }) })]);
+    expect((await database.select().from(schema.users))[0].walletBalance).toBe(11000);
+    expect((await database.select().from(schema.walletTransactions)).filter(entry => entry.type === "refund")).toHaveLength(1);
+  } finally { vi.unstubAllGlobals(); vi.unstubAllEnvs(); }
+});
+
+it("does not refund an early supplier return without a matching customer debit", async () => {
+  await order({ provider: "fleexa", providerRequestId: "sms6:no-debit", createdAt: new Date(), expiresAt: new Date(Date.now() + 600000) });
+  await database.delete(schema.walletTransactions);
+  vi.stubEnv("FLEEXA_API_KEY", "fixture");
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json({ data: { request_id: "no-debit", refunded: true } })));
+  try {
+    expect(await processAutoRefunds()).toEqual({ refunded: 0, cancelled: 0 });
+    expect((await database.select().from(schema.users))[0].walletBalance).toBe(10000);
+  } finally { vi.unstubAllGlobals(); vi.unstubAllEnvs(); }
 });

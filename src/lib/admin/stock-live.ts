@@ -1,3 +1,4 @@
+import { otpRoute } from "@/lib/services/numbers/otp-route";
 import "server-only";
 
 import { isMarketplaceCatalogAvailable, listMarketplaceListings } from "@/lib/services/accounts/marketplace-suppliers";
@@ -62,19 +63,20 @@ export async function buildStockReport(options: { refresh?: boolean } = {}): Pro
   }
   const smsServices: FleexaSmsService[] = [];
   const unknownCountries = new Set<string>();
-  let otpError: string | null = isBitcallConfigured() ? null : NOT_CONFIGURED;
-  if (isBitcallConfigured()) {
+  const otpConnected = otpRoute() === "fleexa" ? isFleexaConfigured() : isBitcallConfigured();
+  let otpError: string | null = otpConnected ? null : NOT_CONFIGURED;
+  if (otpConnected) {
     // Reuse the same country-filtered reads as the storefront. The documented
     // country index publishes codes and starting prices, not per-service pools.
     await Promise.all([...smsCountries].map(async ([countryCode, region]) => {
       try {
-        const read = await readOtpOffersForSupplier("bitcall", countryCode, region, undefined, refresh);
+        const read = await readOtpOffersForSupplier(otpRoute(), countryCode, region, undefined, refresh);
         if (read.errorCode || read.stale || read.partial) {
           unknownCountries.add(countryCode);
           return;
         }
         for (const offer of read.offers) {
-          if (offer.supplier !== "bitcall" || normalizeCountryCode(offer.country) !== countryCode) continue;
+          if (offer.supplier !== otpRoute() || normalizeCountryCode(offer.country) !== countryCode) continue;
           smsServices.push({ id: offer.ref, name: offer.app, country: countryCode, priceNgn: offer.costNgn, stock: offer.stock });
         }
       } catch {
@@ -83,7 +85,7 @@ export async function buildStockReport(options: { refresh?: boolean } = {}): Pro
     }));
     if (unknownCountries.size) {
       otpError = "Some number catalogues could not be confirmed";
-      logger.warn("Bitcall catalog incomplete for stock report", { countries: unknownCountries.size });
+      logger.warn("OTP catalog incomplete for stock report", { countries: unknownCountries.size });
     }
   }
   const smsLines = numberPlanLines(sellable, smsServices).map((line) => {
@@ -92,7 +94,7 @@ export async function buildStockReport(options: { refresh?: boolean } = {}): Pro
     return { ...line, state: "unknown" as const, stock: null, note: "the live number catalogue could not be confirmed" };
   });
   lanes.push(summariseLane("numbers", "Virtual numbers", smsLines, {
-    connected: isBitcallConfigured(),
+    connected: otpConnected,
     error: otpError,
   }));
 

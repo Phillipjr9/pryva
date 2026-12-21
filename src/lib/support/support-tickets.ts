@@ -120,16 +120,27 @@ export async function listTicketsForUser(userId: string, limit = 20): Promise<Ti
     .limit(limit);
 }
 
+export class TicketClosedError extends Error {
+  constructor() { super("This conversation is closed."); this.name = "TicketClosedError"; }
+}
+
 export async function addCustomerMessage(input: {
   ticket: TicketRow;
   userId: string;
   body: string;
 }): Promise<TicketMessageRow> {
   const body = input.body.trim();
-  const [message] = await db
-    .insert(supportMessages)
-    .values({ ticketId: input.ticket.id, authorRole: "customer", authorUserId: input.userId, body })
-    .returning();
+  const message = await db.transaction(async (tx) => {
+    const [updated] = await tx.update(supportTickets).set({
+      status: input.ticket.channel === "order" ? "escalated" : "open",
+      lastActivityAt: new Date(), closedAt: null, resolvedAt: null, handledBy: null,
+    }).where(and(eq(supportTickets.id, input.ticket.id), eq(supportTickets.userId, input.userId), ne(supportTickets.status, "closed")))
+      .returning({ id: supportTickets.id });
+    if (!updated) throw new TicketClosedError();
+    const [created] = await tx.insert(supportMessages)
+      .values({ ticketId: input.ticket.id, authorRole: "customer", authorUserId: input.userId, body }).returning();
+    return created;
+  });
 
   // Notify admins that the customer sent a message.
   try {
@@ -140,6 +151,7 @@ export async function addCustomerMessage(input: {
       .limit(1);
     if (customer) {
       await notifyAdminsOfNewMessage({
+        messageId: message.id,
         ticketId: input.ticket.id,
         ticketSubject: input.ticket.subject,
         customerName: customer.name ?? "Customer",
@@ -149,23 +161,6 @@ export async function addCustomerMessage(input: {
   } catch (error) {
     logger.error("Failed to notify admins of customer message", { error, ticketId: input.ticket.id });
   }
-
-  // A customer writing reopens a resolved thread rather than starting a second
-  // one: the history is the context, and splitting it loses exactly that.
-  //
-  // `resolvedAt` and `handledBy` are cleared with it. A ticket that says
-  // "resolved by the assistant" while its newest message is an unanswered
-  // customer complaint is worse than no status at all.
-  await db
-    .update(supportTickets)
-    .set({
-      status: "open",
-      lastActivityAt: new Date(),
-      closedAt: null,
-      resolvedAt: null,
-      handledBy: null,
-    })
-    .where(eq(supportTickets.id, input.ticket.id));
 
   return message;
 }
@@ -182,26 +177,19 @@ export async function addAssistantMessage(input: {
   resolved: boolean;
 }): Promise<TicketMessageRow> {
   const now = new Date();
-  const [message] = await db
-    .insert(supportMessages)
-    .values({ ticketId: input.ticketId, authorRole: "assistant", body: input.body, trace: input.trace })
-    .returning();
-
-  await db
-    .update(supportTickets)
-    .set({
-      status: input.status,
-      priority: input.priority,
-      category: input.category,
-      assistantConfidence: Math.round(input.confidence * 100),
-      lastActivityAt: now,
-      escalatedAt: input.escalated ? now : null,
-      resolvedAt: input.resolved ? now : null,
+  return db.transaction(async (tx) => {
+    const [updated] = await tx.update(supportTickets).set({
+      status: input.status, priority: input.priority, category: input.category,
+      assistantConfidence: Math.round(input.confidence * 100), lastActivityAt: now,
+      escalatedAt: input.escalated ? now : null, resolvedAt: input.resolved ? now : null,
       handledBy: input.resolved ? "assistant" : null,
-    })
-    .where(eq(supportTickets.id, input.ticketId));
-
-  return message;
+    }).where(and(eq(supportTickets.id, input.ticketId), ne(supportTickets.status, "closed")))
+      .returning({ id: supportTickets.id });
+    if (!updated) throw new TicketClosedError();
+    const [message] = await tx.insert(supportMessages)
+      .values({ ticketId: input.ticketId, authorRole: "assistant", body: input.body, trace: input.trace }).returning();
+    return message;
+  });
 }
 
 export async function addAdminMessage(input: {
@@ -209,24 +197,24 @@ export async function addAdminMessage(input: {
   adminId: string;
   body: string;
   status: SupportStatus;
+  priority?: SupportPriority;
 }): Promise<TicketMessageRow> {
-  const [message] = await db
-    .insert(supportMessages)
-    .values({ ticketId: input.ticket.id, authorRole: "admin", authorUserId: input.adminId, body: input.body })
-    .returning();
-
   const now = new Date();
-  await db
-    .update(supportTickets)
-    .set({
+  const message = await db.transaction(async (tx) => {
+    const [updated] = await tx.update(supportTickets).set({
       status: input.status,
+      ...(input.priority ? { priority: input.priority } : {}),
       lastActivityAt: now,
-      handledBy: input.status === "resolved" || input.status === "closed" ? "admin" : input.ticket.handledBy,
-      resolvedAt: input.status === "resolved" ? now : input.ticket.resolvedAt,
+      handledBy: input.status === "resolved" || input.status === "closed" ? "admin" : null,
+      resolvedAt: input.status === "resolved" ? now : null,
       closedAt: input.status === "closed" ? now : null,
       assignedAdminId: input.ticket.assignedAdminId ?? input.adminId,
-    })
-    .where(eq(supportTickets.id, input.ticket.id));
+    }).where(eq(supportTickets.id, input.ticket.id)).returning({ id: supportTickets.id });
+    if (!updated) throw new Error("Ticket not found");
+    const [created] = await tx.insert(supportMessages)
+      .values({ ticketId: input.ticket.id, authorRole: "admin", authorUserId: input.adminId, body: input.body }).returning();
+    return created;
+  });
 
   // Notify the ticket owner that an admin replied.
   try {
@@ -237,6 +225,7 @@ export async function addAdminMessage(input: {
       .limit(1);
     if (owner) {
       await notifyUserOfChatReply({
+        messageId: message.id,
         userId: owner.id,
         ticketId: input.ticket.id,
         ticketSubject: input.ticket.subject,
@@ -255,6 +244,7 @@ export async function setTicketState(input: {
   ticketId: string;
   status?: SupportStatus;
   priority?: SupportPriority;
+  adminId?: string;
 }): Promise<void> {
   const now = new Date();
   const patch: Record<string, unknown> = { lastActivityAt: now };
@@ -262,6 +252,7 @@ export async function setTicketState(input: {
     patch.status = input.status;
     patch.resolvedAt = input.status === "resolved" ? now : null;
     patch.closedAt = input.status === "closed" ? now : null;
+    if (input.adminId) patch.handledBy = input.status === "resolved" || input.status === "closed" ? "admin" : null;
   }
   if (input.priority) patch.priority = input.priority;
   await db.update(supportTickets).set(patch).where(eq(supportTickets.id, input.ticketId));

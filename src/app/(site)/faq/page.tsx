@@ -21,7 +21,7 @@ const faqCategories = [
       },
       {
         q: "Is PryvaLogs safe to use?",
-        a: "Use a unique password and keep your verification codes and gift-card codes private. Passwords are stored as hashes. Contact support if you notice activity you do not recognize.",
+        a: "Use a unique password and keep your verification codes and financial details private. Passwords are stored as hashes. Contact support if you notice activity you do not recognize.",
       },
     ],
   },
@@ -68,7 +68,7 @@ const faqCategories = [
     questions: [
       {
         q: "How do I top up my wallet?",
-        a: "Open Wallet, choose an amount and follow the Paystack checkout instructions. Paystack shows the payment methods available to you at checkout, and your wallet is credited only once the payment is confirmed.",
+        a: "Open Wallet, choose an amount and follow the checkout instructions. Checkout shows the payment methods available to you at checkout, and your wallet is credited only once the payment is confirmed.",
       },
       {
         q: "Are there any fees for wallet top-up?",
@@ -84,26 +84,11 @@ const faqCategories = [
       },
     ],
   },
-  {
-    title: "Gift Cards",
-    questions: [
-      {
-        q: "How do gift cards work?",
-        a: "You purchase a gift card with a specific amount, receive a unique code, and share it with the recipient. They enter the code in their PryvaLogs account to redeem the credit.",
-      },
-      {
-        q: "Can I cancel or refund a gift card?",
-        a: "No, gift cards are non-refundable once purchased. Please ensure the amount and recipient details are correct before confirming.",
-      },
-      {
-        q: "How long are gift cards valid?",
-        a: "Gift cards are valid for 12 months from the date of purchase.",
-      },
-    ],
-  },
+
 ];
 
-export default function FAQPage() {
+export const dynamic = "force-dynamic";
+export default async function FAQPage() {
   return (
     <div className="min-h-screen bg-cream">
       {/* Hero */}

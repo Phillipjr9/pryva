@@ -1,6 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { DeliveryCopy } from "./DeliveryCopy";
+import { useEffect, useState, useRef, type ReactNode } from "react";
+import { AutomaticRefund } from "./AutomaticRefund";
 import Link from "next/link";
 
 import { formatNaira } from "@/lib/services/catalog";
@@ -20,6 +22,9 @@ type Props = {
   /** Server-computed: this order's supplier can send the code to the number again. */
   canResendCode?: boolean;
   initialNow: number;
+  /** Service-specific delivery, rendered in the same card as the order status. */
+  children?: ReactNode;
+  progress?: string | null;
 };
 
 /**
@@ -53,18 +58,19 @@ export function OrderActions({
   refreshableCode = false,
   canResendCode = false,
   initialNow,
+  children,
+  progress,
 }: Props) {
-  const [copied, setCopied] = useState<string | null>(null);
-  const [refunding, setRefunding] = useState(false);
-  const [refundError, setRefundError] = useState<string | null>(null);
-  const [refundedNow, setRefundedNow] = useState(false);
+  const checkNow = useRef<() => void>(() => {});
+  const [cooldown, setCooldown] = useState(0);
+  const [checking, setChecking] = useState(false);
+  const [refundDetected, setRefundDetected] = useState(false);
   // Use the server timestamp for the first render; switch to the browser clock
   // in the interval after hydration.
   const [remaining, setRemaining] = useState<string | null>(() => timeLeft(expiresAt, initialNow));
   const [settledStatus, setSettledStatus] = useState(status);
   const [liveOtp, setLiveOtp] = useState<string | null>(otpCode);
-  const [synced, setSynced] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [unavailable, setUnavailable] = useState(false);
   const [resending, setResending] = useState(false);
   const [resendNotice, setResendNotice] = useState<string | null>(null);
   const [revealed, setRevealed] = useState(service === "numbers" || service === "email-otp");
@@ -82,54 +88,51 @@ export function OrderActions({
     if (!isLiveProvider || settledStatus !== "active" || !liveWindowOpen) return;
     let cancelled = false;
 
+    let syncing = false;
+    let next = 0;
+    let auto = 0;
+    const controller = new AbortController();
     async function sync() {
+      const now = Date.now();
+      if (syncing || cancelled || document.hidden || now < next || (expiresAt && now >= Date.parse(expiresAt))) return;
+      syncing = true;
+      setChecking(true);
+      next = now + 20_500;
+      auto = now + 22_000;
       try {
-        const response = await fetch(`/api/orders/${orderId}/sync`, { cache: "no-store" });
-        const data = (await response.json()) as {
-          ok?: boolean;
-          otpCode?: string | null;
-          status?: string;
-        };
-        if (!response.ok || !data.ok || cancelled) return;
-        setSynced(true);
+        const response = await fetch(`/api/orders/${orderId}/sync`, { cache: "no-store", signal: controller.signal });
+        if (!response.ok) throw new Error();
+        const data = await response.json();
+        if (cancelled) return;
+        if (!data.ok) throw new Error();
+        setUnavailable(data.synced === false && !data.otpCode);
         if (data.otpCode) setLiveOtp(data.otpCode);
+        else if (data.refundDetected && singleNumberRefundCandidate) setRefundDetected(true);
         if (data.status && data.status !== settledStatus) setSettledStatus(data.status);
       } catch {
-        /* keep polling on next tick */
+        if (!cancelled) setUnavailable(true);
+      } finally {
+        syncing = false;
+        if (!cancelled) setChecking(false);
       }
     }
-
-    sync();
-    // The supplier recommends polling every 20–30 seconds, not continuously.
-    const interval = setInterval(sync, 25_000);
+    function tick() {
+      if (document.hidden) return;
+      if (Date.now() >= auto) void sync();
+      setCooldown(Math.max(0, Math.ceil((next - Date.now()) / 1000)));
+    }
+    checkNow.current = () => { void sync(); tick(); };
+    const resume = checkNow.current;
+    tick();
+    document.addEventListener("visibilitychange", resume);
+    const interval = setInterval(tick, 1000);
     return () => {
       cancelled = true;
+      controller.abort();
+      document.removeEventListener("visibilitychange", resume);
       clearInterval(interval);
     };
-  }, [orderId, isLiveProvider, settledStatus, liveWindowOpen]);
-
-  async function requestRefund() {
-    if (refunding) return;
-    setRefunding(true);
-    setRefundError(null);
-    try {
-      const response = await fetch(`/api/orders/${encodeURIComponent(orderId)}/refund`, {
-        method: "POST",
-      });
-      const data = (await response.json()) as { ok?: boolean; error?: string };
-      if (response.ok && data.ok) {
-        setRefundedNow(true);
-        return;
-      }
-      // Not eligible yet (window still open) and not eligible at all (a rental)
-      // both arrive here; the server's wording is the honest answer either way.
-      setRefundError(data.error ?? "The refund didn't go through. Please contact support.");
-    } catch {
-      setRefundError("The refund didn't go through. Please contact support.");
-    } finally {
-      setRefunding(false);
-    }
-  }
+  }, [orderId, isLiveProvider, settledStatus, liveWindowOpen, expiresAt, singleNumberRefundCandidate]);
 
   async function requestResend() {
     if (resending) return;
@@ -154,16 +157,6 @@ export function OrderActions({
     }
   }
 
-  async function copy(value: string, label: string) {
-    try {
-      await navigator.clipboard.writeText(value);
-      setCopied(label);
-      setTimeout(() => setCopied(null), 1800);
-    } catch {
-      setError("Copying isn't available in this browser. Select the text instead.");
-    }
-  }
-
   const active = settledStatus === "active";
   const expired = active && expiresAt !== null && !remaining;
 
@@ -182,7 +175,9 @@ export function OrderActions({
                     ? "Your temporary inbox"
                     : service === "social"
                       ? "Promotion progress"
-                      : "Order details"}
+                      : service === "accounts"
+                        ? "Your account details"
+                        : "Your delivery"}
           </p>
           <span className="flex items-center gap-1.5">
             {isLiveProvider && (
@@ -207,39 +202,44 @@ export function OrderActions({
           </span>
         </div>
 
-        {active && remaining && (
+        {active && remaining && service === "numbers" && (
           <p className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-lav-50 px-3 py-1.5 text-meta font-medium text-lav-700">
-             Delivery window closes in {remaining}
+             {singleNumberRefundCandidate ? "Delivery window closes in" : "Expires in"} {remaining}
           </p>
         )}
 
         {referenceCode ? (
           <div className="mt-3.5 rounded-2xl border border-line bg-cream/60 p-4">
-            <div className="flex items-start justify-between gap-3">
-              <pre className="whitespace-pre-wrap break-words font-sans text-[0.875rem] leading-relaxed text-ink">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <pre className="min-w-0 select-all whitespace-pre-wrap break-all font-sans text-[0.875rem] leading-relaxed text-ink">
                 {referenceCode}
               </pre>
-              <button
-                type="button"
-                onClick={() => copy(referenceCode, "reference")}
-                className="inline-flex shrink-0 items-center gap-1 rounded-full border border-line bg-white px-2.5 py-1.5 text-micro font-semibold text-ink-2 hover:border-lav-300"
-              >
-
-                {copied === "reference" ? "Copied" : "Copy"}
-              </button>
+              <DeliveryCopy value={referenceCode} label={service === "numbers" ? "Copy number" : "Copy"} />
             </div>
           </div>
-        ) : (
-          <p className="mt-3 text-[0.8125rem] text-ink-3">
-            Delivery details are being prepared. Refresh in a moment.
-          </p>
-        )}
+        ) : !children ? (
+          service === "proxies" && active ? (
+            <div className="mt-4 space-y-3 text-[0.8125rem] leading-relaxed text-ink-2">
+              <p>Open your proxy slots to extract or reveal their connection details.</p>
+              <Link href="/dashboard/proxies" className="inline-flex min-h-11 items-center rounded-xl bg-lav-700 px-4 text-xs font-semibold text-white hover:bg-lav-800">Open proxy slots</Link>
+            </div>
+          ) : service === "social" ? (
+            <p className="mt-4 text-[0.8125rem] leading-relaxed text-ink-2">{progress || "Check the order status and details below for the latest available delivery information."}</p>
+          ) : (
+            <p className="mt-3 text-[0.8125rem] text-ink-3">{settledStatus === "refunded" ? "This order was refunded." : settledStatus === "review" ? "Delivery needs review. Contact support with your order reference before ordering again." : "Delivery details are not available yet. Check your order status below."}</p>
+          )
+        ) : null}
+
+        {children && <div className="mt-4 min-w-0">{children}</div>}
 
         {isLiveProvider && settledStatus === "active" && liveWindowOpen && !liveOtp && (
-          <p className="mt-3 flex items-center gap-2 rounded-xl bg-lav-50 px-3.5 py-3 text-meta font-medium text-lav-800">
-            <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-lav-600" />
-            Waiting for the code — this page checks roughly every 25 seconds.
-          </p>
+          <div className="mt-3 rounded-xl bg-lav-50 p-3 text-meta text-lav-800">
+            <p role="status">{unavailable ? "Couldn’t confirm delivery. Retrying automatically." : "Waiting for your code · Checking automatically"}</p>
+            <button type="button" disabled={checking || cooldown > 0} onClick={() => checkNow.current()}
+              className="mt-2 min-h-11 w-full rounded-xl border border-lav-200 bg-white px-3 font-semibold disabled:text-ink-3">
+              {checking ? "Checking…" : cooldown ? `Check again in ${cooldown}s` : "Check now"}
+            </button>
+          </div>
         )}
 
         {liveOtp && (
@@ -248,16 +248,14 @@ export function OrderActions({
               <p className="text-micro font-semibold uppercase tracking-[0.14em] text-lav-700">
                 Verification code
               </p>
-              <button type="button" onClick={() => copy(liveOtp, "otp")} className="inline-flex items-center gap-1 text-micro font-semibold text-lav-700">
-
-                {copied === "otp" ? "Copied" : "Copy code"}
-              </button>
+              <DeliveryCopy key={liveOtp} value={liveOtp} label="Copy code" />
             </div>
-            <button type="button" onClick={() => setRevealed(true)} aria-label={revealed ? `Verification code ${liveOtp}` : "Reveal verification code"} className="mt-3 flex w-full gap-1.5 text-left">
+            <button type="button" onClick={() => setRevealed(true)} aria-label={revealed ? `Verification code ${liveOtp}` : "Reveal verification code"} className="mt-3 flex w-full select-all gap-1.5 text-left">
               {(revealed ? liveOtp : "••••••").split("").map((digit, index) => (
                 <span key={index} aria-hidden="true" className="otp-arrive grid h-11 min-w-0 flex-1 place-items-center rounded-lg border border-lav-200 bg-white font-mono text-[1.125rem] font-semibold text-lav-800" style={{ animationDelay: `${index * 70}ms` }}>{digit}</span>
               ))}
             </button>
+            {revealed && <button type="button" className="mt-1 min-h-11 text-meta font-semibold text-lav-700" onClick={() => setRevealed(false)}>Hide code</button>}
             {!revealed && <p className="mt-2 text-meta text-ink-3">Tap the code to reveal it.</p>}
           </div>
         )}
@@ -280,33 +278,14 @@ export function OrderActions({
           </div>
         )}
 
-        {error && <p role="alert" className="mt-3 text-meta font-medium text-rose-600">{error}</p>}
+
       </div>
 
       <div className="rounded-[1.5rem] border border-lav-200 bg-gradient-to-br from-lav-50 to-white p-5">
-        {refundedNow || settledStatus === "refunded" ? (
-          <p className="mt-2 flex items-center gap-2 text-[0.8125rem] text-ink-2">
-
-            This order is marked refunded. Check wallet activity for the recorded refund.
-          </p>
+        {settledStatus === "refunded" ? (
+          <p role="status">Refunded · Check your wallet activity.</p>
         ) : isSelfRefundCandidate(settledStatus, singleNumberRefundCandidate, liveOtp) ? (
-          <div className="mt-2">
-            <p className="text-[0.8125rem] leading-relaxed text-ink-2">
-              No code arrived? After the delivery window, you can request a refund. We must confirm
-              the final delivery status and matching payment before {formatNaira(amount)} can be returned to your wallet.
-            </p>
-            <button
-              type="button"
-              onClick={requestRefund}
-              disabled={refunding}
-              className="btn btn-ghost mt-3 disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              {refunding ? "Requesting refund…" : "Refund this order"}
-            </button>
-            {refundError && (
-              <p role="alert" className="mt-2 text-meta font-medium text-rose-600">{refundError}</p>
-            )}
-          </div>
+          <AutomaticRefund orderId={orderId} amount={amount} due={refundDetected || settledStatus === "expired" || expired} noExpiry={!expiresAt} />
         ) : active || settledStatus === "review" || settledStatus === "processing" ? (
           <p className="mt-2 flex items-center gap-2 text-[0.8125rem] text-ink-2">
 
@@ -315,7 +294,7 @@ export function OrderActions({
         ) : (
           <p className="mt-2 flex items-center gap-2 text-[0.8125rem] text-ink-2">
 
-            This order is settled. Buy another from the pricing page whenever you need one.
+            Check the delivery details above. If anything looks wrong, contact support with your order reference.
           </p>
         )}
       </div>

@@ -72,7 +72,7 @@ describe("dashboard dead ends", () => {
       <ServiceExplorer initialCountry="ng" initialCategory="numbers" />,
     );
     expect(clean).not.toContain("the selection was reset");
-    expect(clean).toContain("Number plans");
+    expect(clean).toContain("Virtual numbers &amp; rentals");
   });
 
   it("escapes and truncates untrusted link values echoed back to the page", () => {
@@ -111,7 +111,7 @@ describe("features that had an endpoint but no screen", () => {
     expect(trigger).toContain("lg:hidden");
     expect(trigger).toContain("hidden lg:inline");
     const palette = renderToStaticMarkup(<CommandPalette isOpen onClose={() => undefined} />);
-    expect(palette).toContain("Search orders, transactions, gift cards");
+    expect(palette).toContain("Search orders, transactions or jump to a page");
     expect(palette).toContain("aria-modal=\"true\"");
   });
 
@@ -126,7 +126,7 @@ describe("features that had an endpoint but no screen", () => {
     const panel = renderToStaticMarkup(<AccountDataPanel />);
     expect(panel).toContain("Download my data");
     expect(read("app/dashboard/settings/AccountDataPanel.tsx")).toContain("/api/user/export");
-    expect(read("app/dashboard/settings/SettingsForm.tsx")).toContain("<AccountDataPanel />");
+    expect(read("app/dashboard/settings/page.tsx")).toContain("<AccountDataPanel />");
     // Closing the account is self-service now, so the panel points at the section
     // that does it (with the deletion terms) instead of at support.
     expect(panel).toContain("Close my account");

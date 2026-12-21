@@ -1,6 +1,7 @@
+import { digitalRetail } from "./retail";
 import "server-only";
 
-import { decimalUnits, formatDecimalUnits, type Product, buildOrderItem } from "./contract";
+import { decimalUnits, type Product, buildOrderItem } from "./contract";
 
 // This is the product identity in the official API example. Check every field
 // against a fresh supplier response; an example is not proof of account access.
@@ -38,10 +39,5 @@ export function priceStars(product: Product, quantity: number, env: Record<strin
   const wholesale = decimalUnits(item.totalPrice);
   const fx = decimalUnits(env.FOXRELOAD_USD_NGN_RATE?.trim());
   if (wholesale === null || wholesale <= BigInt(0) || fx === null || fx <= BigInt(0)) return null;
-  // Both decimals are scaled by 10,000. Use integer division rounded upward.
-  const numerator = wholesale * fx * BigInt(140);
-  const denominator = BigInt(10_000) * BigInt(10_000) * BigInt(100);
-  const total = (numerator + denominator - BigInt(1)) / denominator;
-  if (total < BigInt(1) || total > BigInt(2_147_483_647)) return null;
-  return { amount: Number(total), wholesaleTotal: formatDecimalUnits(wholesale) };
+  return digitalRetail(product.id, wholesale, fx);
 }

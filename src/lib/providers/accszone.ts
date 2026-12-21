@@ -9,10 +9,10 @@
  *  - Money arrives as strings ("5.00"). We never do float arithmetic on them;
  *    `usdCents()` converts to integer cents first.
  *  - Branch on `success` / `error_code`, never on `message` wording.
- *  - Catalogue endpoints are limited to 30 req/min per ACCOUNT (shared across keys).
+ *  - Catalogue endpoints are limited to 15 req/min per ACCOUNT (shared across keys).
  *    Categories/subcategories are cached here because they change rarely.
  *  - A purchase carries a stable `client_reference` UUID for reconciliation.
- *    Provider idempotency is not verified, so we do not automatically retry it.
+ *    Only replay transport failures with the identical purchase reference.
  *  - `X-Request-Id` is logged so support can trace a bad call.
  *
  * This module must never be imported into a client component: it reads a secret
@@ -20,6 +20,15 @@
  */
 
 import "server-only";
+import { createRateLimiter, holdRateLimit } from "@/lib/platform/rate-limit";
+import { readSharedSnapshot } from "@/lib/platform/shared-snapshot";
+
+const promoKey = "accszone:promo:validate";
+const promoLimit = createRateLimiter({ windowMs: 60_000, maxRequests: 20 });
+const accountKey = "accszone:account:reads";
+const accountLimit = createRateLimiter({ windowMs: 60000, maxRequests: 120 });
+const catalogueKey = "accszone:catalogue:all";
+const catalogueLimit = createRateLimiter({ windowMs: 60000, maxRequests: 15 });
 import { logger } from "@/lib/platform/logger";
 import { ProviderError } from "@/lib/providers/types";
 
@@ -35,6 +44,7 @@ export type AccsZoneListing = {
   slug: string;
   /** USD as a string, e.g. "0.44" */
   price: string;
+  description?: string;
   available_stock: number;
   sold: number;
   sort_key: number;
@@ -62,7 +72,15 @@ export type AccsZoneMeta = {
 };
 
 /** Error carrying the machine-readable code so callers can map it to a user message. */
+const purchaseRefusals = new Map<string, number>([
+  ["insufficient_stock", 400], ["insufficient_accounts", 400], ["insufficient_balance", 400],
+  ["promo_invalid", 400], ["listing_unavailable", 404], ["client_reference_conflict", 409],
+  ["validation_failed", 422], ["promo_attempts_exceeded", 429], ["too_many_invalid_keys", 429],
+  ["internal_error", 500],
+]);
+
 export class AccsZoneError extends ProviderError {
+  confirmedRefusal = false;
   readonly retryAfterSeconds?: number;
   readonly requestId?: string;
 
@@ -105,6 +123,16 @@ async function request<T>(path: string, options: FetchOptions = {}): Promise<{ d
     throw new AccsZoneError("Marketplace is not configured", "not_configured", 503);
   }
 
+  const catalogue = /^\/(categories|listings)(?:[/?]|$)/.test(path);
+  const accountRead = path.startsWith("/orders") || path === "/user/balance" || path === "/user/profile";
+  const promo = path === "/promo/validate";
+  const bucket = catalogue ? catalogueKey : accountRead ? accountKey : promo ? promoKey : null;
+  if (bucket) {
+    const budget = await (catalogue ? catalogueLimit : promo ? promoLimit : accountLimit)(bucket);
+    if (budget.unavailable) throw new AccsZoneError("Limit unavailable", "unavailable", 503);
+    if (!budget.allowed) throw new AccsZoneError("Marketplace read temporarily unavailable", "rate_limited", 429,
+      Math.max(1, Math.ceil((budget.resetTime - Date.now()) / 1000)));
+  }
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), options.timeoutMs ?? DEFAULT_TIMEOUT_MS);
 
@@ -136,8 +164,12 @@ async function request<T>(path: string, options: FetchOptions = {}): Promise<{ d
 
   const requestId = response.headers.get("x-request-id") ?? undefined;
   const retryAfterHeader = response.headers.get("retry-after");
-  const retryAfterSeconds = retryAfterHeader ? Number(retryAfterHeader) : undefined;
+  const seconds = Number(retryAfterHeader);
+  let retryAfterSeconds = Number.isSafeInteger(seconds) && seconds > 0 ? seconds : undefined;
 
+  if (bucket && response.status === 429 && (!promo || retryAfterSeconds)) {
+    await holdRateLimit(bucket, retryAfterSeconds ?? 60);
+  }
   let payload: unknown;
   try {
     payload = await response.json();
@@ -145,8 +177,18 @@ async function request<T>(path: string, options: FetchOptions = {}): Promise<{ d
     throw new AccsZoneError("Marketplace returned a malformed response", "bad_response", response.status, retryAfterSeconds, requestId);
   }
 
-  const envelope = payload as { success?: boolean; data?: unknown; meta?: AccsZoneMeta; error_code?: string; message?: string };
+  const envelope = payload as { success?: boolean; data?: unknown; meta?: AccsZoneMeta; retry_after?: number; error_code?: string; message?: string };
 
+  // The supplier counts rejected codes across its website and purchases too.
+  // Hold validations only: a normal purchase must not inherit a promo cooldown.
+  if (response.status === 429 && ((promo && !retryAfterSeconds) || (path === "/purchase" && envelope?.error_code === "promo_attempts_exceeded"))) {
+    const bodyWait = Number(envelope?.retry_after);
+    retryAfterSeconds ??= Number.isSafeInteger(bodyWait) && bodyWait > 0 ? bodyWait : 60;
+    await holdRateLimit(promoKey, retryAfterSeconds);
+  }
+  if (path === "/purchase" && response.ok && (envelope?.success !== true || ![200, 201].includes(response.status))) {
+    throw new AccsZoneError("Unconfirmed purchase", "bad_response", 502);
+  }
   if (!response.ok || envelope.success === false) {
     const code = envelope.error_code ?? (response.status === 401 || response.status === 403 ? "auth_failed" : "unknown_error");
     logger.warn("Marketplace request failed", {
@@ -156,102 +198,68 @@ async function request<T>(path: string, options: FetchOptions = {}): Promise<{ d
       requestId,
       retryAfterSeconds,
     });
-    throw new AccsZoneError(
+    const failure = new AccsZoneError(
       envelope.message ?? "Marketplace request failed",
       code,
       response.status,
       retryAfterSeconds,
       requestId,
     );
+    failure.confirmedRefusal = path === "/purchase" && envelope.success === false && envelope.data == null &&
+      purchaseRefusals.get(code) === response.status;
+    throw failure;
   }
 
   return { data: envelope.data as T, meta: envelope.meta };
 }
 
-/** One page of categories (20 per page, fixed). */
-export async function listCategories(page = 1): Promise<{ categories: AccsZoneRef[]; meta: AccsZoneMeta }> {
-  const { data, meta } = await request<Array<AccsZoneRef & { image?: string }>>(`/categories?page=${page}`);
-  // The provider ships its own branded image URLs — deliberately dropped so the
-  // supplier is never exposed to shoppers.
-  const categories = (data ?? []).map(({ id, title, slug }) => ({ id, title, slug }));
-  return { categories, meta: meta ?? { current_page: page, last_page: page, per_page: 20, total: categories.length } };
-}
-
-const CATALOGUE_TTL_MS = 30 * 60 * 1000;
-type CacheEntry<T> = { value: T; expiresAt: number };
-const cache = new Map<string, CacheEntry<unknown>>();
-
-function readCache<T>(key: string): T | null {
-  const hit = cache.get(key);
-  if (!hit) return null;
-  if (Date.now() > hit.expiresAt) {
-    cache.delete(key);
-    return null;
+const PAGE_SIZE = 100;
+const TREE_TTL = 30 * 60_000;
+function refs(rows: AccsZoneRef[], meta: AccsZoneMeta | undefined, page: number) {
+  if (!Array.isArray(rows) || !meta || meta.current_page !== page || !Number.isSafeInteger(meta.last_page) ||
+      meta.last_page < page || !Number.isSafeInteger(meta.total) || meta.total < 0 ||
+      rows.some(row => !row || !Number.isSafeInteger(row.id) || row.id <= 0 || typeof row.title !== "string" || typeof row.slug !== "string")) {
+    throw new AccsZoneError("Invalid category page", "bad_response", 502);
   }
-  return hit.value as T;
+  return { rows: rows.map(({ id, title, slug }) => ({ id, title, slug })), meta };
 }
 
-function writeCache<T>(key: string, value: T): void {
-  cache.set(key, { value, expiresAt: Date.now() + CATALOGUE_TTL_MS });
+export async function listCategories(page = 1) {
+  const { data, meta } = await request<AccsZoneRef[]>(`/categories?page=${page}&per_page=${PAGE_SIZE}`);
+  const result = refs(data, meta, page);
+  return { categories: result.rows, meta: result.meta };
 }
 
-/**
- * Every category, walking pages. Cached for 30 minutes — the catalogue rate limit
- * is 30 requests/minute for the whole account, so this matters.
- */
-export async function listAllCategories(): Promise<AccsZoneRef[]> {
-  const cached = readCache<AccsZoneRef[]>("categories");
-  if (cached) return cached;
-
-  const categories: AccsZoneRef[] = [];
-  let page = 1;
-  let lastPage = 1;
-
-  do {
-    const result = await listCategories(page);
-    categories.push(...result.categories);
-    lastPage = result.meta.last_page;
-    page += 1;
-  } while (page <= lastPage && page <= 20);
-
-  writeCache("categories", categories);
-  return categories;
+export async function listSubcategories(categoryId: number, page = 1) {
+  const { data, meta } = await request<{ category: Pick<AccsZoneRef, "id" | "title">; subcategories: AccsZoneRef[] }>(
+    `/categories/${categoryId}/subcategories?page=${page}&per_page=${PAGE_SIZE}`);
+  if (data?.category?.id !== categoryId) throw new AccsZoneError("Wrong category", "bad_response", 502);
+  const result = refs(data.subcategories, meta, page);
+  return { category: { id: categoryId, title: data.category.title }, subcategories: result.rows, meta: result.meta };
 }
 
-export async function listSubcategories(
-  categoryId: number,
-  page = 1,
-): Promise<{ category: AccsZoneRef | null; subcategories: AccsZoneRef[]; meta: AccsZoneMeta }> {
-  const { data, meta } = await request<{ category: AccsZoneRef; subcategories: AccsZoneRef[] }>(
-    `/categories/${categoryId}/subcategories?page=${page}`,
-  );
-  return {
-    category: data?.category ?? null,
-    subcategories: data?.subcategories ?? [],
-    meta: meta ?? { current_page: page, last_page: page, per_page: 20, total: data?.subcategories?.length ?? 0 },
-  };
+export function categorySnapshot(categoryId?: number) {
+  return readSharedSnapshot<AccsZoneRef[]>({
+    key: `accounts:tree:v1:${categoryId ?? "root"}`, ttlMs: TREE_TTL, coolColdFailure: true,
+    refresh: async () => {
+      const rows = new Map<number, AccsZoneRef>();
+      for (let page = 1; page <= 15; page++) {
+        const result = categoryId === undefined ? await listCategories(page) : await listSubcategories(categoryId, page);
+        for (const row of "categories" in result ? result.categories : result.subcategories) rows.set(row.id, row);
+        if (page === result.meta.last_page) {
+          if (rows.size !== result.meta.total) break;
+          return { value: [...rows.values()], checkedAt: new Date().toISOString() };
+        }
+      }
+      throw new AccsZoneError("Incomplete category tree", "bad_response", 502);
+    },
+  });
 }
-
-export async function listAllSubcategories(categoryId: number): Promise<AccsZoneRef[]> {
-  const key = `subcategories:${categoryId}`;
-  const cached = readCache<AccsZoneRef[]>(key);
-  if (cached) return cached;
-
-  const all: AccsZoneRef[] = [];
-  let page = 1;
-  let lastPage = 1;
-  do {
-    const result = await listSubcategories(categoryId, page);
-    all.push(...result.subcategories);
-    lastPage = result.meta.last_page;
-    page += 1;
-  } while (page <= lastPage && page <= 10);
-
-  writeCache(key, all);
-  return all;
-}
+export async function listAllCategories() { return (await categorySnapshot()).value; }
+export async function listAllSubcategories(categoryId: number) { return (await categorySnapshot(categoryId)).value; }
 
 export type ListingQuery = {
+  includeDescription?: boolean;
   categoryId?: number;
   subcategoryId?: number;
   search?: string;
@@ -272,13 +280,20 @@ export async function listListings(query: ListingQuery = {}): Promise<{ listings
   if (query.search) params.set("search", query.search);
   if (query.sort) params.set("sort", query.sort);
   if (query.direction) params.set("direction", query.direction);
+  params.set("per_page", String(PAGE_SIZE));
+  if (query.includeDescription) params.set("include", "description");
   params.set("page", String(query.page ?? 1));
 
   const { data, meta } = await request<AccsZoneListing[]>(`/listings?${params.toString()}`);
-  return {
-    listings: data ?? [],
-    meta: meta ?? { current_page: query.page ?? 1, last_page: 1, per_page: 20, total: data?.length ?? 0 },
-  };
+  // Do not mistake a truncated or unpaginated response for the entire feed.
+  if (!Array.isArray(data) || !meta || meta.current_page !== (query.page ?? 1) ||
+      !Number.isSafeInteger(meta.total) || meta.total < 0 ||
+      !Number.isSafeInteger(meta.per_page) || meta.per_page < 1 || meta.per_page > PAGE_SIZE ||
+      meta.last_page !== Math.max(1, Math.ceil(meta.total / meta.per_page)) ||
+      data.length !== Math.min(meta.per_page, Math.max(0, meta.total - (meta.current_page - 1) * meta.per_page))) {
+    throw new AccsZoneError("Incomplete listing page", "bad_response", 502);
+  }
+  return { listings: data, meta };
 }
 
 export async function getListing(slug: string): Promise<AccsZoneListing & { description?: string }> {
@@ -287,8 +302,7 @@ export async function getListing(slug: string): Promise<AccsZoneListing & { desc
 }
 
 /**
- * Buy accounts. `clientReference` is a stable UUID for reconciliation; do not
- * automatically retry a purchase until provider idempotency has been verified.
+ * One bounded transport retry, never a fresh reference or a changed basket.
  */
 export async function purchaseAccounts(input: {
   listingId: number;
@@ -296,7 +310,11 @@ export async function purchaseAccounts(input: {
   clientReference: string;
   promoCode?: string;
 }): Promise<AccsZonePurchase> {
-  const { data } = await request<AccsZonePurchase>("/purchase", {
+  if (!/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(input.clientReference)) {
+    throw new AccsZoneError("Invalid purchase reference", "bad_reference", 400);
+  }
+  const send = () => request<AccsZonePurchase>("/purchase", {
+    timeoutMs: 12_000,
     method: "POST",
     body: {
       ad_id: input.listingId,
@@ -305,24 +323,86 @@ export async function purchaseAccounts(input: {
       ...(input.promoCode ? { promo_code: input.promoCode } : {}),
     },
   });
-  return data;
+  const { data } = await send().catch(error => {
+    if (!(error instanceof AccsZoneError) || !["timeout", "network_error"].includes(error.code)) throw error;
+    // A refusal on replay cannot settle the original transport failure.
+    return send().catch(() => { throw error; });
+  });
+  if (!data || data.quantity !== input.quantity || !Array.isArray(data.accounts) || data.accounts.length > input.quantity) {
+    throw new AccsZoneError("Invalid purchase receipt", "bad_response", 502);
+  }
+  // Refunded/replaced entries are placeholders, not deliverable credentials.
+  // Leave every other string untouched, including whitespace and extra fields.
+  return { ...data, accounts: data.accounts.filter(item => typeof item === "string" && item.trim() && item.trim() !== "********") };
 }
 
-export async function getOrder(orderId: number): Promise<AccsZonePurchase & { is_refund: boolean }> {
-  const { data } = await request<AccsZonePurchase & { is_refund: boolean }>(`/orders/${orderId}`);
-  return data;
+// History has a date only, uses id (not order_id), and retains the original
+// positive amount on refunds. Never infer a refund from the amount.
+export type AccsZoneOrder = {
+  id: number; listing: string; category: string | null; subcategory: string | null;
+  quantity: number; amount: string; discount: string; is_refund: boolean; purchased_at: string;
+};
+
+function invalidOrder(): never {
+  throw new AccsZoneError("Invalid order response", "bad_response", 502);
+}
+
+function orderSummary(row: AccsZoneOrder): AccsZoneOrder {
+  if (!row || !Number.isSafeInteger(row.id) || row.id < 1 || !Number.isSafeInteger(row.quantity) || row.quantity < 1 ||
+      typeof row.is_refund !== "boolean" || typeof row.listing !== "string" ||
+      ![row.category, row.subcategory].every(name => name === null || typeof name === "string") ||
+      ![row.amount, row.discount].every(value => typeof value === "string" && /^\d+(?:\.\d+)?$/.test(value)) ||
+      typeof row.purchased_at !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(row.purchased_at)) invalidOrder();
+  const { id, listing, category, subcategory, quantity, amount, discount, is_refund, purchased_at } = row;
+  return { id, listing, category, subcategory, quantity, amount, discount, is_refund, purchased_at };
+}
+
+export async function listOrders(page = 1) {
+  if (!Number.isSafeInteger(page) || page < 1) throw new RangeError("Invalid order page");
+  const { data, meta } = await request<AccsZoneOrder[]>(`/orders?per_page=50&page=${page}`);
+  if (!Array.isArray(data) || !meta || meta.current_page !== page || !Number.isSafeInteger(meta.total) || meta.total < 0 ||
+      !Number.isSafeInteger(meta.per_page) || meta.per_page < 1 || meta.per_page > 50 ||
+      meta.last_page !== Math.max(1, Math.ceil(meta.total / meta.per_page)) || data.length > meta.per_page) invalidOrder();
+  return { orders: data.map(orderSummary), meta };
+}
+
+/** Read-only reconciliation: retain positions but never treat revoked entries as delivered. */
+export async function getOrder(orderId: number) {
+  if (!Number.isSafeInteger(orderId) || orderId < 1) throw new RangeError("Invalid order ID");
+  const { data } = await request<AccsZoneOrder & { accounts: string[] }>(`/orders/${orderId}`);
+  const summary = orderSummary(data);
+  if (summary.id !== orderId || !Array.isArray(data.accounts) || data.accounts.length !== summary.quantity) invalidOrder();
+  const accounts = data.accounts.map(item => {
+    if (typeof item !== "string" || !item.trim()) invalidOrder();
+    return summary.is_refund || item.trim() === "********" ? null : item;
+  });
+  return { ...summary, accounts };
 }
 
 export async function getBalance(): Promise<string> {
   const { data } = await request<{ balance: string }>("/user/balance");
-  return data?.balance ?? "0.00";
+  if (typeof data?.balance !== "string" || !/^\d{1,9}(?:\.\d{1,6})?$/.test(data.balance)) {
+    throw new AccsZoneError("Balance unavailable", "bad_response", 502);
+  }
+  return data.balance;
 }
 
 /** Returns a discount preview. Invalid codes throw with code `promo_invalid`. */
 export async function validatePromo(code: string, amount: number): Promise<{ discount: string; final_amount: string }> {
+  if (!code.trim() || !Number.isFinite(amount) || amount < 0.01 || !Number.isSafeInteger(Math.round(amount * 100)) || Number(amount.toFixed(2)) !== amount) {
+    throw new AccsZoneError("Invalid promo subtotal", "invalid_subtotal", 400);
+  }
   const { data } = await request<{ valid: boolean; original_amount: string; discount: string; final_amount: string }>(
     "/promo/validate",
     { method: "POST", body: { code, amount } },
   );
+  const values = [data?.original_amount, data?.discount, data?.final_amount];
+  if (data?.valid !== true || !values.every(value => typeof value === "string" && /^\d+(?:\.\d{1,2})?$/.test(value))) {
+    throw new AccsZoneError("Invalid promo response", "bad_response", 502);
+  }
+  const [original, discount, final] = values.map(usdCents);
+  if (original !== usdCents(amount) || discount + final !== original) {
+    throw new AccsZoneError("Inconsistent promo totals", "bad_response", 502);
+  }
   return { discount: data.discount, final_amount: data.final_amount };
 }

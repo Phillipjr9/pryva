@@ -1,3 +1,7 @@
+import { storefrontHidden } from "@/lib/services/storefront";
+import { maintenanceNotice } from "@/components/purchase/MaintenanceNotice";
+import { ServiceIcon } from "@/components/ServiceIcon";
+import { ServiceHeader } from "@/components/ServiceHeader";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -25,6 +29,7 @@ export default async function DashboardPlanPage({
   if (!country || !plan || !canPreviewPlan(plan, country.code)) notFound();
 
   const category = plan.service === "email-otp" ? "email" : plan.service;
+  if ((await storefrontHidden()).includes(category === "numbers" && !slug.startsWith("rent-") ? "verification" : category)) notFound();
   const back = `/dashboard/services?country=${country.code}&category=${category}`;
 
   /**
@@ -35,16 +40,12 @@ export default async function DashboardPlanPage({
   const fulfillable = isPlanFulfillable(plan.slug);
 
   return (
-    <div className="grid gap-5">
-      <Link href={back} className="w-fit text-meta font-semibold text-lav-700 hover:underline">← Back to services</Link>
-      <div>
-        <p className="flex items-center gap-2 text-meta font-semibold uppercase tracking-[0.14em] text-lav-700">
-          {country.name} selected
-        </p>
-        <h1 className="mt-2 text-[1.6rem] font-semibold text-ink">{plan.name}</h1>
-        <p className="mt-1 text-[0.8125rem] text-ink-2">{plan.planLabel} · {plan.duration}</p>
-      </div>
+    <div className="grid min-w-0 gap-6">
+      <ServiceHeader icon={<ServiceIcon service="numbers" size="sm" decorative />} title={plan.name} href={back} back="Back to services">
+        {country.name} selected · {plan.planLabel} · {plan.duration}
+      </ServiceHeader>
 
+      {await maintenanceNotice(plan.slug.startsWith("rent-") ? "rentals" : "otp")}
       {fulfillable ? (
         <>
           <div role="note" className="rounded-2xl border border-line bg-white p-4 text-meta leading-relaxed text-ink-2">
@@ -56,7 +57,7 @@ export default async function DashboardPlanPage({
             groups={[{ label: plan.planLabel, plans: [plan] }]}
             signedIn
             userId={user.id}
-            walletBalance={user.walletBalance}
+            walletBalance={user.availableWalletBalance ?? user.walletBalance}
             nextPath={back}
             unavailableSlugs={isRentalOrderingUnconfigured(plan.slug) ? [plan.slug] : []}
           />

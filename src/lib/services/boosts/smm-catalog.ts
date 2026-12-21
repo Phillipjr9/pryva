@@ -387,7 +387,7 @@ export function describeBoost(service: SmmService, snapshotCurrency: string | nu
   // its catalog.
   const name = cleanName ?? `${platform?.name ?? "Social"} ${tag.toLowerCase()}`;
   const currency = normalizeCurrency(service.currency) ? service.currency : snapshotCurrency;
-  const perThousand = retailPerThousand({ wholesaleRatePerThousand: service.ratePer1000, currency });
+  const perThousand = retailPerThousand({ enforceFloor: true, wholesaleRatePerThousand: service.ratePer1000, currency });
 
   const parts = [service.refill ? "Refill included" : "No refill"];
   if (service.min !== null && service.max !== null) parts.push(`${count(service.min)}–${count(service.max)} units`);
@@ -526,7 +526,7 @@ export function boostItems(snapshot: BoostSnapshot): ExplorerItem[] {
       id: listing.id,
       category: "social",
       name: listing.name,
-      description: "Social promotion",
+      description: "Social media boosts",
       tag: listing.tag,
       platform: listing.platform ?? undefined,
       detail: listing.detail,

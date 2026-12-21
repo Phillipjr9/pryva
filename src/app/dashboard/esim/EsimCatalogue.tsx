@@ -48,7 +48,7 @@ export function EsimCatalogue({ items, truncated }: { items: EsimCatalogueItem[]
 
   return (
     <div className="space-y-4">
-      <div className="grid gap-3 sm:grid-cols-[1fr_auto_auto]">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_auto_auto]">
         <label className="block">
           <span className="sr-only">Search eSIM plans</span>
           <input
@@ -126,9 +126,9 @@ export function EsimCatalogue({ items, truncated }: { items: EsimCatalogueItem[]
           )}
         </div>
       ) : (
-        <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
           {shown.map((item) => (
-            <li key={item.id} className="flex flex-col justify-between rounded-xl border border-line bg-white p-4">
+            <li key={item.id} className="flex min-w-0 flex-col justify-between rounded-2xl border border-line bg-white p-3.5 [overflow-wrap:anywhere] sm:p-4">
               <div>
                 <p className="text-micro font-semibold uppercase tracking-[0.12em] text-lav-700">{item.region}</p>
                 <p className="mt-1 text-[0.875rem] font-semibold text-ink">{item.name}</p>
@@ -139,7 +139,7 @@ export function EsimCatalogue({ items, truncated }: { items: EsimCatalogueItem[]
                 <p className="mt-2 inline-flex rounded-full border border-lav-200 bg-lav-50 px-2.5 py-1 text-micro font-semibold text-lav-800">
                   Plan type: {ESIM_USAGE_LABELS[classifyEsimUsage(item.supportsVoice, item.supportsSms)]}
                 </p>
-                <dl aria-label="Plan features" className="mt-3 grid grid-cols-3 gap-1.5 text-micro">
+                <dl aria-label="Plan features" className="mt-3 grid grid-cols-[repeat(auto-fit,minmax(min(100%,4.75rem),1fr))] gap-1.5 text-micro">
                   {[
                     ["Number", item.includesPhoneNumber],
                     ["Calls", item.supportsVoice],
@@ -152,14 +152,14 @@ export function EsimCatalogue({ items, truncated }: { items: EsimCatalogueItem[]
                   ))}
                 </dl>
               </div>
-              <div className="mt-3 flex items-center justify-between gap-3">
-                <p className="text-[1rem] font-semibold tabular-nums text-ink">
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-3">
+                <p className="text-[0.9375rem] font-semibold tabular-nums sm:text-base text-ink">
                   {item.priceNgn === null ? "Price unavailable" : formatNaira(item.priceNgn)}
                 </p>
                 {item.purchasable && item.priceNgn !== null ? (
                   <Link
                     href={`/dashboard/esim/${encodeURIComponent(item.id)}`}
-                    className="rounded-lg bg-lav-700 px-3 py-2 text-meta font-semibold text-white hover:bg-lav-800"
+                    className="inline-flex min-h-11 items-center rounded-xl bg-lav-700 px-4 py-2 text-meta font-semibold text-white hover:bg-lav-800"
                   >
                     Buy eSIM
                   </Link>

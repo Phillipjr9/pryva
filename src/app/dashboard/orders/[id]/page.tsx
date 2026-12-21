@@ -1,9 +1,16 @@
+import { storefrontHidden } from "@/lib/services/storefront";
+import { RentalMessages } from "@/components/dashboard/RentalMessages";
+import { OrderReport } from "@/components/support/OrderReport";
+import { readInstructions } from "@/lib/services/instruction-store";
+import { UsageGuide, orderGuide } from "@/components/purchase/UsageGuide";
+import { findGiftCardDenomination } from "@/lib/services/gift-cards/brand-catalog";
+import { newRentalLink } from "@/lib/services/reorder";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { requireUser } from "@/lib/identity/auth";
 import { db } from "@/db";
-import { foxreloadQuotes, orders } from "@/db/schema";
-import { eq, and } from "drizzle-orm";
+import { foxreloadQuotes, orders, proxySlots } from "@/db/schema";
+import { eq, and, gt, asc } from "drizzle-orm";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
 import { formatNaira } from "@/lib/services/catalog";
@@ -19,7 +26,7 @@ import { CredentialList } from "./CredentialList";
 import { EsimProfile } from "./EsimProfile";
 import { OrderActions } from "@/components/dashboard/OrderActions";
 import { isUndeliveredSingleNumber } from "@/lib/services/refund-policy";
-import { pollsForCode } from "@/lib/services/order-providers";
+import { pollsForCode, supportsRentalHistory } from "@/lib/services/order-providers";
 import { canResendNumberCode } from "@/lib/services/numbers/otp-resend";
 import { syncBoostOrderStatus, type BoostSyncResult } from "@/lib/services/boosts/boost-status";
 import { esimQrDataUrl } from "@/lib/services/esim/esim-qr";
@@ -48,11 +55,16 @@ function parseAccounts(raw: string | null): string[] {
  */
 function progressLine(sync: BoostSyncResult, quantity: number | null): string | null {
   if (!sync.synced) return null;
-  if (sync.remains !== null && quantity && quantity > 0) {
+  if (sync.reportedState === "canceled") return "Cancelled · We’re checking your payment and delivery.";
+  if (sync.status === "review" && sync.reportedState === "completed") return "We’re verifying the final delivery count.";
+  if (sync.reportedState === "pending") return "Queued — delivery has not started yet.";
+  if (sync.reportedState === "unknown") return null;
+  if (sync.remains !== null && quantity && quantity > 0 && sync.remains <= quantity &&
+      (sync.remains > 0 || sync.status === "delivered")) {
     const delivered = Math.max(0, quantity - sync.remains);
     return `${delivered.toLocaleString("en-NG")} of ${quantity.toLocaleString("en-NG")} delivered so far.`;
   }
-  if (sync.reportedState === "pending") return "Queued — delivery has not started yet.";
+  if (sync.reportedState === "partial") return "Partial delivery · We’re checking the remaining quantity.";
   if (sync.reportedState === "in_progress") return "Delivery is under way.";
   return null;
 }
@@ -78,9 +90,15 @@ export default async function OrderDetailsPage({ params }: { params: Promise<{ i
 
   // Show the exact buyer-visible conditions accepted at checkout, not whatever
   // an operator happens to configure after the order was placed.
-  const topupTerms = order.provider === FOXRELOAD_PROVIDER && ((order.service === "subscriptions" && ["direct-topup", "login-topup"].includes(order.productSlug)) || (order.service === "esim" && order.productSlug === "foxreload-esim"))
-    ? (await db.select({ terms: foxreloadQuotes.customerTerms }).from(foxreloadQuotes).where(and(eq(foxreloadQuotes.orderId, order.id), eq(foxreloadQuotes.userId, user.id))).limit(1))[0]?.terms ?? null
+  const hasTerms = (order.service === "subscriptions" && ["direct-topup", "login-topup"].includes(order.productSlug)) ||
+    (order.service === "esim" && order.productSlug === "foxreload-esim");
+  const completedCode = order.productSlug === "digital-code" && order.status === "delivered" && !order.refundedAt;
+  const quote = order.provider === FOXRELOAD_PROVIDER && (hasTerms || completedCode)
+    ? (await db.select({ terms: foxreloadQuotes.customerTerms, productId: foxreloadQuotes.productId })
+      .from(foxreloadQuotes).where(and(eq(foxreloadQuotes.orderId, order.id), eq(foxreloadQuotes.userId, user.id))).limit(1))[0]
     : null;
+  const topupTerms = hasTerms ? quote?.terms : null;
+  const hidden = await storefrontHidden();
 
   // Ask the delivery side how far this order has got, for boosts only. Best
   // effort: an unreachable panel leaves the stored status in place rather than
@@ -92,8 +110,22 @@ export default async function OrderDetailsPage({ params }: { params: Promise<{ i
   // Share the request-time clock with the client for hydration-safe countdowns.
   // eslint-disable-next-line react-hooks/purity
   const now = Date.now();
+  const rentalEnd = order.refundedAt ? null : order.service === "proxies" && status === "active"
+    ? (await db.select({ end: proxySlots.expiresAt }).from(proxySlots).where(and(
+        eq(proxySlots.orderId, order.id), eq(proxySlots.status, "active"), gt(proxySlots.expiresAt, new Date(now)),
+      )).orderBy(asc(proxySlots.expiresAt)).limit(1))[0]?.end
+    : (order.service === "esim" && (status === "delivered" || status === "active")) ||
+      (status === "active" && ((order.service === "numbers" && order.duration.startsWith("Rent")) ||
+        (order.service === "subscriptions" && order.productSlug.startsWith("rent-"))))
+      ? order.expiresAt : null;
+  const activeTerm = rentalEnd && rentalEnd.getTime() > now ? rentalEnd : null;
+  const plans = (order.service === "numbers" ? newRentalLink(order.productSlug)
+    : order.service === "proxies" ? "/dashboard/proxies" : order.service === "esim" ? "/dashboard/esim" : "/dashboard/services?category=subscriptions");
+  const guide = orderGuide({ service: order.service, productSlug: order.productSlug, status, refundedAt: order.refundedAt });
+  const custom = guide ? await readInstructions(guide, order.provider, order.productSlug, quote?.productId) : undefined;
   const progress = progressLine(boostSync, order.quantity ?? null);
 
+  const awaitingNumber = order.service === "numbers" && status === "review";
   const statusColors = {
     active: "info",
     processing: "info",
@@ -121,29 +153,69 @@ export default async function OrderDetailsPage({ params }: { params: Promise<{ i
         </div>
 
         <div className="grid gap-6 lg:grid-cols-3">
-          <div className="order-2 space-y-6 lg:order-1 lg:col-span-2">
-            {order.service === "esim" ? (
-              <Card>
-                <CardHeader>
-                  <CardTitle>Your eSIM</CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <EsimProfile
-                    orderId={order.id}
-                    qrDataUrl={
-                      order.esimActivationCode && status !== "processing"
-                        ? await esimQrDataUrl(order.esimActivationCode)
-                        : null
-                    }
-                    activationCode={order.esimActivationCode}
-                    installUrl={order.esimInstallUrl}
-                    iccid={order.esimIccid}
-                    pending={status === "processing" && order.provider !== FOXRELOAD_PROVIDER}
-                  />
-                  {order.provider === FOXRELOAD_PROVIDER && order.productSlug === "foxreload-esim" && (status === "processing" || status === "review") && <FoxEsimOrderSync orderId={order.id} />}
-                </CardContent>
-              </Card>
-            ) : null}
+          <div id="delivery" className="min-w-0 scroll-mt-24 space-y-4 lg:col-span-2">
+            <OrderActions
+              key={`${order.id}:${status}:${!!order.otpCode}`}
+              orderId={order.id}
+              status={status}
+              expiresAt={order.expiresAt ? new Date(order.expiresAt).toISOString() : null}
+              amount={order.amount}
+              referenceCode={order.referenceCode ?? null}
+              otpCode={order.otpCode ?? null}
+              service={order.service}
+              singleNumberRefundCandidate={isUndeliveredSingleNumber(order)}
+              refreshableCode={pollsForCode(order)}
+              // Decided on the server: the browser gets a boolean, never a name.
+              canResendCode={canResendNumberCode(order)}
+              initialNow={now}
+              progress={progress}
+            >
+              {order.service === "esim" ? <>
+                <EsimProfile
+                  orderId={order.id}
+                  qrDataUrl={order.esimActivationCode && status !== "processing" ? await esimQrDataUrl(order.esimActivationCode) : null}
+                  activationCode={order.esimActivationCode}
+                  installUrl={order.esimInstallUrl}
+                  iccid={order.esimIccid}
+                  pending={status === "processing" && order.provider !== FOXRELOAD_PROVIDER}
+                />
+                {order.provider === FOXRELOAD_PROVIDER && order.productSlug === "foxreload-esim" && (status === "processing" || status === "review") && <FoxEsimOrderSync orderId={order.id} />}
+              </> : credentials.length > 0 ? <CredentialList accounts={credentials} format={custom?.format} /> : null}
+            </OrderActions>
+            {supportsRentalHistory(order) && status === "active" && !order.refundedAt && order.expiresAt && order.expiresAt.getTime() > now && <RentalMessages orderId={order.id} expires={order.expiresAt.getTime()} />}
+            {guide && <UsageGuide kind={guide} custom={custom} accountTitle={order.productName} reference={order.reference}
+              instructions={guide === "gift-cards" ? findGiftCardDenomination(order.productSlug)?.card.redemptionGuide : undefined} />}
+            <Card>
+              <CardHeader>
+                <CardTitle>Timeline</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div>
+                  <p className="text-[0.8125rem] text-ink-3 mb-1">Created</p>
+                  <p className="text-[0.875rem] text-ink">
+                    {new Date(order.createdAt).toLocaleString()}
+                  </p>
+                </div>
+                {order.expiresAt && (
+                  <div>
+                    <p className="text-[0.8125rem] text-ink-3 mb-1">Expires</p>
+                    <p className="text-[0.875rem] text-ink">
+                      {new Date(order.expiresAt).toLocaleString()}
+                    </p>
+                  </div>
+                )}
+                {order.refundedAt && (
+                  <div>
+                    <p className="text-[0.8125rem] text-ink-3 mb-1">Refunded</p>
+                    <p className="text-[0.875rem] text-ink">
+                      {new Date(order.refundedAt).toLocaleString()}
+                    </p>
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          </div>
+          <div className="min-w-0 space-y-4">
             <Card>
               <CardHeader>
                 <CardTitle>Order Information</CardTitle>
@@ -201,7 +273,7 @@ export default async function OrderDetailsPage({ params }: { params: Promise<{ i
                   <div>
                     <p className="text-[0.8125rem] text-ink-3 mb-1">Status</p>
                     <Badge variant={statusColors[status as keyof typeof statusColors] || "default"}>
-                      {status}
+                      {awaitingNumber ? "Awaiting confirmation" : status}
                     </Badge>
                   </div>
                   {order.codeReceivedAt && (
@@ -217,25 +289,27 @@ export default async function OrderDetailsPage({ params }: { params: Promise<{ i
                   )}
                 </div>
                 {topupTerms && <div className="rounded-xl border border-line bg-cream/60 p-3"><p className="text-meta font-semibold text-ink">Purchase restrictions</p><p className="mt-1 whitespace-pre-wrap text-meta text-ink-2">{topupTerms}</p></div>}
-                <p className="mt-3 text-meta">
+                <div className="mt-3 flex flex-wrap items-center gap-3 border-t border-line pt-4 text-meta">
                   {/* The order page is a live screen; a receipt is a document. */}
-                  <Link href={`/dashboard/orders/${order.id}/receipt`} className="font-semibold text-lav-700 hover:underline">
+                  <Link prefetch={false} href={`/dashboard/orders/${order.id}/receipt`} className="font-semibold text-lav-700 hover:underline">
                     View or print receipt
                   </Link>
-                </p>
+                  <Link prefetch={false} href={`/dashboard/support#ask=${encodeURIComponent(`I need help with order ${order.reference}. `)}`}
+                    className="font-semibold text-lav-700 hover:underline">Get order help</Link>
+                  {activeTerm && <div id="renewal" className="w-full scroll-mt-24 space-y-2 rounded-xl bg-cream p-4">
+                    <p className="font-semibold text-ink">{order.service === "proxies" ? "Next slot expires" : "Service expires"} {activeTerm.toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "Africa/Lagos" })} (Lagos time)</p>
+                    <p className="text-ink-2">Extension unavailable. {order.service === "numbers" ? "A new rental gives you a different number." : "A new purchase won’t extend this service."}</p>
+                    {!hidden.includes(order.service) && <Link prefetch={false} className="btn btn-primary" href={plans}>View new plans and prices</Link>}
+                  </div>}
+                </div>
+                {order.service === "accounts" && status === "delivered" && !order.refundedAt && (
+                  <p className="mt-3 text-meta text-ink-2">{order.warrantyUntil
+                    ? `Replacement warranty ${order.warrantyUntil > new Date() ? "active until" : "expired on"} ${order.warrantyUntil.toLocaleString("en-NG", { timeZone: "Africa/Lagos" })} (Lagos time).`
+                    : "Warranty date not recorded. Support can check your coverage."}</p>
+                )}
+                <div id="order-help" className="scroll-mt-24"><OrderReport orderId={order.id} refunded={!!order.refundedAt || status === "refunded"} /></div>
               </CardContent>
             </Card>
-
-            {credentials.length > 0 && (
-              <Card>
-                <CardHeader>
-                  <CardTitle>Account credentials ({credentials.length})</CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <CredentialList accounts={credentials} />
-                </CardContent>
-              </Card>
-            )}
 
             {status === "refunded" && (
               <Card>
@@ -246,11 +320,6 @@ export default async function OrderDetailsPage({ params }: { params: Promise<{ i
                   <p className="text-[0.875rem] text-ink-2">
                     {formatNaira(order.amount)} was returned to your wallet.
                   </p>
-                  {credentials.length > 0 && (
-                    <div className="mt-3">
-                      <CredentialList accounts={credentials} />
-                    </div>
-                  )}
                 </CardContent>
               </Card>
             )}
@@ -258,11 +327,11 @@ export default async function OrderDetailsPage({ params }: { params: Promise<{ i
             {(status === "processing" || status === "review" || status === "active") && (
               <Card>
                 <CardHeader>
-                  <CardTitle>{status === "review" ? "Order needs review" : "Delivery in progress"}</CardTitle>
+                  <CardTitle>{awaitingNumber ? "Awaiting number confirmation" : status === "review" ? "Order needs review" : "Delivery in progress"}</CardTitle>
                 </CardHeader>
                 <CardContent>
                   <p className="text-[0.875rem] text-ink-2">
-                    {getOrderProgressMessage(status)}
+                    {awaitingNumber ? "Your number has not been confirmed. Funds may be reserved. Do not purchase again. If this persists, use the order help option and include your reference." : getOrderProgressMessage(status)}
                   </p>
                   {progress && <p className="mt-2 text-[0.875rem] font-medium text-ink">{progress}</p>}
                   {order.provider === FOXRELOAD_PROVIDER && order.service === "subscriptions" && order.productSlug === "telegram-stars" && <StarsOrderSync orderId={order.id} />}
@@ -273,53 +342,6 @@ export default async function OrderDetailsPage({ params }: { params: Promise<{ i
               </Card>
             )}
 
-          </div>
-
-          <div className="order-1 space-y-6 lg:order-2">
-            <OrderActions
-              key={order.id}
-              orderId={order.id}
-              status={status}
-              expiresAt={order.expiresAt ? new Date(order.expiresAt).toISOString() : null}
-              amount={order.amount}
-              referenceCode={order.referenceCode ?? null}
-              otpCode={order.otpCode ?? null}
-              service={order.service}
-              singleNumberRefundCandidate={isUndeliveredSingleNumber(order)}
-              refreshableCode={pollsForCode(order)}
-              // Decided on the server: the browser gets a boolean, never a name.
-              canResendCode={canResendNumberCode(order)}
-              initialNow={now}
-            />
-            <Card>
-              <CardHeader>
-                <CardTitle>Timeline</CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <div>
-                  <p className="text-[0.8125rem] text-ink-3 mb-1">Created</p>
-                  <p className="text-[0.875rem] text-ink">
-                    {new Date(order.createdAt).toLocaleString()}
-                  </p>
-                </div>
-                {order.expiresAt && (
-                  <div>
-                    <p className="text-[0.8125rem] text-ink-3 mb-1">Expires</p>
-                    <p className="text-[0.875rem] text-ink">
-                      {new Date(order.expiresAt).toLocaleString()}
-                    </p>
-                  </div>
-                )}
-                {order.refundedAt && (
-                  <div>
-                    <p className="text-[0.8125rem] text-ink-3 mb-1">Refunded</p>
-                    <p className="text-[0.875rem] text-ink">
-                      {new Date(order.refundedAt).toLocaleString()}
-                    </p>
-                  </div>
-                )}
-              </CardContent>
-            </Card>
           </div>
         </div>
     </div>

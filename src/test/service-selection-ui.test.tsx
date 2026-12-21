@@ -16,9 +16,6 @@ describe("choosing services", () => {
     window.history.replaceState(null, "", "/dashboard/services");
     vi.stubGlobal("fetch", vi.fn().mockImplementation(async (url: string) => {
       const parsed = new URL(url, window.location.origin);
-      if (parsed.pathname === "/api/airtime/plans") return Response.json({
-        plans: [], checkedAt: "2026-11-12T12:00:00Z", stale: false, checkoutReason: "Checkout is not connected.",
-      });
       const feed = parsed.searchParams.get("feed");
       return Response.json({ ok: true, country: parsed.searchParams.get("country"), live: true, partial: false, items:
         feed === "social" ? [
@@ -31,7 +28,7 @@ describe("choosing services", () => {
     render(<ServiceExplorer initialCountry={null} initialCategory={null} />);
     fireEvent.click(await screen.findByRole("button", { name: "Nigeria" }));
     fireEvent.change(screen.getByRole("combobox", { name: "Service category" }), { target: { value: "social" } });
-    expect(screen.getByRole("heading", { level: 1, name: "Social promotion" })).toBeTruthy();
+    expect(screen.getByRole("heading", { level: 1, name: "Social media boosts" })).toBeTruthy();
     expect((screen.getByRole("combobox", { name: "Service category" }) as HTMLSelectElement).value).toBe("social");
     expect(screen.queryByRole("heading", { name: "WhatsApp" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Views" }));
@@ -44,27 +41,22 @@ describe("choosing services", () => {
     expect(window.location.search).toBe("?country=ng&category=verification");
     window.history.back();
     await waitFor(() => expect(window.location.search).toBe("?country=ng&category=social"));
-    await waitFor(() => expect(screen.getByRole("heading", { level: 1, name: "Social promotion" })).toBeTruthy());
+    await waitFor(() => expect(screen.getByRole("heading", { level: 1, name: "Social media boosts" })).toBeTruthy());
     expect((screen.getByRole("combobox", { name: "Service category" }) as HTMLSelectElement).value).toBe("social");
     expect(screen.queryByRole("heading", { name: "WhatsApp" })).toBeNull();
     window.history.forward();
-    await waitFor(() => expect(screen.getByRole("heading", { level: 1, name: "App verification" })).toBeTruthy());
+    await waitFor(() => expect(screen.getByRole("heading", { level: 1, name: "SMS OTP verification" })).toBeTruthy());
     expect(await screen.findByRole("heading", { name: "WhatsApp" })).toBeTruthy();
 
+    fireEvent.click(screen.getByRole("button", { name: /All services/ }));
     fireEvent.change(screen.getByRole("combobox", { name: "Service category" }), { target: { value: "numbers" } });
-    expect(screen.getByRole("heading", { level: 1, name: "Number plans" })).toBeTruthy();
+    expect(screen.getByRole("heading", { level: 1, name: "Virtual numbers & rentals" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Rental" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Single use" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Rental" }));
     expect(screen.getAllByRole("heading", { name: "Nigeria rental" })).toHaveLength(3);
     expect(screen.queryByRole("heading", { name: "Nigeria" })).toBeNull();
 
-    fireEvent.change(screen.getByRole("combobox", { name: "Service category" }), { target: { value: "data" } });
-    expect(screen.getByRole("heading", { level: 1, name: "Mobile data & airtime" })).toBeTruthy();
-    expect(screen.getByText(/Purchases are not available from this catalogue yet/)).toBeTruthy();
-    expect(await screen.findByText(/0 bundles · lowest price first/)).toBeTruthy();
-    expect(screen.queryByRole("heading", { name: "MTN 1GB" })).toBeNull();
-    expect(screen.queryByRole("heading", { name: "Airtel 1GB" })).toBeNull();
   });
 
   it("directs people looking for paid email accounts from Email OTP to the account marketplace", () => {
@@ -130,8 +122,9 @@ describe("number-plan navigation", () => {
       ok: true, country: "us", live: true, partial: false, items: [{ id: "otp-1", category: "verification", name: "Test app", description: "Live listing", tag: "Other", artwork: { kind: "service", name: "numbers" }, source: "live", coverage: "catalog-country", stock: 7, myUnits: null, price: null, action: null }],
     }) }));
     render(<ServiceExplorer initialCountry="us" initialCategory="numbers" />);
+    fireEvent.click(screen.getByRole("button", { name: /All services/ }));
     fireEvent.change(screen.getByRole("combobox", { name: "Service category" }), { target: { value: "verification" } });
-    expect(screen.getByRole("heading", { level: 1, name: "App verification" })).toBeTruthy();
+    expect(screen.getByRole("heading", { level: 1, name: "SMS OTP verification" })).toBeTruthy();
     expect(window.location.search).toBe("?country=us&category=verification");
     expect(await screen.findByRole("heading", { name: "Test app" })).toBeTruthy();
   });

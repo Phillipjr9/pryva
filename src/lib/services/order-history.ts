@@ -39,6 +39,7 @@ export type OrderHistoryRow = {
   planLabel: string;
   region: string | null;
   amount: number;
+  service?: string;
   status: string;
   otpCode: string | null;
   expiresAt: Date | string | null;
@@ -87,6 +88,7 @@ const LISTED_COLUMNS = {
   region: orders.region,
   amount: orders.amount,
   status: orders.status,
+  service: orders.service,
   otpCode: orders.otpCode,
   expiresAt: orders.expiresAt,
   refundedAt: orders.refundedAt,

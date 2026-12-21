@@ -15,7 +15,6 @@
 export const PROVIDER_IDS = [
   "fleexa",
   "bitcall",
-  "foxreload",
   "accszone",
   "bulkacc",
   "smm",
@@ -45,11 +44,11 @@ export type ProviderDescriptor = {
 export class ProviderError extends Error {
   readonly status: number;
   readonly code: string;
-  readonly provider: ProviderId;
+  readonly provider: ProviderId | "foxreload";
 
   constructor(
     message: string,
-    options: { provider: ProviderId; status?: number; code?: string },
+    options: { provider: ProviderId | "foxreload"; status?: number; code?: string },
   ) {
     super(message);
     this.name = "ProviderError";

@@ -13,6 +13,7 @@ import "server-only";
  * drifting apart across queries and route handlers.
  */
 export const ORDER_PROVIDERS = {
+  mobile: "clubkonnect",
   /** Historical Fleexa OTP orders and the separate live number-rental path. */
   fleexa: "fleexa",
   /**
@@ -64,3 +65,7 @@ export const FOXRELOAD_PROVIDER = ORDER_PROVIDERS.foxreload;
 export const MANUAL_PROVIDER = ORDER_PROVIDERS.manual;
 export const ESIM_PROVIDER = ORDER_PROVIDERS.bitcall;
 export const SMM_PROVIDER = ORDER_PROVIDERS.smm;
+
+export function supportsRentalHistory(order: { service: string; provider: string; productSlug: string; providerRequestId: string | null }) {
+  return order.service === "numbers" && order.productSlug.startsWith("rent-") && order.provider === FLEEXA_PROVIDER && !!order.providerRequestId;
+}

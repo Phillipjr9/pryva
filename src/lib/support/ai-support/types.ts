@@ -60,6 +60,7 @@ export const SUPPORT_STATUS_LABELS: Record<SupportStatus, string> = {
 /* ------------------------------------------------------------------ facts -- */
 
 export type LedgerEntry = {
+  orderId?: string | null;
   type: string;
   amount: number;
   balanceAfter: number;
@@ -77,6 +78,7 @@ export type TopUpRecord = {
 };
 
 export type OrderRecord = {
+  id?: string;
   reference: string;
   service: string;
   productName: string;
@@ -103,6 +105,7 @@ export type GiftCardRecord = {
 };
 
 export type WithdrawalRecord = {
+  reference?: string;
   amount: number;
   status: string;
   createdAt: Date;

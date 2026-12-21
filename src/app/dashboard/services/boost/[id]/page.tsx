@@ -1,3 +1,8 @@
+import { storefrontHidden } from "@/lib/services/storefront";
+import { notFound as missingShop } from "next/navigation";
+import { maintenanceNotice } from "@/components/purchase/MaintenanceNotice";
+import { ServiceIcon } from "@/components/ServiceIcon";
+import { ServiceHeader } from "@/components/ServiceHeader";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -21,6 +26,7 @@ export const dynamic = "force-dynamic";
 export default async function BoostPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const user = await requireUser("/dashboard/services");
+  if ((await storefrontHidden()).includes("social")) missingShop();
 
   if (!isSmmPanelConfigured()) notFound();
 
@@ -34,24 +40,15 @@ export default async function BoostPage({ params }: { params: Promise<{ id: stri
     perThousand !== null && min !== null ? Math.ceil((perThousand * min) / 1_000) : null;
 
   return (
-    <div className="grid gap-5">
-      <Link href="/dashboard/services?category=social" className="w-fit text-meta font-semibold text-lav-700 hover:underline">
-        ← Back to social promotion
-      </Link>
-
-      <div>
-        <p className="text-meta font-semibold uppercase tracking-[0.14em] text-lav-700">Social promotion</p>
-        <h1 className="mt-2 flex items-center gap-2.5 text-[1.6rem] font-semibold text-ink">
-          {listing.name}
-        </h1>
-        <p className="mt-1 text-[0.8125rem] text-ink-2">
-          {listing.tag}
-          {priceFrom !== null && <> · from {formatNaira(priceFrom)}</>}
-          {listing.min !== null && listing.max !== null && (
-            <> · between {listing.min.toLocaleString("en-NG")} and {listing.max.toLocaleString("en-NG")} units</>
-          )}
-        </p>
-      </div>
+    <div className="grid min-w-0 gap-6">
+      <ServiceHeader icon={<ServiceIcon service="social-promotion" size="sm" decorative />} title={listing.name} href="/dashboard/services?category=social" back="Back to social promotion">
+        {listing.tag}
+        {priceFrom !== null && <> · from {formatNaira(priceFrom)}</>}
+        {listing.min !== null && listing.max !== null && (
+          <> · between {listing.min.toLocaleString("en-NG")} and {listing.max.toLocaleString("en-NG")} units</>
+        )}
+      </ServiceHeader>
+      {await maintenanceNotice("social")}
 
       {priceFrom === null || perThousand === null || min === null ? (
         <div role="note" className="rounded-2xl border border-amber-200 bg-amber-50/70 p-4 text-meta leading-relaxed text-amber-900">
@@ -70,7 +67,7 @@ export default async function BoostPage({ params }: { params: Promise<{ id: stri
             min,
             max: listing.max,
           }}
-          walletBalance={user.walletBalance}
+          walletBalance={user.availableWalletBalance ?? user.walletBalance}
           userId={user.id}
         />
       )}
@@ -82,7 +79,7 @@ export default async function BoostPage({ params }: { params: Promise<{ id: stri
           rules still apply to your account — buying engagement does not protect it from a platform decision.
         </p>
         <p className="mt-1">
-          Wallet balance: <strong className="text-ink">{formatNaira(user.walletBalance)}</strong> ·{" "}
+          Available balance: <strong className="text-ink">{formatNaira(user.availableWalletBalance ?? user.walletBalance)}</strong> ·{" "}
           <Link href="/dashboard/wallet" className="font-semibold text-lav-700 hover:underline">Top up</Link>
         </p>
       </div>

@@ -28,13 +28,15 @@
     "admin-lte": "4.10.0",
     "bootstrap": "5.3.8",
     "canvas-confetti": "^1.9.4",
+    "disposable-email-domains": "^1.0.62",
     "dotenv": "17.3.1",
     "drizzle-orm": "^0.45.4",
-    "next": "16.4.3",
+    "next": "16.4.6",
     "pg": "8.20.0",
     "qrcode": "^1.5.4",
     "react": "19.2.6",
-    "react-dom": "19.2.6"
+    "react-dom": "19.2.6",
+    "simple-icons": "16.36.0"
   },
   "devDependencies": {
     "@electric-sql/pglite": "0.5.12",
@@ -51,13 +53,12 @@
     "drizzle-kit": "^0.31.11",
     "esbuild": "0.28.2",
     "eslint": "9.39.4",
-    "eslint-config-next": "16.4.3",
+    "eslint-config-next": "16.4.6",
     "flag-icons": "^7.6.0",
     "jsdom": "^26.1.0",
     "lucide-static": "1.70.0",
     "postcss": "8.5.32",
     "postcss-selector-parser": "7.2.0",
-    "simple-icons": "^16.36.0",
     "tailwindcss": "4.1.17",
     "typescript": "5.9.3",
     "vitest": "4.1.12"

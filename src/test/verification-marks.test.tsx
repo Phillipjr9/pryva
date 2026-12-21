@@ -29,13 +29,13 @@ describe("verification listing artwork", () => {
       expect(verificationArtwork(`${name} impostor`)).toEqual({ kind: "service", name: "numbers" });
     }
     const apps = ["Adobe", "Alibaba", "Authy"];
-    const offers: OtpOffer[] = apps.map((app, i) => ({ supplier: "bitcall", ref: `private-${i}`, app, country: "us", costNgn: 50, stock: 3 }));
+    const offers: OtpOffer[] = apps.map((app, i) => ({ supplier: "fleexa", ref: `private-${i}`, app, country: "us", costNgn: 50, stock: 3 }));
     const items = bitcallOtpItemsForCountry(offers, "us", "United States");
     expect(items).toHaveLength(apps.length);
     expect(items.every(i => i.stock === 3 && i.action !== null && i.artwork.kind === "verified-brand-logo")).toBe(true);
-    // The dashboard card is text-only: the reviewed mark is metadata, not markup.
+    // Reviewed marks appear beside the listing name.
     const html = renderToStaticMarkup(<ServiceCard item={items.find(i => i.name === "Adobe")!} countryName="United States" />);
-    expect(html).not.toContain("<img");
+    expect(html).toContain('/verification-logos/adobe.svg');
     expect(html).toContain("Adobe");
   });
 
@@ -48,7 +48,7 @@ describe("verification listing artwork", () => {
 
   it("keeps established branded icons and applies new real artwork without changing offers", () => {
     const apps = ["WhatsApp", "Activision", "85C Bakery Cafe", "unknown"];
-    const offers: OtpOffer[] = apps.map((app, i) => ({ supplier: "bitcall", ref: `private-${i}`, app, country: "us", costNgn: 50, stock: 3 }));
+    const offers: OtpOffer[] = apps.map((app, i) => ({ supplier: "fleexa", ref: `private-${i}`, app, country: "us", costNgn: 50, stock: 3 }));
     const items = bitcallOtpItemsForCountry(offers, "us", "United States");
     expect(items).toHaveLength(apps.length);
     expect(items.find(i => i.name === "WhatsApp")?.artwork).toEqual({ kind: "brand", name: "whatsapp" });

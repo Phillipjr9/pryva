@@ -1,5 +1,12 @@
 "use client";
+import { AccountPlatforms } from "@/components/AccountPlatforms";
 
+import { WalletSummary } from "@/components/purchase/CheckoutReview";
+import { takeSelection } from "@/lib/payments/checkout-return";
+import type { Selection } from "@/lib/payments/checkout-return";
+import { AccountFields } from "@/components/purchase/AccountFields";
+import { useInstructions } from "@/components/purchase/ConfirmationGuide";
+import { UsageGuide } from "@/components/purchase/UsageGuide";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { fetchCatalogue, SHARED_CATALOGUE_TIMEOUT_MS } from "@/lib/platform/catalog-fetch";
@@ -20,7 +27,8 @@ const SORTS = [
   { value: "title", label: "A–Z" },
 ] as const;
 
-export function AccountsBrowser({ purchaseEnabled }: { purchaseEnabled: boolean }) {
+export function AccountsBrowser({ purchaseEnabled, wallet }: { purchaseEnabled: boolean; wallet?: { userId: string; balance: number } }) {
+  const [resume, setResume] = useState<Selection | null>(null);
   const [categories, setCategories] = useState<AccountCategory[]>([]);
   const [subcategories, setSubcategories] = useState<AccountCategory[]>([]);
   const [configured, setConfigured] = useState(true);
@@ -31,7 +39,7 @@ export function AccountsBrowser({ purchaseEnabled }: { purchaseEnabled: boolean 
   const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
   const [shortcutSelection, setShortcutSelection] = useState<AccountShortcut | null>(null);
-  const [sort, setSort] = useState<(typeof SORTS)[number]["value"]>("total_price");
+  const [sort, setSort] = useState<(typeof SORTS)[number]["value"]>("sort_key");
   const [page, setPage] = useState(1);
   const [inStockOnly, setInStockOnly] = useState(true);
 
@@ -48,10 +56,12 @@ export function AccountsBrowser({ purchaseEnabled }: { purchaseEnabled: boolean 
   const [categoryError, setCategoryError] = useState<string | null>(null);
 
   const [selected, setSelected] = useState<AccountListing | null>(null);
+  const [revised, setRevised] = useState<number | null>(null);
   const [quantity, setQuantity] = useState(1);
   const [buying, setBuying] = useState(false);
   const [buyError, setBuyError] = useState<string | null>(null);
-  const [result, setResult] = useState<{ accounts: string[]; reference: string; totalNgn: number; warning?: string } | null>(null);
+  const [result, setResult] = useState<{ orderId?: string; accounts: string[]; reference: string; totalNgn: number; warning?: string } | null>(null);
+  const customGuide = useInstructions("accounts", result?.reference);
   const [preparing, setPreparing] = useState<{ reference?: string; message: string } | null>(null);
   const [pending, setPending] = useState<{ reference?: string; message: string } | null>(null);
   const purchaseRequestId = useRef<string | null>(null);
@@ -87,6 +97,26 @@ export function AccountsBrowser({ purchaseEnabled }: { purchaseEnabled: boolean 
     return choices;
   }, [listings, matchesQuery, shortcutSelection]);
 
+  useEffect(() => {
+    if (!wallet?.userId) return;
+    const timer = setTimeout(() => {
+      const saved = takeSelection(wallet.userId);
+      if (!saved || typeof saved.product !== "string" || !Number.isSafeInteger(saved.quantity)) return;
+      setResume(saved);
+      const sortOption = SORTS.find(item => item.value === saved.sort);
+      if (sortOption) setSort(sortOption.value);
+      if (typeof saved.inStock === "boolean") setInStockOnly(saved.inStock);
+      if (Number.isSafeInteger(saved.category)) setActiveCategory(saved.category!);
+      if (Number.isSafeInteger(saved.subcategory)) setActiveSubcategory(saved.subcategory!);
+      if (typeof saved.title === "string") {
+        setSearchInput(saved.title.slice(0, 80));
+        setSearch(saved.title.slice(0, 80).trim());
+      } else if (Number.isSafeInteger(saved.page) && saved.page! > 0) setPage(saved.page!);
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [wallet?.userId]);
+  const previous = resume && visibleListings.find(item => item.slug === resume.product);
+
   // Debounce the search box so we don't hammer the provider.
   useEffect(() => {
     const next = searchInput.trim();
@@ -111,12 +141,12 @@ export function AccountsBrowser({ purchaseEnabled }: { purchaseEnabled: boolean 
       .then((data: unknown) => {
         if (cancelled) return;
         if (data && typeof data === "object" && "configured" in data && data.configured === false) {
-          setConfigured(false);
+          // Only the listings response controls the storefront; filters may arrive late.
+          setCategoryError("Category filters are unavailable. Search all accounts instead.");
           return;
         }
         const parsed = readAccountCategories(data);
         if (!parsed) throw new Error("Invalid categories");
-        setConfigured(true);
         setCategoryError(parsed.incomplete ? "Some categories could not be shown. Refresh the page to retry." : null);
         setCategories(parsed.categories);
         // The root response may contain hundreds of product lines. They are
@@ -249,8 +279,11 @@ export function AccountsBrowser({ purchaseEnabled }: { purchaseEnabled: boolean 
     purchaseRequestId.current = null;
     setPending(null);
     setPreparing(null);
+    setRevised(null);
     setSelected(listing);
-    setQuantity(Math.max(1, listing.minQuantity));
+    const requested = resume?.product === listing.slug ? resume.quantity : undefined;
+    setQuantity(requested && requested >= listing.minQuantity && requested <= listing.maxQuantity ? requested : Math.max(1, listing.minQuantity));
+    setResume(null);
     setBuyError(null);
     setResult(null);
     setNeedsSignIn(false);
@@ -261,10 +294,10 @@ export function AccountsBrowser({ purchaseEnabled }: { purchaseEnabled: boolean 
 
   const estimatedTotal = useMemo(() => {
     if (!selected) return 0;
+    if (revised !== null) return revised;
     if (promo) return promo.totalNgn;
-    const discountPercent = quantity >= 25 ? 10 : quantity >= 10 ? 8 : quantity >= 5 ? 5 : 0;
-    return Math.ceil((selected.priceNgn * quantity * (1 - discountPercent / 100)) / 50) * 50;
-  }, [selected, quantity, promo]);
+    return selected.priceNgn * quantity;
+  }, [selected, quantity, promo, revised]);
 
   async function applyPromo() {
     if (!selected) return;
@@ -273,6 +306,7 @@ export function AccountsBrowser({ purchaseEnabled }: { purchaseEnabled: boolean 
       setPromoMessage("Enter a promo code.");
       return;
     }
+    setRevised(null);
     setPromoBusy(true);
     setPromoMessage(null);
     try {
@@ -319,7 +353,7 @@ export function AccountsBrowser({ purchaseEnabled }: { purchaseEnabled: boolean 
       const response = await fetch("/api/accounts/purchase", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ slug: selected.slug, quantity, promoCode: promo?.code, requestId: purchaseRequestId.current }),
+        body: JSON.stringify({ slug: selected.slug, quantity, promoCode: promo?.code, expectedTotalNgn: estimatedTotal, requestId: purchaseRequestId.current }),
       });
       const data = (await response.json()) as {
         ok?: boolean;
@@ -327,13 +361,19 @@ export function AccountsBrowser({ purchaseEnabled }: { purchaseEnabled: boolean 
         totalNgn?: number;
         error?: string;
         pending?: boolean;
+        code?: string;
         preparing?: boolean;
         message?: string;
         warning?: string;
-        order?: { reference: string };
+        order?: { id?: string; reference: string };
       };
 
-      if (data.pending || response.status >= 500) {
+      if (response.status === 409 && data.code === "price_changed" && typeof data.totalNgn === "number" && Number.isSafeInteger(data.totalNgn) && data.totalNgn > 0) {
+        setRevised(data.totalNgn);
+        setBuyError("The current total has changed. Nothing was charged. Review the updated total and press Pay to confirm.");
+        return;
+      }
+      if (data.pending || (response.status >= 500 && data.code !== "sales_paused")) {
         setPending({
           reference: data.order?.reference,
           message: data.message ?? "We could not confirm the purchase. Your wallet may have been charged. Check your orders or contact support before trying again.",
@@ -362,6 +402,7 @@ export function AccountsBrowser({ purchaseEnabled }: { purchaseEnabled: boolean 
       }
 
       setResult({
+        orderId: data.order?.id,
         accounts: data.accounts ?? [],
         reference: data.order?.reference ?? "—",
         totalNgn: data.totalNgn ?? estimatedTotal,
@@ -408,6 +449,10 @@ export function AccountsBrowser({ purchaseEnabled }: { purchaseEnabled: boolean 
 
   return (
     <div>
+      {resume && !isLoading && <div className="mb-4 rounded-xl border border-line bg-white p-4" role="status">
+        {previous && canBuy(previous) && !stale ? <button className="btn btn-primary" type="button" onClick={() => openBuy(previous)}>Review current offer: {previous.title}</button>
+          : "Your previous listing could not be confirmed. Check the current offers before ordering."}
+      </div>}
       {!purchaseEnabled && (
         <div role="status" className="mb-5 rounded-xl border border-amber-200 bg-amber-50 p-4 text-[0.875rem] text-amber-900">
           Account purchases are temporarily paused. You can browse listings, but checkout is unavailable.
@@ -422,10 +467,24 @@ export function AccountsBrowser({ purchaseEnabled }: { purchaseEnabled: boolean 
           subject to its own stock and checkout checks.
         </div>
       )}
+      <AccountPlatforms query={searchInput} onSearch={term => {
+        clearFilters();
+        setSearchInput(term);
+        setSearch(term);
+      }} />
       {/* Filters */}
       <div className="flex flex-col gap-4">
         {categoryError && <p role="alert" className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-[0.8125rem] text-amber-900">{categoryError}</p>}
-        <div className="flex flex-wrap items-center gap-2">
+        {categories.length > 0 && (
+          <label className="block text-meta font-semibold text-ink sm:hidden">Account category
+            <select className="field mt-1 block font-normal" value={activeCategory ?? ""}
+              onChange={(event) => selectCategory(event.target.value ? Number(event.target.value) : null)}>
+              <option value="">All accounts</option>
+              {categories.map(category => <option key={category.id} value={category.id}>{category.title}</option>)}
+            </select>
+          </label>
+        )}
+        <div className={cn("flex-wrap items-center gap-2", categories.length ? "hidden sm:flex" : "flex")}>
           <button
             type="button"
             onClick={() => selectCategory(null)}
@@ -455,10 +514,10 @@ export function AccountsBrowser({ purchaseEnabled }: { purchaseEnabled: boolean 
           ))}
         </div>
 
-        {accountChoices.length > 0 ? <QuickShortcuts
+        {accountChoices.length > 0 ? <details><summary className="cursor-pointer text-meta font-semibold text-lav-700">More loaded platforms</summary><QuickShortcuts
           label="Find accounts by platform"
           title="Find a platform:"
-          description="Shortcuts come from this loaded page. They search all currently available listings; stock can change."
+          description="Additional shortcuts come from this loaded page. They search all currently available listings; stock can change."
           options={accountChoices}
           selected={shortcutSelection?.key ?? null}
           onSelect={(key) => {
@@ -473,13 +532,13 @@ export function AccountsBrowser({ purchaseEnabled }: { purchaseEnabled: boolean 
           onClear={clearFilters}
           clearLabel="Clear filters"
           alwaysShowClear
-        /> : (searchInput || activeCategory !== null) && <button type="button" onClick={clearFilters} className="self-start text-meta font-semibold text-lav-700 hover:underline">Clear filters</button>}
+        /></details> : (searchInput || activeCategory !== null) && <button type="button" onClick={clearFilters} className="self-start text-meta font-semibold text-lav-700 hover:underline">Clear filters</button>}
         <label className="flex items-center gap-2 text-[0.875rem] text-ink-2">
           <input type="checkbox" checked={inStockOnly} onChange={(event) => { setInStockOnly(event.target.checked); setPage(1); }} />
           In stock only
         </label>
         <p className="text-meta text-ink-3">
-          Search covers all currently available listings, not just this page. Prices are lowest first by default.
+          Search covers all currently available listings, not just this page. Recommended shows available offers first.
           Uncheck “In stock only” to include sold-out and unconfirmed-stock listings from connected catalogues.
         </p>
 
@@ -555,7 +614,7 @@ export function AccountsBrowser({ purchaseEnabled }: { purchaseEnabled: boolean 
         </div>
       </div>
 
-      {matchesQuery && partial && <p role="status" className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-3 text-meta text-amber-900">Some account listings could not be loaded. Prices are sorted across the listings currently available; the complete catalogue may contain other offers. Try refreshing shortly.</p>}
+      {matchesQuery && partial && <p role="status" className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-3 text-meta text-amber-900">Some account listings could not be loaded. The complete catalogue may contain other offers. Try refreshing shortly.</p>}
       {matchesQuery && stale && <p role="status" className="mt-4 text-meta text-amber-800">The latest catalogue refresh was delayed. These listings may have changed.</p>}
       {/* Results */}
       <div className="mt-6">
@@ -574,7 +633,7 @@ export function AccountsBrowser({ purchaseEnabled }: { purchaseEnabled: boolean 
         )}
 
         {isLoading && visibleListings.length === 0 && (
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {Array.from({ length: 6 }).map((_, index) => (
               <div key={index} className="h-36 animate-pulse rounded-2xl border border-line bg-cream" />
             ))}
@@ -591,9 +650,9 @@ export function AccountsBrowser({ purchaseEnabled }: { purchaseEnabled: boolean 
         )}
 
         {visibleListings.length > 0 && (
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {visibleListings.map((listing) => (
-              <article key={listing.id} className="flex flex-col rounded-2xl border border-line bg-white p-4">
+              <article key={listing.id} className="flex min-w-0 flex-col rounded-2xl border border-line bg-white p-3.5 [overflow-wrap:anywhere] sm:p-4">
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex min-w-0 items-center gap-2.5">
                     <PlatformBadge
@@ -621,7 +680,7 @@ export function AccountsBrowser({ purchaseEnabled }: { purchaseEnabled: boolean 
                   )}
                 </div>
 
-                <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                <div className="mb-3 mt-2 flex flex-wrap items-center gap-1.5">
                   {listing.warrantyDays !== null && listing.warrantyDays > 0 && (
                     <span className="rounded-full bg-lav-50 px-2 py-0.5 text-micro font-semibold text-lav-800">
                       {warrantyBadge(listing.warrantyDays)}
@@ -634,9 +693,9 @@ export function AccountsBrowser({ purchaseEnabled }: { purchaseEnabled: boolean 
                   )}
                 </div>
 
-                <div className="mt-4 flex items-end justify-between gap-3">
+                <div className="mt-auto flex flex-wrap items-center justify-between gap-3 border-t border-line pt-3 max-sm:[&_button]:min-h-11">
                   <div>
-                    <p className="text-[1rem] font-semibold text-ink">{formatNaira(listing.priceNgn)}</p>
+                    <p className="text-[0.9375rem] font-semibold tabular-nums text-ink sm:text-base">{formatNaira(listing.priceNgn)}</p>
                     <p className="text-meta text-ink-3">per account</p>
                   </div>
                   <Button
@@ -700,7 +759,7 @@ export function AccountsBrowser({ purchaseEnabled }: { purchaseEnabled: boolean 
             }
           }}
         >
-          <div className="w-full max-w-lg rounded-2xl border border-line bg-white p-5 shadow-xl">
+          <div className="max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-2xl border border-line bg-white p-5 shadow-xl">
             {result ? (
               <div>
                 <div className="flex items-center gap-2">
@@ -718,7 +777,7 @@ export function AccountsBrowser({ purchaseEnabled }: { purchaseEnabled: boolean 
                   {result.accounts.map((account, index) => (
                     <div key={index} className="flex items-center gap-2">
                       <code className="flex-1 break-all rounded-lg bg-white px-2.5 py-1.5 font-mono text-meta text-ink">
-                        {account}
+                        <AccountFields line={account} format={customGuide?.format} />
                       </code>
                       <button
                         type="button"
@@ -740,6 +799,7 @@ export function AccountsBrowser({ purchaseEnabled }: { purchaseEnabled: boolean 
                   </p>
                 )}
 
+                <UsageGuide custom={customGuide} kind="accounts" accountTitle={selected.title} reference={result.reference} />
                 <div className="mt-5 flex flex-wrap gap-2">
                   <Button
                     variant="secondary"
@@ -749,8 +809,8 @@ export function AccountsBrowser({ purchaseEnabled }: { purchaseEnabled: boolean 
                   >
                     Copy all
                   </Button>
-                  <Link href="/dashboard/orders" className="btn btn-primary inline-flex items-center">
-                    View orders
+                  <Link prefetch={false} href={result.orderId ? `/dashboard/orders/${encodeURIComponent(result.orderId)}` : "/dashboard/orders"} className="btn btn-primary inline-flex items-center">
+                    {result.orderId ? "View order & instructions" : "View orders"}
                   </Link>
                 </div>
               </div>
@@ -814,11 +874,12 @@ export function AccountsBrowser({ purchaseEnabled }: { purchaseEnabled: boolean 
                       variant="secondary"
                       size="sm"
                       onClick={() => {
+                        setRevised(null);
                         setPromo(null);
                         setPromoMessage(null);
                         setQuantity((q) => Math.max(selected.minQuantity, q - 1));
                       }}
-                      disabled={quantity <= selected.minQuantity}
+                      disabled={buying || promoBusy || quantity <= selected.minQuantity}
                       aria-label="Decrease quantity"
                     >
                       −
@@ -829,10 +890,12 @@ export function AccountsBrowser({ purchaseEnabled }: { purchaseEnabled: boolean 
                       min={selected.minQuantity}
                       max={selected.maxQuantity}
                       value={quantity}
+                      disabled={buying || promoBusy}
                       onChange={(event) => {
                         const next = Number(event.target.value);
                         if (Number.isFinite(next)) {
-                          setPromo(null);
+                          setRevised(null);
+                        setPromo(null);
                           setPromoMessage(null);
                           setQuantity(Math.min(selected.maxQuantity, Math.max(selected.minQuantity, Math.floor(next))));
                         }
@@ -843,11 +906,12 @@ export function AccountsBrowser({ purchaseEnabled }: { purchaseEnabled: boolean 
                       variant="secondary"
                       size="sm"
                       onClick={() => {
+                        setRevised(null);
                         setPromo(null);
                         setPromoMessage(null);
                         setQuantity((q) => Math.min(selected.maxQuantity, q + 1));
                       }}
-                      disabled={quantity >= selected.maxQuantity}
+                      disabled={buying || promoBusy || quantity >= selected.maxQuantity}
                       aria-label="Increase quantity"
                     >
                       +
@@ -873,7 +937,7 @@ export function AccountsBrowser({ purchaseEnabled }: { purchaseEnabled: boolean 
                       size="sm"
                       onClick={() => void applyPromo()}
                       loading={promoBusy}
-                      disabled={promoBusy || !promoInput.trim()}
+                      disabled={buying || promoBusy || !promoInput.trim()}
                     >
                       Apply
                     </Button>
@@ -888,10 +952,12 @@ export function AccountsBrowser({ purchaseEnabled }: { purchaseEnabled: boolean 
                     <span className="font-semibold text-ink">{formatNaira(estimatedTotal)}</span>
                   </div>
                   <p className="mt-1 text-meta text-ink-3">
-                    Paid from your PryvaLogs wallet. Volume discounts apply automatically at 5, 10 and 25
-                    accounts. Final total is confirmed by the server.
+                    Paid from your PryvaLogs wallet. If the total changes, you’ll be asked to confirm it before payment.
                   </p>
-                  {promo && (
+                  {wallet && <WalletSummary amount={estimatedTotal} balance={wallet.balance} resume={{ userId: wallet.userId, path: "/dashboard/accounts", selection: {
+                    product: selected.slug, quantity, category: activeCategory, subcategory: activeSubcategory, sort, page, inStock: inStockOnly, title: search ? selected.title : undefined,
+                  } }} />}
+                  {promo && revised === null && (
                     <p className="mt-1 text-meta font-medium text-emerald-700">
                       {promo.code} applied — you save {formatNaira(promo.savedNgn)}.
                     </p>
@@ -915,7 +981,7 @@ export function AccountsBrowser({ purchaseEnabled }: { purchaseEnabled: boolean 
                 {!canBuy(selected) && <p role="status" className="mt-3 text-meta text-amber-800">This listing needs a fresh availability check. Close this window and choose the current listing again.</p>}
                 <div className="mt-5 flex flex-wrap gap-2">
                   <Button onClick={() => void buy()} loading={buying} disabled={
-                        !canBuy(selected) ||
+                        promoBusy || !canBuy(selected) || (!!wallet && wallet.balance < estimatedTotal) ||
                         quantity < selected.minQuantity ||
                         quantity > selected.maxQuantity ||
                         (selected.stock !== null && selected.stock < quantity)

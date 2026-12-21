@@ -165,14 +165,14 @@ describe("a customer talking to the assistant", () => {
     expect(refresh).not.toHaveBeenCalled();
   });
 
-  it("treats a network failure the same as a refused one", async () => {
+  it("warns that a network failure may have saved the message", async () => {
     stubFetch([new TypeError("Failed to fetch")]);
 
     render(<SupportChat />);
     fireEvent.change(composer(), { target: { value: "Hello, are you there?" } });
     fireEvent.click(submit());
 
-    await waitFor(() => expect(screen.getByText("Failed to fetch")).toBeTruthy());
+    await waitFor(() => expect(screen.getByText(/your message may have been saved/i)).toBeTruthy());
     expect(composer().value).toBe("Hello, are you there?");
   });
 
@@ -313,4 +313,14 @@ describe("a link that already carries the question", () => {
     render(<SupportChat />);
     expect(composer().value).toBe("");
   });
+});
+
+it("shows that a conversation was closed if a stale reply is rejected", async () => {
+  stubFetch([jsonResponse({ ok: false, status: "closed", error: "This conversation is closed." }, { ok: false, status: 409 })]);
+  render(<SupportChat ticketId="ticket-closed" />);
+  fireEvent.change(composer(), { target: { value: "Please check again" } });
+  fireEvent.click(submit());
+  await waitFor(() => expect(screen.getByRole("link", { name: "Start a new conversation" }).getAttribute("href")).toBe("/dashboard/support"));
+  expect(screen.queryByLabelText(/your message/i)).toBeNull();
+  expect(screen.getByText("This conversation is closed.")).toBeTruthy();
 });

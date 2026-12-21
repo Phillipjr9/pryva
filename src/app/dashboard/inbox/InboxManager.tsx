@@ -27,7 +27,7 @@ type MessageView = {
  */
 const POLL_INTERVAL_MS = 15_000;
 
-export function InboxManager() {
+export function InboxManager({ manageOnly = false }: { manageOnly?: boolean } = {}) {
   const [inboxes, setInboxes] = useState<InboxView[]>([]);
   const [configured, setConfigured] = useState(true);
   const [disabledReason, setDisabledReason] = useState<"preview" | "not_configured" | null>(null);
@@ -274,7 +274,7 @@ export function InboxManager() {
     );
   }
 
-  if (!configured) {
+  if (!configured && inboxes.length === 0) {
     return (
       <EmptyState
         title={
@@ -293,9 +293,11 @@ export function InboxManager() {
 
   return (
     <div className="space-y-5">
+      <p className="text-[0.8125rem] text-ink-3">Temporary mailboxes use third-party providers and may not be private. Avoid sensitive information. Saved messages may remain in your account after discard.</p>
+      {!configured && <p className="text-[0.8125rem] text-ink-3">New inbox creation is temporarily unavailable. You can still access existing inboxes.</p>}
       {/* Active Mailbox Card */}
       <div className="rounded-2xl border border-line bg-white p-5">
-        {!active ? (
+        {manageOnly && !active ? <p>Only existing inboxes are available.</p> : !active ? (
           <div className="space-y-4">
             <div>
               <h2 className="text-[1rem] font-medium text-ink">Create a disposable email</h2>
@@ -308,7 +310,7 @@ export function InboxManager() {
             <button
               type="button"
               onClick={() => void handleCreate()}
-              disabled={creating}
+              disabled={creating || !configured}
               className="btn btn-primary !py-2.5 !text-[0.8125rem] disabled:opacity-50"
             >
               {creating ? (
@@ -357,8 +359,9 @@ export function InboxManager() {
                 </button>
                 <button
                   type="button"
+                  hidden={manageOnly}
                   onClick={() => void handleCreate()}
-                  disabled={creating}
+                  disabled={creating || !configured}
                   className="btn btn-primary !px-3.5 !py-2 !text-[0.8125rem] sm:!text-[0.8125rem] disabled:opacity-50"
                 >
 
@@ -477,11 +480,11 @@ export function InboxManager() {
                 to any saved email.
               </p>
             </div>
-            {!active && (
+            {!manageOnly && !active && (
               <button
                 type="button"
                 onClick={() => void handleCreate()}
-                disabled={creating}
+                disabled={creating || !configured}
                 className="btn btn-primary !px-3.5 !py-2 !text-[0.8125rem]"
               >
                  Create new email

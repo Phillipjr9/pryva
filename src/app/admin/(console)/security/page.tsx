@@ -1,3 +1,5 @@
+import { headers } from "next/headers";
+import { isIP } from "node:net";
 import { requireAdmin } from "@/lib/identity/auth";
 import { SecurityDashboard } from "./SecurityDashboard";
 import { FraudQueue } from "./FraudQueue";
@@ -8,6 +10,10 @@ export const dynamic = "force-dynamic";
 
 export default async function AdminSecurityPage() {
   await requireAdmin();
+  const h = await headers();
+  const forwarded = h.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "";
+  const edge = h.get("cf-connecting-ip")?.trim() ?? "";
+  const comparison = !isIP(edge) || !isIP(forwarded) ? "Missing or invalid IP header" : edge === forwarded ? "Headers agree" : "Headers differ — check proxy forwarding before tightening limits";
 
   return (
     <div className="min-w-0 space-y-6 pb-8">
@@ -29,6 +35,12 @@ export default async function AdminSecurityPage() {
         </nav>
       </header>
 
+      <section className="card space-y-2 p-4 text-sm">
+        <h2 className="font-semibold">Client IP forwarding</h2>
+        <p>{comparison}</p>
+        <p className="text-ink-2">This admin request only. Matching headers do not authenticate the proxy. No IP addresses are displayed.</p>
+        <a className="inline-block font-semibold text-lav-700 underline" href="/admin/integrations#emergency">Emergency order and registration controls</a>
+      </section>
       <div id="edge-activity" className="min-w-0 scroll-mt-6"><CloudflareSecurity /></div>
       <div id="signup-protection" className="min-w-0 scroll-mt-6"><SignupProtection /></div>
       <div id="fraud-signals" className="min-w-0 scroll-mt-6"><FraudQueue /></div>

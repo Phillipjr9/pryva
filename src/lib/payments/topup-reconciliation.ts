@@ -126,6 +126,9 @@ export async function reconcileTopUpPayment(input: {
     typeof payment.requested_amount === "number" && Number.isSafeInteger(payment.requested_amount)
       ? payment.requested_amount
       : grossKobo;
+  if (payment.status === "success" && grossKobo === null) {
+    mismatches.push("amount: successful payment has no valid gross amount");
+  }
   if (requestedKobo === null) {
     mismatches.push(
       `amount: no usable integer, provider sent requested_amount ${JSON.stringify(payment.requested_amount)} and amount ${JSON.stringify(payment.amount)} (typeof ${typeof payment.amount})`,
@@ -164,7 +167,7 @@ export async function reconcileTopUpPayment(input: {
     return { outcome: "pending", providerStatus: payment.status, amount: topup.amount };
   }
 
-  const outcome = await completeTopUp({ reference, userId, amount: topup.amount });
+  const outcome = await completeTopUp({ reference, userId, amount: topup.amount, fees: payment.fees, gross: payment.amount });
   if (outcome === "mismatch") {
     logger.warn("Top-up verification did not match a pending top-up", { reference, userId });
     return { outcome: "topup_mismatch" };

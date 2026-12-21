@@ -1,6 +1,7 @@
+import { digitalRetail } from "./retail";
 import "server-only";
 import { createHash, createHmac } from "node:crypto";
-import { buildOrderItem, decimalUnits, formatDecimalUnits, type Product, type NoteType, type NoteOption } from "./contract";
+import { buildOrderItem, decimalUnits, type Product, type NoteType, type NoteOption } from "./contract";
 
 // This slice accepts only non-secret account identifiers. Passwords, sessions,
 // payment cards and other credentials need a separate security design.
@@ -74,10 +75,7 @@ export function topupPrice(product: Product, offer: TopupOffer, quantity: number
   const item = buildOrderItem(prepared, quantity, placeholder);
   const wholesale = item && decimalUnits(item.totalPrice), fx = decimalUnits(env.FOXRELOAD_USD_NGN_RATE?.trim());
   if (wholesale === null || wholesale === undefined || wholesale <= BigInt(0) || fx === null || fx <= BigInt(0)) return null;
-  const denominator = BigInt(10_000) * BigInt(10_000) * BigInt(100), numerator = wholesale * fx * BigInt(140);
-  const amount = (numerator + denominator - BigInt(1)) / denominator;
-  if (amount < BigInt(1) || amount > BigInt(2_147_483_647)) return null;
-  return { amount: Number(amount), wholesaleTotal: formatDecimalUnits(wholesale) };
+  return digitalRetail(product.id, wholesale, fx);
 }
 export function normalizeTopupNote(input: unknown, fields?: TopupField[]): TopupNote | null {
   if (!input || typeof input !== "object" || Array.isArray(input)) return null;

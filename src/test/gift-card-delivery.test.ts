@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { escapeHtml, sendGiftCardDelivery } from "@/lib/services/gift-cards/credit-delivery";
 
@@ -85,17 +85,7 @@ describe("escapeHtml", () => {
   });
 });
 
-describe("the gift card order route tells the truth when its own refund fails", () => {
-  const source = readFileSync("src/app/api/gift-cards/order/route.ts", "utf8");
-
-  it("moves the order where an operator will see it", () => {
-    expect(source).toContain('status: "review"');
-    expect(source).toContain("automatic refund failed — debit still stands");
-  });
-
-  it("does not claim a refund that did not happen", () => {
-    // The old code printed the same sentence whether or not the credit committed.
-    expect(source).toContain("We could not return the money automatically");
-    expect(source).toContain("error: refunded");
-  });
+it("retires brand orders without removing wallet credit redemption", () => {
+  expect(existsSync("src/app/api/gift-cards/order/route.ts")).toBe(false);
+  expect(existsSync("src/app/api/gift-cards/redeem/route.ts")).toBe(true);
 });

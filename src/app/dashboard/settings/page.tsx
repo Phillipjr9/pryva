@@ -6,7 +6,7 @@ import { resendConfigured } from "@/lib/email/resend-config";
 import { SettingsForm } from "./SettingsForm";
 import { SecuritySection } from "./SecuritySection";
 import { DangerZone } from "./DangerZone";
-import { EmailChangeCard } from "@/components/dashboard/EmailChangeCard";
+import { AccountDataPanel } from "./AccountDataPanel";
 
 // The dashboard layout already provides the shell — nesting it here rendered a
 // second sidebar inside the content column.
@@ -32,17 +32,18 @@ export default async function SettingsPage({
   const needsSecondFactor = params.require === "2fa";
 
   return (
-    <div className="space-y-8">
-      <div>
-        <h1 className="text-[1.5rem] font-medium tracking-tight text-ink sm:text-[1.7rem]">
-          Settings
-        </h1>
-        <p className="mt-2 text-[0.9375rem] text-ink-2">
-          Manage your account, and how it is protected.
-        </p>
-      </div>
-
-      <EmailChangeCard currentEmail={user.email} />
+    <div className="mx-auto max-w-5xl space-y-6 pb-6">
+      <header className="min-w-0">
+        <p className="text-micro font-semibold uppercase tracking-[0.16em] text-lav-700">Your account</p>
+        <h1 className="mt-1 text-[1.5rem] font-semibold tracking-tight text-ink sm:text-[1.7rem]">Settings</h1>
+        <p className="mt-1 text-[0.875rem] leading-relaxed text-ink-2">Manage your details, sign-in options and privacy in one place.</p>
+      </header>
+      <nav aria-label="Settings sections" className="rounded-[1.5rem] border border-line bg-white p-3 sm:p-4">
+        <p className="px-1 text-micro font-semibold uppercase tracking-[0.14em] text-ink-3">Jump to</p>
+        <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
+          {[["Profile", "#profile"], ["Email", "#sign-in-email"], ["Password", "#password"], ["Security", "#security"], ["Your data", "#your-data"], ["Close account", "#close-account"]].map(([label, href]) => <a key={href} href={href} className="flex min-h-11 items-center justify-center rounded-xl border border-line bg-cream/40 px-2 py-2 text-center text-meta font-semibold text-ink-2 transition-colors hover:border-lav-300 hover:bg-lav-50 hover:text-lav-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lav-600">{label}</a>)}
+        </div>
+      </nav>
 
       {needsSecondFactor && (
         <div
@@ -62,6 +63,8 @@ export default async function SettingsPage({
       <SettingsForm user={user} canSendVerification={resendConfigured()} />
 
       <SecuritySection user={user} />
+
+      <AccountDataPanel />
 
       <DangerZone
         email={user.email}

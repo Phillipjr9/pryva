@@ -10,7 +10,7 @@ const checks = vi.hoisted(() => ({
 }));
 vi.mock("@/lib/identity/auth", () => ({ requireAdmin: checks.admin }));
 vi.mock("@/lib/providers/bulkacc", () => ({ probeCatalog: checks.probe, listProducts: checks.list }));
-vi.mock("@/lib/providers/accszone", () => ({ isAccsZoneConfigured: checks.fallback }));
+vi.mock("@/lib/providers/accszone", () => ({ listListings: async () => ({ meta: { total: 200, last_page: 2 }, listings: [{ available_stock: 5 }] }), categorySnapshot: async () => ({ value: [], stale: false }), isAccsZoneConfigured: checks.fallback }));
 
 import AccountCatalogHealthPage from "@/app/admin/(console)/account-catalog/page";
 
@@ -37,7 +37,8 @@ describe("admin account catalog health", () => {
     expect(checks.list).toHaveBeenCalledWith(1);
     expect(screen.getByText(/total pages: 37/)).toBeTruthy();
     expect(screen.queryByText(/not-shown/)).toBeNull();
-    expect(screen.getByText(/does not confirm that the feed is working/)).toBeTruthy();
+    expect(screen.getByText(/200 reported across 2 pages/)).toBeTruthy();
+    expect(screen.getByText(/Categories do not confirm product stock/)).toBeTruthy();
   });
 
   it("does not expose raw upstream details or unsafe error codes", async () => {

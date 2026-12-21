@@ -40,6 +40,17 @@ beforeEach(async () => {
 async function quote() { const result = await service.quoteTelegramStars(USER, 100); if (result.kind !== "quote") throw new Error("no quote"); return result; }
 async function balance() { const [row] = await database.select({ balance: users.walletBalance }).from(users).where(eq(users.id, USER)); return row.balance; }
 
+async function expectReviewHold() {
+  const [account] = await database.select().from(users).where(eq(users.id, USER));
+  expect(account).toMatchObject({ walletBalance: 20_000, walletReserved: 3255 });
+  expect(account.walletBalance - account.walletReserved).toBe(16745);
+  expect(await database.select().from(walletTransactions)).toHaveLength(0);
+  const [order] = await database.select().from(orders);
+  expect(await database.select().from(schema.walletReservations)).toMatchObject([
+    { userId: USER, orderId: order.id, amount: 3255, status: "review" },
+  ]);
+}
+
 describe("Telegram Stars end-to-end order claims", () => {
   it("does not debit or create an order when supplier funds are insufficient or unreadable", async () => {
     const q = await quote();
@@ -147,13 +158,13 @@ describe("Telegram Stars end-to-end order claims", () => {
     expect(mocks.pay).not.toHaveBeenCalled();
     const [row] = await database.select().from(orders);
     expect(row.providerRequestId).toBe(PROVIDER);
-    expect(await balance()).toBe(16745);
+    await expectReviewHold();
   });
   it("retains uncertain purchases for review without retry or automatic refund", async () => {
     const q = await quote(); mocks.create.mockRejectedValueOnce(new Error("timeout"));
     const result = await service.buyTelegramStars({ userId: USER, quoteId: q.id, requestId: REQUEST, username: "valid_user" });
     expect(result).toMatchObject({ kind: "order", status: "review" });
-    expect(await balance()).toBe(16745);
+    await expectReviewHold();
     await service.buyTelegramStars({ userId: USER, quoteId: q.id, requestId: REQUEST, username: "valid_user" });
     expect(mocks.create).toHaveBeenCalledTimes(1);
     expect(mocks.pay).not.toHaveBeenCalled();
@@ -167,7 +178,7 @@ describe("Telegram Stars end-to-end order claims", () => {
     expect(again).toMatchObject({ kind: "order", replayed: true });
     expect(mocks.create).toHaveBeenCalledTimes(1);
     expect(mocks.pay).toHaveBeenCalledTimes(1);
-    expect(await balance()).toBe(16745);
+    await expectReviewHold();
     const other = await quote();
     expect(await service.buyTelegramStars({ userId: USER, quoteId: other.id, requestId: "33333333-3333-4333-8333-333333333333", username: "valid_user" })).toMatchObject({ code: "pending" });
   });
@@ -175,6 +186,19 @@ describe("Telegram Stars end-to-end order claims", () => {
     vi.stubEnv("FOXRELOAD_STARS_ENABLED", "false");
     expect(await service.quoteTelegramStars(USER, 100)).toMatchObject({ code: "unavailable" });
     expect(mocks.product).not.toHaveBeenCalled();
+  });
+  it("does not mark delivery without a linked hold or a matching prior debit", async () => {
+    const q = await quote();
+    mocks.pay.mockRejectedValueOnce(new Error("timeout"));
+    const result = await service.buyTelegramStars({ userId: USER, quoteId: q.id, requestId: REQUEST, username: "valid_user" });
+    if (result.kind !== "order") throw new Error("order expected");
+    await expectReviewHold();
+    await database.update(schema.walletReservations).set({ orderId: null }).where(eq(schema.walletReservations.orderId, result.id));
+    await service.syncTelegramStars(result.id, USER);
+    expect(mocks.read).toHaveBeenCalledWith(PROVIDER);
+    const [order] = await database.select().from(orders);
+    expect(order.status).toBe("review");
+    expect(await database.select().from(walletTransactions)).toHaveLength(0);
   });
   it("sweeps pending orders and prunes only unconsumed expired quotes", async () => {
     const q = await quote(); mocks.read.mockResolvedValueOnce(providerOrder("processing", "processing"));

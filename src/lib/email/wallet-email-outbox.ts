@@ -1,4 +1,5 @@
 import "server-only";
+import { currentExpiry, expiryEmail } from "./expiry-reminders";
 import { randomUUID } from "node:crypto";
 import { and, eq, sql } from "drizzle-orm";
 import { db } from "@/db";
@@ -26,6 +27,7 @@ type Claimed = { id: string; lock_token: string; event_kind: string };
 // These were introduced by a build-time migration. Older live workers do not
 // understand them, so their available_at stays far in the future even on retry.
 const NEW_KINDS = new Set([
+  "expiry_3d", "expiry_1d",
   "bank_linked", "password_changed", "first_purchase", "withdrawal_failed",
   "passkey_added", "passkey_removed", "support_reply", "purchase_recorded",
 ]);
@@ -183,11 +185,25 @@ async function payloadFor(job: Claimed): Promise<ResendPayload> {
   if (!row) throw new Error("Notification no longer available");
   // Never deliberately send a queued message for an account already closed.
   if (row.accountDeletedAt) throw new InvalidNotificationData();
+  const reminder = row.eventKind === "expiry_3d" || row.eventKind === "expiry_1d";
+  const expiry = reminder ? await currentExpiry(job.id, job.lock_token) : undefined;
+  if (reminder && !expiry) throw new InvalidNotificationData();
   if (row.payload) {
     let saved: unknown;
     try { saved = JSON.parse(row.payload); } catch { throw new InvalidNotificationData(); }
-    if (!validPayload(saved)) throw new InvalidNotificationData();
+    if (!validPayload(saved) || (reminder && saved.to[0] !== row.recipient)) throw new InvalidNotificationData();
     return saved;
+  }
+
+  if (expiry) {
+    if (!row.orderId || !/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(row.recipient)) throw new InvalidNotificationData();
+    const payload = expiryEmail(expiry, row.orderId, row.recipient, process.env.RESEND_FROM_EMAIL?.trim() ?? "");
+    if (!validPayload(payload)) throw new InvalidNotificationData();
+    const [saved] = await db.update(walletEmailOutbox).set({ payload: JSON.stringify(payload) })
+      .where(and(eq(walletEmailOutbox.id, job.id), eq(walletEmailOutbox.status, "sending"), eq(walletEmailOutbox.lockToken, job.lock_token)))
+      .returning({ id: walletEmailOutbox.id });
+    if (!saved) throw new Error("Notification lease expired");
+    return payload;
   }
 
   if (row.eventKind === "password_changed" || row.eventKind === "passkey_added" || row.eventKind === "passkey_removed") {

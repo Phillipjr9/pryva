@@ -1,3 +1,4 @@
+vi.mock("@/lib/services/numbers/otp-route", () => ({ otpRoute: () => "bitcall" }));
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { findPlan, plansFor } from "@/lib/services/catalog";
 
@@ -75,6 +76,7 @@ afterEach(() => {
 
 describe("number plan order", () => {
   it("puts the destination with the lowest Bitcall cost first", async () => {
+    vi.stubEnv("USD_NGN_RATE", "1500");
     const costs = { NG: 0.01, US: 0.02, GB: 0.08, CA: 0.09, DE: 0.1, GH: 0.07 };
     bitcall.list.mockResolvedValue(gatewayRows(costs));
 

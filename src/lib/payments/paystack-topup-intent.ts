@@ -1,3 +1,4 @@
+import { HISTORICAL_TOPUP_MIN_NGN, WALLET_TOPUP_MAX_NGN } from "@/lib/payments/topup-limits";
 /** Only the reference and amount are kept for recovery; never the checkout URL or payment details. */
 export type PendingPaystackTopUp = { reference: string; amount: number };
 export const PAYSTACK_TOPUP_UPDATED = "pryva:paystack-topups-updated";
@@ -7,7 +8,7 @@ function prefix(userId: string) { return `pryva.topup.pending.v1.${userId}.`; }
 function valid(value: unknown): value is PendingPaystackTopUp {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
   const { reference, amount } = value as Record<string, unknown>;
-  return typeof reference === "string" && REFERENCE.test(reference) && typeof amount === "number" && Number.isSafeInteger(amount) && amount >= 1_000 && amount <= 500_000;
+  return typeof reference === "string" && REFERENCE.test(reference) && typeof amount === "number" && Number.isSafeInteger(amount) && amount >= HISTORICAL_TOPUP_MIN_NGN && amount <= WALLET_TOPUP_MAX_NGN;
 }
 
 /** Each reference has its own key so another tab cannot overwrite it. */

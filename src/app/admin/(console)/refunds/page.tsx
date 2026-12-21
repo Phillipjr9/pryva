@@ -1,5 +1,11 @@
+import { and, desc, eq, isNotNull } from "drizzle-orm";
+import Link from "next/link";
+import { db } from "@/db";
+import { orders, referrals } from "@/db/schema";
+import { overdueNumbers } from "@/lib/services/auto-refund";
 import { requireAdmin } from "@/lib/identity/auth";
 import { RefundsConsole } from "@/components/admin/RefundsConsole";
+import { overdueNumberCount } from "@/lib/admin/overdue-number-monitor";
 
 export const dynamic = "force-dynamic";
 
@@ -14,6 +20,15 @@ export const dynamic = "force-dynamic";
  */
 export default async function AdminRefundsPage() {
   await requireAdmin();
+  const reviews = await db.select({ reference: orders.reference, reward: referrals.rewardAmount })
+    .from(referrals).innerJoin(orders, eq(referrals.qualifyingOrderId, orders.id))
+    .where(and(eq(referrals.status, "credited"), isNotNull(orders.refundedAt)))
+    .orderBy(desc(orders.refundedAt)).limit(20);
+  const [overdueCount, pending] = await Promise.all([
+    overdueNumberCount(),
+    db.select({ id: orders.id, reference: orders.reference, checked: orders.refundCheckedAt })
+      .from(orders).where(overdueNumbers()).orderBy(orders.createdAt, orders.id).limit(10),
+  ]);
   return (
     <div className="space-y-6">
       <div>
@@ -23,6 +38,23 @@ export default async function AdminRefundsPage() {
           customer&rsquo;s wallet immediately.
         </p>
       </div>
+      {pending.length > 0 && (
+        <section className="rounded-xl border border-line p-4 text-sm">
+          <h2 className="font-semibold">Overdue OTP orders · {overdueCount} total (oldest 10 shown)</h2>
+          <p className="my-2 text-ink-2">No code recorded. These may include unpaid orders or review holds, and a supplier may have delivered a code. Verify delivery and payment before taking action.</p>
+          {pending.map(row => (
+            <div key={row.reference} className="flex flex-wrap justify-between gap-2 py-1">
+              <Link href={`/admin/orders/${row.id}`} className="font-semibold text-lav-700 underline underline-offset-2">{row.reference}</Link>
+              <span>{row.checked ? `Last sweep: ${row.checked.toISOString().slice(0, 16).replace("T", " ")} UTC` : "Not yet swept"}</span>
+            </div>
+          ))}
+        </section>
+      )}
+      {reviews.length > 0 && <section className="rounded-xl border border-amber-300 p-4 text-sm">
+        <h2 className="font-semibold">Referral review · latest 20</h2>
+        <p>These orders were refunded but the reward remains credited. Check the ledger; do not deduct personal deposits.</p>
+        {reviews.map(row => <p key={row.reference}>{row.reference} · {row.reward == null ? "Unknown reward" : `₦${row.reward.toLocaleString("en-NG")}`}</p>)}
+      </section>}
       <RefundsConsole />
     </div>
   );

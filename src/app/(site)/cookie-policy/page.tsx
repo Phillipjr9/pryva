@@ -70,7 +70,7 @@ export default function CookiePolicyPage() {
           <div className="rounded-2xl border border-line bg-white p-5">
             <h2 className="text-[1rem] font-semibold text-ink">Payments</h2>
             <p className="mt-2 max-w-3xl text-[0.875rem] leading-relaxed text-ink-2">
-              Configured live wallet top-ups open a Paystack checkout. Paystack and other third-party services may use their own cookies; consult their policies for details.
+              Configured live wallet top-ups open a third-party checkout. The payment provider and other third-party services may use their own cookies; consult their policies for details.
             </p>
           </div>
 

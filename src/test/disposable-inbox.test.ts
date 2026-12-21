@@ -68,6 +68,7 @@ vi.mock("@/db", async () => {
     then: (resolve: (value: Record<string, unknown>[]) => unknown) => Promise.resolve(rows()).then(resolve),
     limit: async (n: number) => rows().slice(0, n),
     orderBy: () => thenable(rows),
+    for: async () => rows(),
   });
 
   const db = {
@@ -116,7 +117,7 @@ vi.mock("@/db", async () => {
       }),
     }),
   };
-  return { db };
+  return { db: { ...db, transaction: async (callback: (tx: typeof db) => Promise<unknown>) => callback(db) } };
 });
 
 const USER = "user-1";
@@ -137,6 +138,7 @@ function uniqueViolation(index: string) {
 }
 
 beforeEach(() => {
+  vi.stubEnv("INBOX_PROVIDER", "fleexa");
   vi.clearAllMocks();
   mocks.state.calls = [];
   mocks.state.selectRows = [];
@@ -166,12 +168,12 @@ beforeEach(() => {
 afterEach(() => { vi.resetAllMocks(); vi.unstubAllEnvs(); });
 
 describe("provider selection", () => {
-  it("uses Fleexa when its API is configured unless tempmail is explicitly selected", () => {
+  it("never opts into paid inboxes just because the SMS key is configured", () => {
     vi.stubEnv("VITEST", "");
     vi.stubEnv("NODE_ENV", "production");
     vi.stubEnv("INBOX_PROVIDER", "");
     mocks.configured.mockReturnValue(true);
-    expect(getInboxProvider()).toBe("fleexa");
+    expect(getInboxProvider()).toBe("tempmail");
 
     mocks.configured.mockReturnValue(false);
     expect(getInboxProvider()).toBe("tempmail");
@@ -211,33 +213,12 @@ describe("the message fingerprint", () => {
   });
 });
 
-describe("choosing what to buy", () => {
-  it("names the cheapest product with stock, because a free inbox is free to the customer", async () => {
-    await createFreeInbox(USER);
-    expect(mocks.buy).toHaveBeenCalledWith({ product: "p-cheap" });
-  });
-
-  it("skips a product the feed says has none left", async () => {
-    mocks.products.mockResolvedValue([
-      { id: "p-empty", name: "Sold out", domain: null, priceNgn: 50, stock: 0 },
-      { id: "p-stocked", name: "In stock", domain: null, priceNgn: 300, stock: 2 },
-    ]);
-    await createFreeInbox(USER);
-    expect(mocks.buy).toHaveBeenCalledWith({ product: "p-stocked" });
-  });
-
-  it("does not buy without a known product when the product list cannot be read", async () => {
-    mocks.products.mockRejectedValue(new FleexaError("Provider request failed", 502, "UPSTREAM_ERROR"));
-    await expect(createFreeInbox(USER)).rejects.toMatchObject({ code: "UPSTREAM_ERROR" });
+describe("supplier-funded inbox safety", () => {
+  it("blocks new Fleexa purchases before making any supplier call", async () => {
+    await expect(createFreeInbox(USER)).rejects.toMatchObject({ code: "NOT_CONFIGURED", status: 503 });
     expect(mocks.buy).not.toHaveBeenCalled();
-  });
-
-  it("refuses when the feed lists no in-stock products", async () => {
-    mocks.products.mockResolvedValue([
-      { id: "sold-out", name: "Sold out", domain: null, priceNgn: 100, stock: 0 },
-    ]);
-    await expect(createFreeInbox(USER)).rejects.toMatchObject({ code: "PROVIDER_FAILED", status: 503 });
-    expect(mocks.buy).not.toHaveBeenCalled();
+    expect(mocks.products).not.toHaveBeenCalled();
+    expect(mocks.tempCreate).not.toHaveBeenCalled();
   });
 });
 
@@ -254,70 +235,6 @@ describe("deciding whether a failure may have cost money", () => {
     expect(mayHaveSpentMoney(new FleexaError("incomplete", 502, "INCOMPLETE_RECEIPT"))).toBe(true);
     expect(mayHaveSpentMoney(new InboxError("RECONCILE_FAILED", 502, "checking"))).toBe(true);
     expect(mayHaveSpentMoney(new Error("something else"))).toBe(true);
-  });
-});
-
-describe("creating a free inbox", () => {
-  it("refuses without spending anything when the source is not configured", async () => {
-    mocks.configured.mockReturnValue(false);
-
-    await expect(createFreeInbox(USER)).rejects.toMatchObject({ code: "NOT_CONFIGURED", status: 503 });
-    // The important half: no purchase was attempted.
-    expect(mocks.buy).not.toHaveBeenCalled();
-  });
-
-  it("returns the inbox the supplier sold us", async () => {
-    const created = await createFreeInbox(USER);
-
-    expect(created).toMatchObject({ address: "someone@inbox.test", tier: "free", status: "active" });
-    expect(mocks.cancel).not.toHaveBeenCalled();
-  });
-
-  it("does not substitute an unrelated public mailbox when the API purchase fails", async () => {
-    mocks.buy.mockRejectedValue(new FleexaError("Provider request failed", 502, "UPSTREAM_ERROR"));
-
-    await expect(createFreeInbox(USER)).rejects.toMatchObject({ code: "UPSTREAM_ERROR" });
-    expect(mocks.tempCreate).not.toHaveBeenCalled();
-  });
-
-  /**
-   * The money-critical case. The supplier is called before the row is written,
-   * because the address only exists once it has accepted the purchase — so a
-   * refusal from our own unique index leaves us holding an inbox we paid for and
-   * cannot record. Cancelling it is what stops the daily limit from becoming a
-   * way to spend money on nothing.
-   */
-  it("gives the purchased inbox back when the daily limit refuses the row", async () => {
-    mocks.state.insertError = uniqueViolation("disposable_inboxes_free_daily_key");
-
-    await expect(createFreeInbox(USER)).rejects.toMatchObject({ code: "DAILY_LIMIT", status: 429 });
-    expect(mocks.buy).toHaveBeenCalledTimes(1);
-    expect(mocks.cancel).toHaveBeenCalledWith("prov-1");
-  });
-
-  it("gives the purchased inbox back when an active inbox already exists", async () => {
-    mocks.state.insertError = uniqueViolation("disposable_inboxes_one_active_free_per_user");
-
-    await expect(createFreeInbox(USER)).rejects.toMatchObject({ code: "ALREADY_ACTIVE", status: 429 });
-    expect(mocks.cancel).toHaveBeenCalledWith("prov-1");
-  });
-
-  it("does not swallow a failure that is not a limit", async () => {
-    mocks.state.insertError = new Error("connection terminated");
-
-    // Re-thrown rather than reported as a limit, so a database outage is not
-    // misexplained to the customer as "you already used today's inbox".
-    await expect(createFreeInbox(USER)).rejects.toThrow("connection terminated");
-    expect(mocks.cancel).not.toHaveBeenCalled();
-  });
-
-  it("still refuses the request when giving the inbox back fails", async () => {
-    mocks.state.insertError = uniqueViolation("disposable_inboxes_free_daily_key");
-    mocks.cancel.mockRejectedValue(new Error("cancel unavailable"));
-
-    // The limit stands either way; a failed compensation is logged, not turned
-    // into a granted inbox.
-    await expect(createFreeInbox(USER)).rejects.toBeInstanceOf(InboxError);
   });
 });
 

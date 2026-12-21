@@ -1,3 +1,4 @@
+import { storefrontHidden } from "@/lib/services/storefront";
 import { Metadata } from "next";
 import Link from "next/link";
 import { serviceMap, plansFor, formatNaira } from "@/lib/services/catalog";
@@ -40,7 +41,7 @@ export default async function VirtualNumbersPage() {
   // Cheapest destination to serve first: the selling price is fixed per plan, so
   // the least we pay is the most margin, and the customer sees the best value at
   // the top of the list. Only the order changes — no cost is ever rendered.
-  const plans = await orderNumberPlansByCheapestCost(
+  const plans = (await storefrontHidden()).includes("verification") ? [] : await orderNumberPlansByCheapestCost(
     deliverable.filter((plan) => !plan.slug.startsWith("rent-")),
   );
   const rentals = deliverable.filter((plan) => plan.slug.startsWith("rent-"));
@@ -60,7 +61,7 @@ export default async function VirtualNumbersPage() {
             <span className="inline-block rounded-full bg-lav-100 px-4 py-1.5 text-meta font-semibold text-lav-700 mb-4">
               {service.eyebrow}
             </span>
-            <h1 className="text-[2.5rem] font-medium tracking-tight text-ink sm:text-[3.5rem]">
+            <h1 className="service-hero-title">
               {service.tagline}
             </h1>
             <p className="mt-6 text-[1.125rem] text-ink-2 leading-relaxed">
@@ -135,7 +136,7 @@ export default async function VirtualNumbersPage() {
       </section>
 
       {/* Pricing */}
-      <section className="pb-16">
+      {plans.length > 0 && <section className="pb-16">
         <div className="shell">
           <h2 className="text-[1.75rem] font-semibold text-ink mb-8">
             Pricing
@@ -190,14 +191,14 @@ export default async function VirtualNumbersPage() {
             </Link>
           </div>
         </div>
-      </section>
+      </section>}
 
       {/* Checkout */}
       <section className="pb-16">
         <div className="shell">
           <PlanPurchase
             groups={[
-              { label: "Single verification", plans },
+              ...(plans.length ? [{ label: "Single verification", plans }] : []),
               ...(rentals.length > 0 ? [{ label: "Number rentals", plans: rentals }] : []),
             ]}
             signedIn={Boolean(user)}

@@ -1,7 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { NextRequest } from "next/server";
-import { DataPlansForm } from "@/app/dashboard/data/DataPlansForm";
 import { DigitalServicesForm } from "@/app/dashboard/digital/DigitalServicesForm";
 import { getDigitalService } from "@/lib/services/digital/digital-services";
 
@@ -22,16 +21,7 @@ beforeEach(() => {
 });
 
 describe("service hub destination pages", () => {
-  it("does not display unverified data prices even on an old plan link", () => {
-    const html = renderToStaticMarkup(<DataPlansForm user={user} initialPlanId="airtel-1gb" />);
-    expect(html).toContain("Loading current bundles");
-    expect(html).not.toContain("Airtel 1GB");
-    expect(html).not.toContain("MTN 1GB");
-  });
-
-  it("keeps data and subscription purchases disabled because neither can be delivered", () => {
-    const data = renderToStaticMarkup(<DataPlansForm user={user} />);
-    expect(data).toContain("Loading current bundles");
+  it("keeps subscription purchases disabled", () => {
     const digital = renderToStaticMarkup(<DigitalServicesForm user={user} service={getDigitalService("netflix")!} />);
     expect(digital).toContain("Digital subscriptions are not available yet");
     expect(digital).not.toContain("Save 51% vs monthly");

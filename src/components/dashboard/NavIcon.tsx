@@ -2,6 +2,20 @@
 
 import type { ComponentType, SVGProps } from "react";
 import {
+  Phone,
+  Sim,
+  Signal,
+  User,
+  MonitorPlay,
+  Gamepad,
+  Plus,
+  Gift,
+  Card,
+  ShieldCheck,
+  Megaphone,
+  Globe,
+  Layers,
+  Calendar,
   Bell,
   Chat,
   Grid,
@@ -26,6 +40,20 @@ import {
  * products keep their real logos via `BrandIcon`.
  */
 export type NavArt =
+  | "numbers"
+  | "esim"
+  | "data"
+  | "accounts"
+  | "subscriptions"
+  | "games"
+  | "topups"
+  | "gift-cards"
+  | "prepaid"
+  | "app-verification"
+  | "social-promotion"
+  | "proxies"
+  | "bulk"
+  | "scheduled"
   | "overview"
   | "orders"
   | "wallet"
@@ -41,6 +69,20 @@ type Glyph = ComponentType<SVGProps<SVGSVGElement>>;
 
 /** One distinct glyph per destination — no row borrows another's. */
 const NAV_GLYPHS: Record<NavArt, Glyph> = {
+  "numbers": Phone,
+  "esim": Sim,
+  "data": Signal,
+  "accounts": User,
+  "subscriptions": MonitorPlay,
+  "games": Gamepad,
+  "topups": Plus,
+  "gift-cards": Gift,
+  "prepaid": Card,
+  "app-verification": ShieldCheck,
+  "social-promotion": Megaphone,
+  "proxies": Globe,
+  "bulk": Layers,
+  "scheduled": Calendar,
   overview: Home,
   orders: Receipt,
   wallet: Wallet,
@@ -54,6 +96,20 @@ const NAV_GLYPHS: Record<NavArt, Glyph> = {
 };
 
 export const NAV_ART_LABELS: Record<NavArt, string> = {
+  "numbers": "Virtual numbers & rentals",
+  "esim": "eSIM data plans",
+  "data": "Mobile data & airtime",
+  "accounts": "Social & Digital Accounts",
+  "subscriptions": "Digital subscriptions",
+  "games": "Game keys & credits",
+  "topups": "Top-ups & Telegram Stars",
+  "gift-cards": "Gift cards & vouchers",
+  "prepaid": "Prepaid cards",
+  "app-verification": "SMS OTP verification",
+  "social-promotion": "Social media boosts",
+  "proxies": "Residential proxies",
+  "bulk": "Bulk Orders",
+  "scheduled": "Scheduled",
   overview: "Overview",
   orders: "Orders",
   wallet: "Wallet",

@@ -61,6 +61,7 @@ vi.mock("@/lib/services/accounts/marketplace-policy", () => ({
   isMarketplacePurchaseEnabled: () => true,
 }));
 
+const funds = vi.hoisted(() => vi.fn(() => 100_000_000));
 // The sources are fake; the price maths between them and the wallet is not.
 vi.mock("@/lib/services/accounts/marketplace-suppliers", () => {
   class MarketplaceError extends Error {
@@ -72,6 +73,7 @@ vi.mock("@/lib/services/accounts/marketplace-suppliers", () => {
   return {
     MarketplaceError,
     isMarketplaceCatalogAvailable: () => true,
+    accountFundingMicros: async () => funds(),
     supportsPromoCodes: (slug: string) => slug.startsWith("p2:"),
     labelId: (label: string) => label.length + 1000,
     getMarketplaceListing: async () => {
@@ -140,7 +142,10 @@ function listing(overrides: Record<string, unknown> = {}) {
 const purchaseRequest = (body: Record<string, unknown>) => new NextRequest("https://pryva.test/api/accounts/purchase", {
   method: "POST",
   headers: { host: "pryva.test", "x-forwarded-proto": "https", origin: "https://pryva.test", "content-type": "application/json" },
-  body: JSON.stringify({ requestId: randomUUID(), quantity: 1, ...body }),
+  // Fixture costs $3.48 × ₦1,600, marked up 15%. SAVE50 takes ₦800 off, rounded to ₦50.
+  body: JSON.stringify({ requestId: randomUUID(), quantity: 1, expectedTotalNgn: body.promoCode
+    ? Math.ceil((Math.ceil(5568 * Number(body.quantity ?? 1) * 1.15) - 800) / 50) * 50
+    : Math.ceil(5568 * Number(body.quantity ?? 1) * 1.15), ...body }),
 });
 const listingsRequest = () => new NextRequest("https://pryva.test/api/accounts/listings", { headers: { host: "pryva.test" } });
 const promoRequest = (body: Record<string, unknown>) => new NextRequest("https://pryva.test/api/accounts/promo", {
@@ -153,7 +158,7 @@ beforeAll(async () => {
   pg = new PGlite();
   for (const file of [
     "0000_base_schema.sql", "0001_google_subject.sql", "0002_shared_rate_limits.sql",
-    "0003_withdrawal_idempotency.sql", "0004_paystack_transfer_reference.sql", "0005_wallet_email_outbox.sql", "0006_order_idempotency.sql", "0007_order_reconciliation_note.sql", "0008_order_provider_cost.sql", "0009_password_reset_tokens.sql", "0010_order_provider_no_default.sql", "0011_email_verification.sql", "0012_topup_payer_name.sql", "0013_disposable_inboxes.sql", "0014_admin_audit_log.sql", "0015_two_factor.sql", "0016_product_reviews.sql", "0017_login_lockout.sql", "0018_reconciliation_runs.sql", "0019_support_tickets.sql", "0020_webauthn.sql", "0021_referrals.sql", "0022_fraud.sql", "0023_boost_orders.sql", "0024_account_deletions.sql", "0025_account_deletion_forfeiture.sql", "0026_webhook_events.sql", "0027_esim_credentials.sql", "0028_esim_delivery_email.sql", "0029_notification_gaps.sql", "0030_payout_name_approvals.sql", "0031_email_delivery_events.sql", "0032_welcome_verified_emails.sql", "0033_account_activity_emails.sql", "0034_customer_activity_emails.sql", "0035_admin_bans.sql", "0035_code_received_at.sql", "0036_account_suspension.sql", "0037_gift_card_request_id.sql", "0038_referral_credit_provenance.sql", "0039_refund_check_fairness.sql", "0040_bulk_batch_claims.sql", "0041_foxreload_quotes.sql", "0042_foxreload_quote_terms.sql", "0043_foxreload_client_code.sql", "0044_scale_indexes.sql", "0045_shared_catalog_snapshots.sql", "0046_proxy_slots.sql", "0047_wallet_reservations.sql",
+    "0003_withdrawal_idempotency.sql", "0004_paystack_transfer_reference.sql", "0005_wallet_email_outbox.sql", "0006_order_idempotency.sql", "0007_order_reconciliation_note.sql", "0008_order_provider_cost.sql", "0009_password_reset_tokens.sql", "0010_order_provider_no_default.sql", "0011_email_verification.sql", "0012_topup_payer_name.sql", "0013_disposable_inboxes.sql", "0014_admin_audit_log.sql", "0015_two_factor.sql", "0016_product_reviews.sql", "0017_login_lockout.sql", "0018_reconciliation_runs.sql", "0019_support_tickets.sql", "0020_webauthn.sql", "0021_referrals.sql", "0022_fraud.sql", "0023_boost_orders.sql", "0024_account_deletions.sql", "0025_account_deletion_forfeiture.sql", "0026_webhook_events.sql", "0027_esim_credentials.sql", "0028_esim_delivery_email.sql", "0029_notification_gaps.sql", "0030_payout_name_approvals.sql", "0031_email_delivery_events.sql", "0032_welcome_verified_emails.sql", "0033_account_activity_emails.sql", "0034_customer_activity_emails.sql", "0035_admin_bans.sql", "0035_code_received_at.sql", "0036_account_suspension.sql", "0037_gift_card_request_id.sql", "0038_referral_credit_provenance.sql", "0039_refund_check_fairness.sql", "0040_bulk_batch_claims.sql", "0041_foxreload_quotes.sql", "0042_foxreload_quote_terms.sql", "0043_foxreload_client_code.sql", "0044_scale_indexes.sql", "0045_shared_catalog_snapshots.sql", "0046_proxy_slots.sql", "0047_wallet_reservations.sql", "0048_purchase_instructions.sql", "0049_sales_controls.sql", "0050_order_support.sql", "0051_delivery_alerts.sql", "0052_expiry_email.sql", "0053_core_visibility.sql", "0054_emergency_controls.sql", "0055_financial_evidence.sql", "0056_gmail_signup.sql",
   ]) {
     await pg.exec(await readFile(`migrations/${file}`, "utf8"));
   }
@@ -230,6 +235,14 @@ describe("checkout with real pricing", () => {
     } finally { mocks.db = database; }
   });
 
+  it("requires confirmation of a changed total before debit", async () => {
+    const response = await purchaseRoute.POST(purchaseRequest({ slug: "p1:300004", expectedTotalNgn: 500 }));
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({ code: "price_changed", totalNgn: 6404 });
+    expect(await ledger()).toHaveLength(0);
+    expect(mocks.purchaseCalls).toBe(0);
+  });
+
   it("charges exactly what the storefront showed for the same listing", async () => {
     // The price a shopper sees on /accounts...
     const shown = await (await listingsRoute.GET(listingsRequest())).json();
@@ -259,6 +272,7 @@ describe("checkout with real pricing", () => {
     expect(order.status).toBe("delivered");
     expect(order.provider).toBe("accounts");
     expect(order.planLabel).toBe("3 × account");
+    expect(Math.round((order.warrantyUntil!.getTime() - Date.now()) / 86_400_000)).toBe(120);
     expect(JSON.parse(order.accounts!)).toHaveLength(3);
 
     const rows = await ledger();
@@ -305,6 +319,15 @@ describe("checkout with real pricing", () => {
     expect(mocks.purchaseCalls).toBe(0);
   });
 
+  it("stops before charging or switching suppliers if the selected account cannot be funded", async () => {
+    mocks.listing = listing({ slug: "p2:legacy-1", sourceId: "1" });
+    funds.mockReturnValueOnce(0);
+    const response = await purchaseRoute.POST(purchaseRequest({ slug: "p2:legacy-1", quantity: 1 }));
+    expect(response.status).toBe(409);
+    expect(mocks.purchaseCalls).toBe(0);
+    expect((await pg.query("select id from orders")).rows).toHaveLength(0);
+  });
+
   it("applies a real promo discount to the amount actually debited", async () => {
     mocks.listing = listing({ slug: "p2:legacy-1", sourceId: "1" });
     mocks.promo = { discount: "0.500000" };
@@ -318,6 +341,7 @@ describe("checkout with real pricing", () => {
     });
     mocks.purchaseCalls = 0;
 
+    funds.mockReturnValueOnce(2_980_000); // Covers the discounted basket exactly, not full price.
     const discounted = await purchaseRoute.POST(purchaseRequest({ slug: "p2:legacy-1", quantity: 1, promoCode: "SAVE50" }));
     expect(discounted.status).toBe(200);
     const body = await discounted.json();
@@ -413,6 +437,15 @@ describe("checkout with real pricing", () => {
     const response = await purchaseRoute.POST(purchaseRequest({ slug: "p3:netflix-standard", quantity: 2 }));
     expect(response.status).toBe(410);
     expect(await balance()).toBe(START_BALANCE);
+  });
+
+  it("does not count repeated credentials as separate delivered accounts", async () => {
+    mocks.delivered = ["one|secret", " one|secret ", "two|secret"];
+    const response = await purchaseRoute.POST(purchaseRequest({ slug: "p1:300004", quantity: 3 }));
+    expect(response.status).toBe(202);
+    expect(await response.text()).not.toContain("secret");
+    expect((await orderRows())[0].status).toBe("review");
+    expect(mocks.purchaseCalls).toBe(1);
   });
 
   it("holds a short receipt for review instead of calling the order delivered", async () => {

@@ -248,7 +248,7 @@ export function ScheduledManager({
                     >
                       Pause
                     </button>
-                  ) : row.status === "paused" ? (
+                  ) : row.status === "paused" && creatable.length > 0 ? (
                     <button
                       type="button"
                       aria-label={`Resume ${row.productName}`}

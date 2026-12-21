@@ -4,8 +4,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { DashboardShell } from "@/components/dashboard/DashboardShell";
 
+const route = vi.hoisted(() => ({ pathname: "/dashboard" }));
 vi.mock("next/navigation", () => ({
-  usePathname: () => "/dashboard",
+  usePathname: () => route.pathname,
   useSearchParams: () => new URLSearchParams(),
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
 }));
@@ -27,6 +28,7 @@ function renderShell() {
 }
 
 beforeEach(() => {
+  route.pathname = "/dashboard";
   Object.defineProperty(window, "innerWidth", { configurable: true, writable: true, value: 390 });
   Object.defineProperty(window, "matchMedia", {
     configurable: true,
@@ -77,6 +79,16 @@ describe("mobile dashboard navigation", () => {
     fireEvent.click(screen.getByRole("button", { name: "Open menu" }));
     const menu = screen.getByRole("dialog", { name: "Dashboard menu" });
     fireEvent.click(within(menu).getByRole("link", { name: "Orders" }));
+    expect(screen.queryByRole("dialog", { name: "Dashboard menu" })).toBeNull();
+    expect(document.body.style.overflow).toBe("auto");
+  });
+
+  it("closes the drawer and unlocks scrolling when browser navigation changes the page", () => {
+    const view = renderShell();
+    fireEvent.click(screen.getByRole("button", { name: "Open menu" }));
+    expect(document.body.style.overflow).toBe("hidden");
+    route.pathname = "/dashboard/wallet";
+    view.rerender(<DashboardShell buildId="test" user={{ name: "Ada", email: "ada@example.test", walletBalance: 0 }}><p>Wallet content</p></DashboardShell>);
     expect(screen.queryByRole("dialog", { name: "Dashboard menu" })).toBeNull();
     expect(document.body.style.overflow).toBe("auto");
   });

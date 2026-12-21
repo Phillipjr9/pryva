@@ -1,3 +1,4 @@
+vi.mock("@/lib/services/numbers/otp-route", () => ({ otpRoute: () => "bitcall" }));
 import { readFile } from "node:fs/promises";
 import { PGlite } from "@electric-sql/pglite";
 import { drizzle, type PgliteDatabase } from "drizzle-orm/pglite";
@@ -47,7 +48,7 @@ const MIGRATIONS = [
   "0007_order_reconciliation_note.sql",
   "0008_order_provider_cost.sql",
   "0009_password_reset_tokens.sql",
-  "0010_order_provider_no_default.sql", "0011_email_verification.sql", "0012_topup_payer_name.sql", "0013_disposable_inboxes.sql", "0014_admin_audit_log.sql", "0015_two_factor.sql", "0016_product_reviews.sql", "0017_login_lockout.sql", "0018_reconciliation_runs.sql", "0019_support_tickets.sql", "0020_webauthn.sql", "0021_referrals.sql", "0022_fraud.sql", "0023_boost_orders.sql", "0024_account_deletions.sql", "0025_account_deletion_forfeiture.sql", "0026_webhook_events.sql", "0027_esim_credentials.sql", "0028_esim_delivery_email.sql", "0029_notification_gaps.sql", "0030_payout_name_approvals.sql", "0031_email_delivery_events.sql", "0032_welcome_verified_emails.sql", "0033_account_activity_emails.sql", "0034_customer_activity_emails.sql", "0035_admin_bans.sql", "0035_code_received_at.sql", "0036_account_suspension.sql", "0037_gift_card_request_id.sql", "0038_referral_credit_provenance.sql", "0039_refund_check_fairness.sql", "0040_bulk_batch_claims.sql", "0041_foxreload_quotes.sql", "0042_foxreload_quote_terms.sql", "0043_foxreload_client_code.sql", "0044_scale_indexes.sql", "0045_shared_catalog_snapshots.sql", "0046_proxy_slots.sql", "0047_wallet_reservations.sql",
+  "0010_order_provider_no_default.sql", "0011_email_verification.sql", "0012_topup_payer_name.sql", "0013_disposable_inboxes.sql", "0014_admin_audit_log.sql", "0015_two_factor.sql", "0016_product_reviews.sql", "0017_login_lockout.sql", "0018_reconciliation_runs.sql", "0019_support_tickets.sql", "0020_webauthn.sql", "0021_referrals.sql", "0022_fraud.sql", "0023_boost_orders.sql", "0024_account_deletions.sql", "0025_account_deletion_forfeiture.sql", "0026_webhook_events.sql", "0027_esim_credentials.sql", "0028_esim_delivery_email.sql", "0029_notification_gaps.sql", "0030_payout_name_approvals.sql", "0031_email_delivery_events.sql", "0032_welcome_verified_emails.sql", "0033_account_activity_emails.sql", "0034_customer_activity_emails.sql", "0035_admin_bans.sql", "0035_code_received_at.sql", "0036_account_suspension.sql", "0037_gift_card_request_id.sql", "0038_referral_credit_provenance.sql", "0039_refund_check_fairness.sql", "0040_bulk_batch_claims.sql", "0041_foxreload_quotes.sql", "0042_foxreload_quote_terms.sql", "0043_foxreload_client_code.sql", "0044_scale_indexes.sql", "0045_shared_catalog_snapshots.sql", "0046_proxy_slots.sql", "0047_wallet_reservations.sql", "0048_purchase_instructions.sql", "0049_sales_controls.sql", "0050_order_support.sql", "0051_delivery_alerts.sql", "0052_expiry_email.sql", "0053_core_visibility.sql", "0054_emergency_controls.sql", "0055_financial_evidence.sql", "0056_gmail_signup.sql",
 ];
 
 beforeAll(async () => {
@@ -255,6 +256,16 @@ describe("rental purchase claims", () => {
 describe("app-specific OTP purchase claims", () => {
   const offerId = `otp-${"a".repeat(24)}`;
 
+  it.each([undefined, 1058, 1600])("rejects missing or changed consent (%s) before any claim", async expectedPriceNgn => {
+    const requestId = crypto.randomUUID();
+    mocks.findOtpOffer.mockResolvedValueOnce({ listing: { priceNgn: 1570, purchasable: true }, errorCode: null });
+    const response = await POST(purchase({ planSlug: SLUG, requestId, otpOfferId: offerId, expectedPriceNgn }));
+    expect(response.status).toBe(409);
+    expect(await ordersFor(requestId)).toHaveLength(0);
+    expect(mocks.fulfillPlan).not.toHaveBeenCalled();
+    expect(await ledgerCount()).toBe(0);
+  });
+
   it("claims before the Bitcall attempt, stores the provider reference, then charges once", async () => {
     const requestId = crypto.randomUUID();
     mocks.fulfillPlan.mockImplementationOnce(async (_plan: unknown, options: { otpOfferId: string; onOtpAttempt: () => Promise<void>; onOtpAccepted: (id: string) => Promise<void> }) => {
@@ -296,6 +307,21 @@ describe("app-specific OTP purchase claims", () => {
     expect(await walletBalance()).toBe(500_000);
     expect(await ledgerCount()).toBe(0);
     expect(mocks.cancelUpstream).not.toHaveBeenCalled();
+  });
+
+  it("preserves the first accepted reference if the final receipt disagrees", async () => {
+    const requestId = crypto.randomUUID();
+    mocks.fulfillPlan.mockImplementationOnce(async (_plan: unknown, options: { onOtpAttempt: () => Promise<void>; onOtpAccepted: (id: string) => Promise<void> }) => {
+      await options.onOtpAttempt();
+      await options.onOtpAccepted("original-activation");
+      return { providerRequestId: "different-activation", referenceCode: "+2348000000000" };
+    });
+    const submit = () => POST(purchase({ planSlug: SLUG, requestId, otpOfferId: offerId }));
+    expect((await submit()).status).toBe(202);
+    expect(await (await submit()).json()).toMatchObject({ pending: true, replayed: true });
+    expect((await ordersFor(requestId))[0]).toMatchObject({ status: "review", providerRequestId: "original-activation" });
+    expect(mocks.fulfillPlan).toHaveBeenCalledTimes(1);
+    expect(await ledgerCount()).toBe(0);
   });
 
   it("holds an ambiguous provider outcome for review without charging or retrying", async () => {

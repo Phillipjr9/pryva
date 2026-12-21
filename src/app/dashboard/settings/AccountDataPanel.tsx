@@ -43,7 +43,7 @@ export function AccountDataPanel() {
   }
 
   return (
-    <section className="rounded-[1.5rem] border border-line bg-[#fffdfa] p-5">
+    <section id="your-data" className="scroll-mt-24 rounded-[1.5rem] border border-line bg-[#fffdfa] p-5">
       <div className="flex items-start gap-2.5">
 
         <div>

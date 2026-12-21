@@ -25,7 +25,7 @@ describe("dashboard navigation disclosure", () => {
     fireEvent.click(summary);
     expect(details.open).toBe(true);
     expect(within(nav).getByRole("link", { name: "Social & Digital Accounts" }).getAttribute("href")).toBe("/dashboard/accounts");
-    expect(within(nav).getByRole("link", { name: "Gift cards" }).getAttribute("href")).toBe("/dashboard/services?category=gift-cards");
+    expect(within(nav).getByRole("link", { name: "Gift cards & vouchers" }).getAttribute("href")).toBe("/dashboard/services?category=gift-cards");
   });
 
   it("opens the group containing the active service and preserves the selected country", () => {
@@ -34,7 +34,7 @@ describe("dashboard navigation disclosure", () => {
     render(shell());
     const nav = screen.getByRole("navigation", { name: "Dashboard navigation" });
     expect(within(nav).getByText("More services").closest("details")?.open).toBe(true);
-    const link = within(nav).getByRole("link", { name: "Gift cards" });
+    const link = within(nav).getByRole("link", { name: "Gift cards & vouchers" });
     expect(link.getAttribute("aria-current")).toBe("page");
     expect(link.getAttribute("href")).toBe("/dashboard/services?country=us&category=gift-cards");
   });

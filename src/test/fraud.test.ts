@@ -353,8 +353,8 @@ describe("referral abuse", () => {
     await seedUser(REFEREE, "invited@example.com");
     const code = await refLib.codeForUser(REFERRER);
     await refLib.attributeReferral({ refereeId: REFEREE, code });
-    await database.insert(orders).values({
-      reference: "ORD-REF",
+    const [order] = await database.insert(orders).values({
+      reference: "ORD-REF", providerCostNgn: 5000, otpCode: "123456",
       userId: REFEREE,
       service: "numbers",
       productSlug: "netflix-otp",
@@ -365,7 +365,8 @@ describe("referral abuse", () => {
       amount: 10_000,
       status: "active",
       provider: "pryva",
-    });
+    }).returning();
+    await database.insert(schema.walletTransactions).values({ userId:REFEREE, orderId:order.id, type:"debit", amount:10000, balanceAfter:0, reference:"DEBIT-REF", description:"Fixture" });
     return code;
   }
 
@@ -381,7 +382,18 @@ describe("referral abuse", () => {
     expect(row.status).toBe("credited");
   });
 
-  it("voids a reward between accounts created on one network", async () => {
+  it("credits shared mobile networks once and flags the overlap without bank details", async () => {
+    await attribute();
+    const ipHash = fraud.hashSignal("203.0.113.9");
+    await database.insert(accountSignals).values([REFERRER, REFEREE].map(userId => ({ userId, ipHash })));
+    expect(await refLib.settleReferralRewards()).toMatchObject({ credited: 1, voided: 0 });
+    expect(await refLib.settleReferralRewards()).toMatchObject({ credited: 0, voided: 0 });
+    const events = await database.select().from(fraudEvents).where(eq(fraudEvents.kind, "referral_same_network"));
+    expect(events).toHaveLength(1);
+    expect(events[0].severity).toBe("warn");
+  });
+
+  it("voids a shared-network reward with a matching registered payout destination", async () => {
     await attribute();
     const shared = fraud.hashSignal("203.0.113.9");
     await database.insert(accountSignals).values([
@@ -389,6 +401,9 @@ describe("referral abuse", () => {
       { userId: REFEREE, ipHash: shared },
     ]);
 
+    await database.insert(bankAccounts).values([REFERRER, REFEREE].map(userId => ({
+      userId, bankName: "Fixture", bankCode: "001", accountNumber: "0123456789", accountName: "Test", recipientCode: `R-${userId}`,
+    })));
     expect(await refLib.settleReferralRewards()).toMatchObject({ credited: 0, voided: 1 });
     const [row] = await database.select().from(referrals);
     expect(row.status).toBe("void");

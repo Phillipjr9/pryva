@@ -1,3 +1,5 @@
+import { hiddenResponse, storefrontHidden } from "@/lib/services/storefront";
+import { salesPaused, pausedResponse, numberLane } from "@/lib/services/sales-controls";
 import { createHash, randomUUID } from "node:crypto";
 import { and, eq, isNull, or, sql } from "drizzle-orm";
 import { db } from "@/db";
@@ -20,6 +22,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-
 export async function POST(request: Request) {
   const begun = await beginPurchase<{ requestId?: unknown; items?: unknown }>(request, { bucket: "bulk-create", maxBodyBytes: 4096 });
   if (!begun.ok) return begun.response;
+  if ((await storefrontHidden()).includes("bulk")) return hiddenResponse();
   const { user, body } = begun;
   if (!body || typeof body !== "object" || typeof body.requestId !== "string" || !UUID.test(body.requestId) || !Array.isArray(body.items) || body.items.length < 1 || body.items.length > MAX_BULK_UNITS) {
     return Response.json({ ok: false, error: "Invalid batch request." }, { status: 400 });
@@ -63,6 +66,7 @@ export async function POST(request: Request) {
       return Response.json({ ok: false, error: "A plan could not be confirmed. Check your orders and wallet before retrying." }, { status: 503 });
     }
   }
+  if (await salesPaused(items.map(item => numberLane(item.productSlug)))) return pausedResponse();
   const basket = calculateBulkOrder(items);
   const units = expandBulkOrder(basket);
   const id = randomUUID();

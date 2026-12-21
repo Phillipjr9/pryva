@@ -399,6 +399,8 @@ export const orders = pgTable(
      * customers -- it is wholesale cost. For eSIM this is a pre-purchase
      * estimate, not a verified supplier charge or actual funding cost.
      */
+    warrantyUntil: timestamp("warranty_until", { withTimezone: true }),
+    supplierRefundObservedAt: timestamp("supplier_refund_observed_at", { withTimezone: true }),
     providerCostNgn: integer("provider_cost_ngn"),
     // Optional for legacy rows; every new purchase supplies a per-user key that
     // makes a retried request replay the original order instead of buying a
@@ -563,6 +565,7 @@ export const TOPUP_STATUS = { pending: "pending", completed: "completed" } as co
 export const paymentTopups = pgTable(
   "payment_topups",
   {
+    reportedFeeKobo: integer("reported_fee_kobo"),
     reference: varchar("reference", { length: 40 }).primaryKey(),
     userId: uuid("user_id")
       .notNull()
@@ -632,6 +635,7 @@ export const walletEmailOutbox = pgTable("wallet_email_outbox", {
   bankNameSnapshot: varchar("bank_name_snapshot", { length: 100 }),
   bankLastFour: varchar("bank_last_four", { length: 4 }),
   recipientName: varchar("recipient_name", { length: 120 }),
+  reminderExpiry: timestamp("reminder_expiry", { withTimezone: true }),
   notificationDueAt: timestamp("notification_due_at", { withTimezone: true }),
   notificationLockedUntil: timestamp("notification_locked_until", { withTimezone: true }),
   eventKind: varchar("event_kind", { length: 40 }).notNull(),
@@ -654,7 +658,8 @@ export const walletEmailOutbox = pgTable("wallet_email_outbox", {
   uniqueIndex("wallet_email_outbox_passkey_event_idx").on(table.passkeyRowId, table.eventKind).where(sql`event_kind IN ('passkey_added', 'passkey_removed')`),
   uniqueIndex("wallet_email_outbox_purchase_recorded_idx").on(table.walletTransactionId).where(sql`event_kind = 'purchase_recorded'`),
   uniqueIndex("wallet_email_outbox_withdrawal_event_idx").on(table.withdrawalId, table.eventKind),
-  uniqueIndex("wallet_email_outbox_order_event_idx").on(table.orderId, table.eventKind).where(sql`event_kind <> 'number_code'`),
+  uniqueIndex("wallet_email_outbox_order_event_idx").on(table.orderId, table.eventKind).where(sql`event_kind NOT IN ('number_code','expiry_3d','expiry_1d')`),
+  uniqueIndex("wallet_email_expiry_idx").on(table.orderId, table.eventKind, table.reminderExpiry).where(sql`reminder_expiry IS NOT NULL`),
   index("wallet_email_outbox_user_idx").on(table.userId),
   index("wallet_email_outbox_due_idx").on(table.status, table.availableAt),
   index("wallet_email_outbox_notification_due_idx").on(table.status, table.notificationDueAt).where(sql`notification_due_at IS NOT NULL`),
@@ -738,10 +743,13 @@ export const notifications = pgTable(
     title: varchar("title", { length: 200 }).notNull(),
     message: text("message").notNull(),
     type: varchar("type", { length: 40 }).notNull().default("info"),
+    targetId: uuid("target_id"),
+    eventKey: varchar("event_key", { length: 120 }),
     read: integer("read").notNull().default(0),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
+    uniqueIndex("notifications_event_idx").on(table.userId, table.eventKey),
     index("notifications_user_idx").on(table.userId),
     index("notifications_read_idx").on(table.read),
   ],
@@ -1132,6 +1140,7 @@ export const supportTickets = pgTable(
     userId: uuid("user_id")
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
+    orderId: uuid("order_id").references(() => orders.id, { onDelete: "set null" }),
     subject: varchar("subject", { length: 160 }).notNull(),
     category: varchar("category", { length: 40 }).notNull().default("other"),
     status: varchar("status", { length: 24 }).notNull().default("open"),
@@ -1154,6 +1163,7 @@ export const supportTickets = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
+    uniqueIndex("support_order_idx").on(table.orderId),
     index("support_tickets_user_idx").on(table.userId),
     index("support_tickets_status_idx").on(table.status),
     index("support_tickets_activity_idx").on(table.lastActivityAt),
@@ -1349,3 +1359,24 @@ export const fraudEvents = pgTable(
     index("fraud_events_created_idx").on(table.createdAt),
   ],
 );
+
+export const purchaseInstructions = pgTable("purchase_instructions", {
+  scope: text("scope").primaryKey(),
+  content: jsonb("content").notNull(),
+  revision: uuid("revision").notNull().defaultRandom(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const salesControls = pgTable("sales_controls", {
+  id: integer("id").primaryKey(),
+  paused: jsonb("paused").$type<string[]>().notNull().default([]),
+  revision: uuid("revision").notNull().defaultRandom(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const feedChecks = pgTable("feed_checks", {
+  feed: text("feed").primaryKey(),
+  message: text("message").notNull(),
+  warning: boolean("warning").notNull(),
+  checkedAt: timestamp("checked_at", { withTimezone: true }).notNull().defaultNow(),
+});

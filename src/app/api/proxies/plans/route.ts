@@ -1,3 +1,4 @@
+import { hiddenResponse, storefrontHidden } from "@/lib/services/storefront";
 import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/identity/auth";
 import { isFleexaConfigured, getFleexaProxyCatalogue } from "@/lib/providers/fleexa";
@@ -9,6 +10,7 @@ export const maxDuration = 30;
 
 /** Live, authenticated proxy offers; supplier wholesale figures never leave the server. */
 export async function GET() {
+  if ((await storefrontHidden()).includes("proxies")) return hiddenResponse();
   const user = await getCurrentUser();
   if (!user) return NextResponse.json({ error: "Please sign in." }, { status: 401 });
   if (financialActionsUnavailable()) return NextResponse.json({ error: "Proxy plans are unavailable in this environment." }, { status: 503 });

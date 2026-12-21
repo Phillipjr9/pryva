@@ -36,7 +36,7 @@ async function seedUser(id: string, email: string, name = "Ada") {
 
 async function seedOrder(userId: string, amount: number, status = "active", refunded = false) {
   const reference = `ORD-${Math.random().toString(36).slice(2, 10).toUpperCase()}`;
-  await database.insert(orders).values({
+  const [order] = await database.insert(orders).values({
     reference,
     userId,
     service: "numbers",
@@ -44,12 +44,14 @@ async function seedOrder(userId: string, amount: number, status = "active", refu
     productName: "Netflix",
     planLabel: "One code",
     region: "Global",
-    duration: "24 hours",
-    amount,
+    duration: "Single verification · 5 min window",
+    amount, providerCostNgn: Math.floor(amount / 2), otpCode: "123456",
     status,
     provider: "pryva",
     refundedAt: refunded ? new Date() : null,
-  });
+  }).returning();
+  await database.insert(walletTransactions).values({ orderId: order.id, userId, amount, type: "debit", balanceAfter: 0, reference, description: "Fixture" });
+  return order;
 }
 
 async function balanceOf(userId: string): Promise<number> {
@@ -197,7 +199,7 @@ describe("paying the reward", () => {
     expect(row.rewardAmount).toBe(500);
     expect(row.creditedAt).toBeTruthy();
 
-    const [tx] = await database.select().from(walletTransactions);
+    const [tx] = await database.select().from(walletTransactions).where(eq(walletTransactions.type, "credit"));
     expect(tx).toMatchObject({ userId: REFERRER, amount: 500, type: "credit", reference: row.rewardReference });
     // Customer-facing wording, and it never names a supplier.
     expect(tx.description).toBe("Referral reward — a friend's first order");
@@ -213,7 +215,7 @@ describe("paying the reward", () => {
 
     expect(second).toMatchObject({ credited: 0 });
     expect(await balanceOf(REFERRER)).toBe(500);
-    expect(await database.select().from(walletTransactions)).toHaveLength(1);
+    expect(await database.select().from(walletTransactions).where(eq(walletTransactions.type, "credit"))).toHaveLength(1);
   });
 
   it("waits for an order that is still processing", async () => {
@@ -221,7 +223,7 @@ describe("paying the reward", () => {
     await lib.attributeReferral({ refereeId: REFEREE, code });
     await seedOrder(REFEREE, 25_000, "processing");
 
-    expect(await lib.settleReferralRewards()).toMatchObject({ credited: 0, pending: 1 });
+    expect(await lib.settleReferralRewards({refereeId: REFEREE})).toMatchObject({ credited: 0, pending: 1 });
     expect(await balanceOf(REFERRER)).toBe(0);
   });
 
@@ -232,6 +234,29 @@ describe("paying the reward", () => {
 
     expect(await lib.settleReferralRewards()).toMatchObject({ credited: 0 });
     expect(await balanceOf(REFERRER)).toBe(0);
+  });
+
+  it("waits for an OTP and never credits a subsequent timeout refund", async () => {
+    await lib.attributeReferral({ refereeId: REFEREE, code: await lib.codeForUser(REFERRER) });
+    await seedOrder(REFEREE, 10000);
+    await database.update(orders).set({otpCode:null});
+    expect((await lib.settleReferralRewards({refereeId:REFEREE})).credited).toBe(0);
+    await database.update(orders).set({status:"refunded", refundedAt:new Date()});
+    expect((await lib.settleReferralRewards()).credited).toBe(0);
+    expect(await balanceOf(REFERRER)).toBe(0);
+  });
+
+  it("requires a paid order with cost evidence and limits credits to gross profit", async () => {
+    await lib.attributeReferral({ refereeId: REFEREE, code: await lib.codeForUser(REFERRER) });
+    await seedOrder(REFEREE, 10000);
+    await database.update(orders).set({providerCostNgn:null});
+    expect((await lib.settleReferralRewards()).credited).toBe(0);
+    await database.update(orders).set({providerCostNgn:9900});
+    await database.update(walletTransactions).set({amount:9999});
+    expect((await lib.settleReferralRewards()).credited).toBe(0);
+    await database.update(walletTransactions).set({amount:10000});
+    expect((await lib.settleReferralRewards()).credited).toBe(1);
+    expect(await balanceOf(REFERRER)).toBe(100);
   });
 
   it("applies the cap", async () => {
@@ -301,4 +326,22 @@ describe("the dashboard view", () => {
     expect(overview).toMatchObject({ earned: 0, invited: 0, pending: 0, invites: [] });
     expect(overview.code).toMatch(/^[A-Z2-9]{8}$/);
   });
+});
+
+it.each([false,true])("only reverses the original unspent reward once (spent: %s)", async spent => {
+  const { reverseUnusedReferral } = await import("@/lib/payments/referral-reversal");
+  await lib.attributeReferral({refereeId:REFEREE,code:await lib.codeForUser(REFERRER)});
+  const order = await seedOrder(REFEREE,10000);
+  await database.update(users).set({walletBalance:3000}).where(eq(users.id,REFERRER));
+  await lib.settleReferralRewards();
+  if (spent) {
+    await database.update(users).set({walletBalance:3000}).where(eq(users.id,REFERRER));
+    await database.insert(walletTransactions).values({userId:REFERRER,type:"debit",amount:500,balanceAfter:3000,description:"Purchase",reference:"SPENT"});
+  }
+  await database.update(orders).set({status:"refunded",refundedAt:new Date()});
+  expect(await reverseUnusedReferral(order.id)).toBe("review");
+  await database.insert(walletTransactions).values({userId:REFEREE,orderId:order.id,type:"refund",amount:10000,balanceAfter:10000,description:"Refund",reference:"RETURN"});
+  expect(await reverseUnusedReferral(order.id)).toBe(spent ? "review" : "reversed");
+  expect(await reverseUnusedReferral(order.id)).toBe(spent ? "review" : "none");
+  expect(await balanceOf(REFERRER)).toBe(3000);
 });

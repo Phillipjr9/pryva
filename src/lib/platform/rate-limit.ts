@@ -17,6 +17,7 @@ export type RateLimitResult = {
 };
 
 const previewStore = new Map<string, { count: number; resetTime: number }>();
+const UPSTREAM_HOLD = 2_147_483_647;
 const MAX_PREVIEW_KEYS = 10_000;
 
 function digest(key: string): string {
@@ -65,7 +66,7 @@ export function createRateLimiter(config: RateLimitConfig) {
         previewStore.set(hashedKey, { count: 1, resetTime });
         return { allowed: true, remaining: config.maxRequests - 1, resetTime };
       }
-      record.count = Math.min(record.count + 1, config.maxRequests + 1);
+      if (record.count !== UPSTREAM_HOLD) record.count = Math.min(record.count + 1, config.maxRequests + 1);
       return { allowed: record.count <= config.maxRequests, remaining: Math.max(0, config.maxRequests - record.count), resetTime: record.resetTime };
     }
 
@@ -77,6 +78,7 @@ export function createRateLimiter(config: RateLimitConfig) {
         VALUES (${hashedKey}, 1, now() + ${config.windowMs} * interval '1 millisecond')
         ON CONFLICT (key) DO UPDATE SET
           count = CASE WHEN rate_limit_buckets.reset_at <= now() THEN 1
+            WHEN rate_limit_buckets.count = ${UPSTREAM_HOLD} THEN rate_limit_buckets.count
             ELSE LEAST(rate_limit_buckets.count + 1, ${config.maxRequests + 1}) END,
           reset_at = CASE WHEN rate_limit_buckets.reset_at <= now()
             THEN now() + ${config.windowMs} * interval '1 millisecond'
@@ -340,4 +342,24 @@ export async function resetRateLimit(key: string): Promise<void> {
     return;
   }
   await db.execute(sql`DELETE FROM rate_limit_buckets WHERE key = ${hashedKey}`);
+}
+
+/** Exhaust a shared bucket until an upstream Retry-After has elapsed. */
+export async function holdRateLimit(key: string, seconds: number) {
+  const id = digest(key);
+  // Replace a local window with the actual upstream deadline, but never
+  // shorten a concurrent upstream penalty.
+  const count = UPSTREAM_HOLD;
+  if (isPreviewDatabase()) {
+    const previous = previewStore.get(id);
+    if (!previous) makeRoomInPreviewRateLimitStore();
+    previewStore.set(id, { count, resetTime: Math.max(previous?.count === count ? previous.resetTime : 0, Date.now() + seconds * 1000) });
+    return;
+  }
+  await db.execute(sql`
+    INSERT INTO rate_limit_buckets (key, count, reset_at)
+    VALUES (${id}, ${count}, now() + ${seconds} * interval '1 second')
+    ON CONFLICT (key) DO UPDATE SET count = EXCLUDED.count,
+      reset_at = CASE WHEN rate_limit_buckets.count = EXCLUDED.count
+        THEN GREATEST(rate_limit_buckets.reset_at, EXCLUDED.reset_at) ELSE EXCLUDED.reset_at END`);
 }

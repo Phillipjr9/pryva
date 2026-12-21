@@ -1,11 +1,14 @@
 "use client";
 
 import { useMemo, useRef, useState } from "react";
+import { WalletSummary } from "@/components/purchase/CheckoutReview";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowRight, Check, Lock, Shield, Sparkle } from "@/components/icons";
+import { ConfirmationGuide } from "./ConfirmationGuide";
+import { orderGuide, type GuideKey } from "@/lib/services/default-instructions";
 import { formatNaira, type Plan } from "@/lib/services/catalog";
-import { PaymentSuccess } from "@/components/ui/PaymentSuccess";
+
 import { CountryFlag } from "@/components/CountryFlag";
 import { hasCountryFlag } from "@/lib/platform/countries";
 import { PaymentLoading } from "@/components/ui/PaymentLoading";
@@ -51,7 +54,7 @@ export function PlanPurchase({ groups, signedIn, userId, walletBalance, nextPath
   const [reviewRequired, setReviewRequired] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [needsFunds, setNeedsFunds] = useState(false);
-  const [success, setSuccess] = useState<{ id: string; reference: string; name: string; review: boolean; reviewMessage: string } | null>(
+  const [success, setSuccess] = useState<{ id: string; reference: string; name: string; guide: GuideKey | null; review: boolean; reviewMessage: string } | null>(
     null,
   );
 
@@ -78,7 +81,10 @@ export function PlanPurchase({ groups, signedIn, userId, walletBalance, nextPath
   }
 
   function clearAttempt(slug: string) {
-    window.localStorage.removeItem(attemptKey(slug));
+    const key = attemptKey(slug);
+    if (attempt.current?.key === key && window.localStorage.getItem(key) === attempt.current.requestId) {
+      window.localStorage.removeItem(key);
+    }
     attempt.current = null;
   }
 
@@ -91,8 +97,10 @@ export function PlanPurchase({ groups, signedIn, userId, walletBalance, nextPath
     setNeedsFunds(false);
   }
 
+  const submitting = useRef(false);
   async function buy() {
-    if (!selected || unavailable || reviewRequired) return;
+    if (!selected || unavailable || reviewRequired || submitting.current || success) return;
+    submitting.current = true;
     setPending(true);
     setError(null);
     setNeedsFunds(false);
@@ -106,14 +114,18 @@ export function PlanPurchase({ groups, signedIn, userId, walletBalance, nextPath
       } else {
         setError("Order recovery storage is unavailable. Enable browser storage before ordering; nothing was purchased.");
       }
+      submitting.current = false;
       setPending(false);
       return;
     }
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), 30_000);
     try {
       const response = await fetch("/api/orders", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ planSlug: selected.slug, requestId, ...(otpOfferId ? { otpOfferId } : {}) }),
+        signal: controller.signal,
+        body: JSON.stringify({ planSlug: selected.slug, requestId, ...(otpOfferId ? { otpOfferId, expectedPriceNgn: selected.price } : {}) }),
       });
       const data = (await response.json()) as {
         ok?: boolean;
@@ -138,18 +150,25 @@ export function PlanPurchase({ groups, signedIn, userId, walletBalance, nextPath
         id: data.order.id,
         reference: data.order.reference,
         name: data.order.productName,
-        review: data.order.status === "review",
-        reviewMessage: data.message ?? "This order needs review. Check the order status and wallet balance before retrying.",
+        guide: orderGuide({ service: selected.service, productSlug: selected.slug, status: data.order.status ?? "", refundedAt: null }),
+        review: data.order.status === "review" || data.order.status === "processing",
+        reviewMessage: otpOfferId ? "Your number is not confirmed yet. Funds may be reserved. Do not buy again. Open this order for updates or contact support with its reference." : data.message ?? "This order needs review. Check the order status and wallet balance before retrying.",
       });
       // A reviewed order is not settled: preserve its key across reloads.
       if (data.order.status !== "review" && data.order.status !== "processing") {
         try { clearAttempt(selected.slug); } catch { /* replay is safer than a second buy */ }
       }
-      router.refresh();
+      // Navigate from the receipt itself. Refreshing the offer here can unmount
+      // checkout when the purchase consumes the last available number.
+      const pendingOrder = data.order.status === "review" || data.order.status === "processing";
+      const target = `/dashboard/orders/${encodeURIComponent(data.order.id)}${pendingOrder ? "" : "#delivery"}`;
+      try { router.replace(target); } catch { /* Keep the direct receipt link available. */ }
     } catch {
       setReviewRequired(true);
       setError("The purchase outcome is uncertain. Check your order history and contact support before trying again.");
     } finally {
+      window.clearTimeout(timeout);
+      submitting.current = false;
       setPending(false);
     }
   }
@@ -157,45 +176,25 @@ export function PlanPurchase({ groups, signedIn, userId, walletBalance, nextPath
   return (
     <>
       <PaymentLoading textOnly={textOnly} show={pending} message="Processing your order..." />
-      <PaymentSuccess
-        textOnly={textOnly}
-        show={!!success}
-        title={success?.review ? "Order under review" : "Order Complete"}
-        message={success?.review ? success.reviewMessage : `${success?.name} is now in your dashboard.`}
-        redirectUrl={`/dashboard/orders/${success?.id}`}
-        redirectDelay={2500}
-      />
-
       {success && (
         <div className="card relative overflow-hidden p-7 sm:p-9">
           <div className="pointer-events-none absolute -right-16 -top-16 h-52 w-52 rounded-full bg-lav-100 blur-2xl" />
           {!textOnly && <span className="grid h-12 w-12 place-items-center rounded-full bg-lav-100 text-lav-700">
             <Check className="h-6 w-6" />
           </span>}
-          <h3 className="mt-5 text-2xl font-medium">{success.review ? "Order needs review." : "Order complete."}</h3>
+          <h3 className="mt-5 text-2xl font-medium">{success.review ? (otpOfferId ? "Awaiting confirmation" : "Order needs review.") : "Order complete."}</h3>
           <p className="mt-2 max-w-md text-[0.9375rem] leading-relaxed text-ink-2">
-            {success.review ? <>{success.reviewMessage} </> : <><span className="font-semibold text-ink">{success.name}</span> is now in your dashboard. Your verification code appears in the order details as soon as it arrives. </>}
+            {success.review ? <>{success.reviewMessage} </> : <><span className="font-semibold text-ink">{success.name}</span> is ready. Opening your delivery details… </>}
             Order reference{" "}
             <span className="rounded-md bg-lav-50 px-1.5 py-0.5 font-mono text-[0.8125rem] text-lav-700">
               {success.reference}
             </span>
             .
           </p>
-          <div className="mt-6 flex flex-col gap-2.5 sm:flex-row">
-            <Link href={`/dashboard/orders/${success.id}`} className="btn btn-primary">
-              {success.review ? "View order status" : "View code & details"}
-              {!textOnly && <ArrowRight className="h-4 w-4" />}
-            </Link>
-            {!success.review && (
-              <button
-                type="button"
-                onClick={() => setSuccess(null)}
-                className="btn btn-ghost"
-              >
-                Buy another
-              </button>
-            )}
-          </div>
+          <a href={`/dashboard/orders/${encodeURIComponent(success.id)}${success.review ? "" : "#delivery"}`} className="btn btn-primary mt-4 w-full">
+            {success.review ? "View order status" : otpOfferId ? "Open number & code" : "Open delivery details"}
+          </a>
+          {success.guide && !success.review && <ConfirmationGuide kind={success.guide} reference={success.reference} />}
         </div>
       )}
 
@@ -306,6 +305,8 @@ export function PlanPurchase({ groups, signedIn, userId, walletBalance, nextPath
               <p className="mt-1 text-[0.9375rem] font-semibold text-ink">
                 {selected ? `${selected.name} · ${selected.planLabel}` : "Choose a plan"}
               </p>
+              {selected && <p className="mt-1 text-meta text-ink-2">{selected.duration}</p>}
+              {otpOfferId && <p className="mt-1 text-meta text-ink-2">One SMS verification only. This is not a rental.</p>}
               <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-meta text-ink-3">
                 <span className="inline-flex items-center gap-1">
                   {!textOnly && <Shield className="h-3 w-3 text-lav-500" />} Support for delivery issues
@@ -313,11 +314,6 @@ export function PlanPurchase({ groups, signedIn, userId, walletBalance, nextPath
                 <span className="inline-flex items-center gap-1">
                   {!textOnly && <Lock className="h-3 w-3 text-lav-500" />} Secure Naira checkout
                 </span>
-                {signedIn && walletBalance !== null && (
-                  <span className="inline-flex items-center gap-1">
-                    Wallet: <span className="font-semibold text-ink-2">{formatNaira(walletBalance)}</span>
-                  </span>
-                )}
               </p>
             </div>
 
@@ -328,6 +324,7 @@ export function PlanPurchase({ groups, signedIn, userId, walletBalance, nextPath
                   {selected ? formatNaira(selected.price) : "—"}
                 </span>
               </div>
+              {signedIn && selected && !unavailable && <WalletSummary resume={userId ? { userId } : undefined} amount={selected.price} balance={walletBalance} />}
               {unavailable ? (
                 <p role="status" className="max-w-xs text-meta font-medium text-ink-2">This plan is temporarily unavailable to order.</p>
               ) : signedIn ? (

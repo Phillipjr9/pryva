@@ -63,6 +63,7 @@ async function rows() { return database.select().from(schema.catalogSnapshots); 
 
 beforeAll(async () => {
   pg = new PGlite();
+  await pg.exec(await readFile("migrations/0002_shared_rate_limits.sql", "utf8"));
   await pg.exec(await readFile("migrations/0045_shared_catalog_snapshots.sql", "utf8"));
   database = drizzle(pg, { schema });
   state.db = database;

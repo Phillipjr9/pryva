@@ -17,15 +17,17 @@ export async function confirmNumberRefund(order: {
   id: string;
   provider: string | null;
   providerRequestId: string | null;
-}): Promise<"refundable" | "delivered" | "unconfirmed"> {
+}): Promise<"refundable" | "supplier_refunded" | "delivered" | "unconfirmed"> {
   if (!order.provider || !isNumberProvider(order.provider) || !order.providerRequestId) return "unconfirmed";
   try {
     const result = await readNumberCode({ provider: order.provider, providerRequestId: order.providerRequestId });
     if (result.code) {
-      await db.update(orders).set({ otpCode: result.code, codeReceivedAt: new Date(), status: "delivered" })
-        .where(and(eq(orders.id, order.id), inArray(orders.status, ["active", "expired"]), isNull(orders.refundedAt), isNull(orders.otpCode)));
-      return "delivered";
+      const [saved] = await db.update(orders).set({ otpCode: result.code, codeReceivedAt: new Date(), status: "delivered" })
+        .where(and(eq(orders.id, order.id), eq(orders.provider, order.provider),
+          eq(orders.providerRequestId, order.providerRequestId), inArray(orders.status, ["active", "expired"]), isNull(orders.refundedAt), isNull(orders.otpCode))).returning({ id: orders.id });
+      return saved ? "delivered" : "unconfirmed";
     }
+    if (result.supplierRefunded) return "supplier_refunded";
     if (result.status === "expired" || result.status === "cancelled") return "refundable";
     return "unconfirmed";
   } catch {

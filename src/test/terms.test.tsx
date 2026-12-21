@@ -18,7 +18,6 @@ describe("terms of service", () => {
 
   it("covers the features the product has added", () => {
     const required: Array<[string, RegExp]> = [
-      ["gift cards", /gift cards? (are|is) not refundable/i],
       ["two-factor", /two-factor authentication/i],
       ["account lockout", /8 consecutive failures/i],
       ["verified reviews", /only be written by the account that bought the order/i],

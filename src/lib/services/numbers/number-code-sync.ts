@@ -26,6 +26,7 @@ import { deliveryWindowMs } from "@/lib/services/registry";
  */
 
 export type NumberCodeRead = {
+  supplierRefunded?: boolean;
   code: string | null;
   message: string | null;
   /** `delivered` once a code exists; `cancelled`/`expired` when it never will. */
@@ -67,6 +68,7 @@ export async function readNumberCode(order: {
 
   const result = await checkFleexaSms(reference);
   return {
+    ...(result.status === "refunded" && !result.code ? { supplierRefunded: true } : {}),
     code: result.code,
     message: result.message,
     status: normalise(result.status, Boolean(result.code)),
@@ -82,6 +84,7 @@ export async function readNumberCode(order: {
  */
 export async function sweepPendingNumberCodes(
   limit = 25,
+  deadline = Infinity,
 ): Promise<{ checked: number; delivered: number; pending: number; failed: number }> {
   const cutoff = new Date(Date.now() - deliveryWindowMs("numbers"));
   const candidates = await db
@@ -99,11 +102,14 @@ export async function sweepPendingNumberCodes(
         gte(orders.createdAt, cutoff),
       ),
     )
+    .orderBy(orders.createdAt, orders.id)
     .limit(limit);
 
-  const result = { checked: candidates.length, delivered: 0, pending: 0, failed: 0 };
+  const result = { checked: 0, delivered: 0, pending: 0, failed: 0 };
 
   for (const order of candidates) {
+    if (Date.now() >= deadline) break;
+    result.checked++;
     try {
       const read = await readNumberCode(order);
       if (!read.code) {

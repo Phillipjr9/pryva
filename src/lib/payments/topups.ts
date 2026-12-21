@@ -20,9 +20,15 @@ export async function completeTopUp(input: {
   reference: string;
   userId: string;
   amount: number;
+  fees?: unknown;
+  gross?: unknown;
 }): Promise<TopUpOutcome> {
   const { reference, userId, amount } = input;
 
+  // Evidence only: never change the amount credited or reject a valid deposit for missing fee data.
+  const { fees, gross } = input;
+  const reportedFeeKobo = typeof fees === "number" && Number.isSafeInteger(fees) && fees >= 0 &&
+    typeof gross === "number" && Number.isSafeInteger(gross) && gross >= amount * 100 && fees <= gross && fees <= 2147483647 ? fees : null;
   const outcome = await db.transaction(async (tx) => {
     // Read the name inside the transaction, before the credit, so the value
     // frozen onto the deposit is the one that held when the money arrived. It is
@@ -40,6 +46,7 @@ export async function completeTopUp(input: {
       .set({
         status: TOPUP_STATUS.completed,
         paidAt: new Date(),
+        reportedFeeKobo,
         payerName: accountHolder?.name.trim() || null,
       })
       .where(
@@ -60,6 +67,12 @@ export async function completeTopUp(input: {
         .limit(1);
 
       if (previous?.status === TOPUP_STATUS.completed && previous.userId === userId && previous.amount === amount) {
+        if (previous.reportedFeeKobo == null && reportedFeeKobo !== null) {
+          await tx.update(paymentTopups).set({ reportedFeeKobo }).where(and(
+            eq(paymentTopups.reference, reference), eq(paymentTopups.userId, userId), eq(paymentTopups.amount, amount),
+            eq(paymentTopups.status, TOPUP_STATUS.completed), sql`${paymentTopups.reportedFeeKobo} is null`,
+          ));
+        }
         return "duplicate" as const;
       }
 

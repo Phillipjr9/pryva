@@ -45,12 +45,6 @@ const rows = [
       "Airtime and data bundles are not available yet, so they cannot be ordered and no charge can be raised. When they open, a failed delivery will be refunded automatically to your wallet balance.",
   },
   {
-    product: "Gift cards",
-    refund: "Not refundable",
-    detail:
-      "Gift cards are strictly non-refundable, whether redeemed or not. This is enforced in the backend, not just the wording on this page.",
-  },
-  {
     product: "Bulk & scheduled orders",
     refund: "Review required",
     detail:
@@ -121,7 +115,7 @@ export default function RefundPolicyPage() {
             <h2 className="text-[0.9375rem] font-semibold text-ink">What isn&apos;t covered</h2>
             <p className="mt-2 text-[0.875rem] leading-relaxed text-ink-2">
               Products that were delivered and then misused, accounts banned by the platform they belong
-              to, and gift cards. We can&apos;t reverse a delivered credential or a consumed data bundle.
+              to. We can&apos;t reverse a delivered credential or a consumed data bundle.
             </p>
           </div>
         </div>

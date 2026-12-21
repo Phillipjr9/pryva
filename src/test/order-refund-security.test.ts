@@ -42,8 +42,9 @@ function fakeDatabase() {
   mocks.select.mockImplementation(() => ({
     from: () => ({ where: () => ({ limit: async () => [{ ...state.order }] }) }),
   }));
+  const ledgerReads = [[{ id: "debit" }], []]; // Matching debit, then no prior refund.
   const tx = {
-    select: () => ({ from: () => ({ where: () => ({ limit: async () => [{ id: "debit" }] }) }) }),
+    select: () => ({ from: () => ({ where: () => ({ limit: async () => ledgerReads.shift() ?? [] }) }) }),
     update(table: unknown) {
       return {
         set(values: Record<string, unknown>) {

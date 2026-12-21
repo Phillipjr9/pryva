@@ -1,3 +1,6 @@
+import domains from "disposable-email-domains/index.json";
+import wildcards from "disposable-email-domains/wildcard.json";
+
 /**
  * Addresses that cannot be used to create an account.
  *
@@ -34,6 +37,7 @@
 
 /** Providers whose whole purpose is an inbox that expires. */
 export const DISPOSABLE_EMAIL_DOMAINS = [
+  "orcagator.com",
   // Mailinator family
   "mailinator.com",
   "mailinator.net",
@@ -167,30 +171,13 @@ export const DISPOSABLE_EMAIL_DOMAINS = [
   "airmail.cc",
 ] as const;
 
-const BLOCKED = new Set<string>(DISPOSABLE_EMAIL_DOMAINS);
-
-/**
- * Providers that hand every visitor a fresh subdomain. Suffix matching matters
- * for these: `abc123.mailinator.com` must be refused as surely as the parent.
- */
-const SUFFIX_MATCHED = new Set([
-  "mailinator.com",
-  "mailinator.net",
-  "guerrillamail.com",
-  "guerrillamail.net",
-  "guerrillamail.org",
-  "yopmail.com",
-  "yopmail.net",
-  "yopmail.fr",
-  "getnada.com",
-  "maildrop.cc",
-  "mailsac.com",
-  "inboxkitten.com",
-]);
+// Local checks only: no signup addresses are shared with a lookup service.
+const BLOCKED = new Set<string>(domains);
+const SUFFIX_MATCHED = new Set<string>([...wildcards, ...DISPOSABLE_EMAIL_DOMAINS]);
 
 /** The text a signup is refused with. Kept here so copy and rule cannot drift. */
 export const DISPOSABLE_EMAIL_ERROR =
-  "Please use an email address you'll keep. Temporary inboxes are deleted by design, so your verification link, receipts and password resets would never reach you.";
+  "Use a permanent email address such as Gmail, Yahoo or Outlook. Temporary inboxes cannot be used for signup because you need access for receipts and password resets.";
 
 /** The part after the last `@`, lowercased. Empty string when there is no `@`. */
 export function emailDomain(email: string): string {
@@ -204,8 +191,9 @@ export function isDisposableEmailAddress(email: string): boolean {
   const domain = emailDomain(email);
   if (!domain) return false;
   if (BLOCKED.has(domain)) return true;
-  for (const provider of SUFFIX_MATCHED) {
-    if (domain.endsWith(`.${provider}`)) return true;
+  const labels = domain.split(".");
+  for (let i = 0; i < labels.length - 1; i++) {
+    if (SUFFIX_MATCHED.has(labels.slice(i).join("."))) return true;
   }
   return false;
 }

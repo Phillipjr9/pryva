@@ -1,7 +1,8 @@
-import { and, asc, eq, inArray, isNull } from "drizzle-orm";
+import { sql, and, asc, eq, inArray, isNotNull, ne } from "drizzle-orm";
 
+import { SINGLE_NUMBER_WINDOW } from "@/lib/services/refund-policy";
 import { db } from "@/db";
-import { orders, referralCodes, referrals, users } from "@/db/schema";
+import { walletTransactions, bankAccounts, orders, referralCodes, referrals, users } from "@/db/schema";
 import { logger } from "@/lib/platform/logger";
 import { creditWalletInTx } from "@/lib/payments/wallet";
 import { recordFraudEvent, sameNetwork } from "@/lib/admin/fraud";
@@ -44,9 +45,6 @@ export { normalizeReferralCode, makeReferralCode, readReferralCodeFrom, readCook
 
 export const DEFAULT_REWARD_PERCENT = 5;
 export const DEFAULT_REWARD_CAP_NGN = 2_000;
-
-/** A delivered order is one the customer actually received something for. */
-const QUALIFYING_ORDER_STATUSES = ["active", "delivered"] as const;
 
 export type ReferralRewardConfig = { percent: number; capNgn: number };
 
@@ -160,6 +158,17 @@ export type SettlementResult = { credited: number; pending: number; skipped: num
 export async function settleReferralRewards(options: { refereeId?: string } = {}): Promise<SettlementResult> {
   const result: SettlementResult = { credited: 0, pending: 0, skipped: 0, voided: 0 };
 
+  // Apply the same criteria before the batch limit and inside the transaction.
+  // An old invitation with no qualifying purchase must not starve newer ones.
+  const eligible = sql`${orders.status} IN ('active', 'delivered') AND ${orders.refundedAt} IS NULL
+    AND ${orders.service} <> 'esim' AND ${orders.providerCostNgn} > 0
+    AND ${orders.providerCostNgn} < ${orders.amount}
+    AND (${orders.service} <> 'numbers' OR (${orders.duration} <> ${SINGLE_NUMBER_WINDOW} AND coalesce(${orders.providerRequestId}, '') NOT LIKE 'sms6:%') OR NULLIF(trim(${orders.otpCode}), '') IS NOT NULL)
+    AND EXISTS (SELECT 1 FROM ${walletTransactions} WHERE ${walletTransactions.orderId} = ${orders.id}
+      AND ${walletTransactions.userId} = ${orders.userId} AND ${walletTransactions.type} = 'debit'
+      AND ${walletTransactions.amount} = ${orders.amount})
+    AND NOT EXISTS (SELECT 1 FROM ${walletTransactions} WHERE ${walletTransactions.orderId} = ${orders.id}
+      AND ${walletTransactions.type} = 'refund')`;
   const pendingRows = await db
     .select({
       id: referrals.id,
@@ -170,17 +179,36 @@ export async function settleReferralRewards(options: { refereeId?: string } = {}
     .where(
       options.refereeId
         ? and(eq(referrals.status, "pending"), eq(referrals.refereeId, options.refereeId))
-        : eq(referrals.status, "pending"),
+        : and(eq(referrals.status, "pending"), sql`EXISTS (SELECT 1 FROM ${orders}
+            WHERE ${orders.userId} = ${referrals.refereeId} AND ${eligible})`),
     )
     .orderBy(asc(referrals.createdAt))
     .limit(200);
 
   for (const row of pendingRows) {
-    // An invitation from your own network is not a referral: it is the cheapest
-    // way to pay yourself. Both accounts must have a signal to compare, so a
-    // missing one never blocks a genuine reward.
-    const selfNetwork = await sameNetwork(row.referrerId, row.refereeId).catch(() => false);
-    if (selfNetwork) {
+    // Carrier NAT and shared Wi-Fi are common. Only corroborate with an
+    // identical registered payout destination; never log bank details.
+    let selfNetwork = false;
+    let sharedPayout = false;
+    try {
+      selfNetwork = await sameNetwork(row.referrerId, row.refereeId);
+      if (selfNetwork) {
+        const destinations = await db.select({ user: bankAccounts.userId, bank: bankAccounts.bankCode,
+          number: bankAccounts.accountNumber }).from(bankAccounts).where(and(
+          inArray(bankAccounts.userId, [row.referrerId, row.refereeId]),
+          isNotNull(bankAccounts.recipientCode), ne(bankAccounts.recipientCode, ""),
+        ));
+        const registered = new Set(destinations.filter(d => d.user === row.referrerId)
+          .map(d => JSON.stringify([d.bank, d.number])));
+        sharedPayout = destinations.some(d => d.user === row.refereeId && d.bank && d.number &&
+          registered.has(JSON.stringify([d.bank, d.number])));
+      }
+    } catch {
+      // Retry an unavailable check rather than paying or voiding blindly.
+      result.skipped++;
+      continue;
+    }
+    if (sharedPayout) {
       const [voided] = await db
         .update(referrals)
         .set({ status: "void" })
@@ -192,7 +220,7 @@ export async function settleReferralRewards(options: { refereeId?: string } = {}
           userId: row.referrerId,
           kind: "referral_same_network",
           severity: "high",
-          reasons: ["the invited account was created from the same network as the inviter"],
+          reasons: ["Both accounts share a signup network and registered payout destination. Reward voided."],
           reference: row.id,
         });
       }
@@ -212,20 +240,14 @@ export async function settleReferralRewards(options: { refereeId?: string } = {}
         if (!current || current.status !== "pending") return 0;
 
         const [order] = await tx
-          .select({ id: orders.id, amount: orders.amount })
+          .select({ id: orders.id, amount: orders.amount, cost: orders.providerCostNgn })
           .from(orders)
-          .where(
-            and(
-              eq(orders.userId, row.refereeId),
-              inArray(orders.status, [...QUALIFYING_ORDER_STATUSES]),
-              isNull(orders.refundedAt),
-            ),
-          )
-          .orderBy(asc(orders.createdAt))
-          .limit(1);
+          .where(and(eq(orders.userId, row.refereeId), eligible))
+          .orderBy(asc(orders.createdAt), asc(orders.id))
+          .limit(1).for("update");
         if (!order) return 0;
 
-        const reward = referralRewardFor(order.amount);
+        const reward = Math.min(referralRewardFor(order.amount), order.amount - order.cost);
         if (reward <= 0) return 0;
 
         const rewardReference = `REFL-${row.id.replace(/-/g, "").slice(0, 20).toUpperCase()}`;
@@ -258,7 +280,14 @@ export async function settleReferralRewards(options: { refereeId?: string } = {}
       continue;
     }
 
-    if (credited > 0) result.credited += 1;
+    if (credited > 0) {
+      result.credited += 1;
+      // Only the winning transaction records this, never every pending sweep.
+      if (selfNetwork) await recordFraudEvent({
+        userId: row.referrerId, kind: "referral_same_network", severity: "warn", reference: row.id,
+        reasons: ["Shared signup network alone; reward credited. Shared IPs do not establish self-referral."],
+      });
+    }
     else result.pending += 1;
   }
 

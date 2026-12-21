@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 
 import { AssistantPresence, type PresenceState } from "@/components/support/AssistantPresence";
 import { SupportStatusPill } from "@/components/support/SupportStatusPill";
@@ -189,7 +190,7 @@ export function SupportChat({
     const text = draft.trim();
     if (sending || text.length < 2) return;
 
-    const optimistic = localMessage("customer", text);
+    const optimistic = { ...localMessage("customer", text), pending: true };
     setMessages((current) => [...current, optimistic]);
     setDraft("");
     setError(null);
@@ -208,6 +209,7 @@ export function SupportChat({
       const data = (await response.json().catch(() => ({}))) as Reply;
 
       if (!response.ok || !data.ok) {
+        if (data.status === "closed") setStatus("closed");
         throw new Error(data.error ?? "That did not send. Please try again.");
       }
 
@@ -231,6 +233,7 @@ export function SupportChat({
                 "system",
                 data.status === "escalated"
                   ? "This is with a person now. They have everything the assistant checked."
+                  : data.status === "closed" ? "Your message was saved, but this conversation has since been closed."
                   : "Saved. A person will reply in this thread.",
               ),
             ];
@@ -239,11 +242,11 @@ export function SupportChat({
       if (typeof data.status === "string") setStatus(data.status);
       if (data.status === "escalated") setEscalated(true);
     } catch (failure) {
-      // Nothing was recorded, so take the optimistic bubble back and put the text
-      // where it was: losing a complaint to a network blip is worse than a retry.
+      // A network failure can happen after the server saved the message. Keep
+      // the draft, but do not claim the request definitely failed to save.
       setMessages((current) => current.filter((message) => message.id !== optimistic.id));
       setDraft(text);
-      setError(failure instanceof Error ? failure.message : "That did not send. Please try again.");
+      setError(failure instanceof TypeError ? "Connection interrupted. Your message may have been saved; check your conversations before sending it again." : failure instanceof Error ? failure.message : "Could not confirm your message. Check your conversations before sending it again.");
     } finally {
       setSending(false);
       setPresence("idle");
@@ -275,7 +278,8 @@ export function SupportChat({
     }
   }, [ticketId, escalating, escalated]);
 
-  const showGreeting = messages.length === 0 && !closed;
+  const isClosed = closed || status === "closed";
+  const showGreeting = messages.length === 0 && !isClosed;
 
   return (
     <div className="grid gap-3">
@@ -308,7 +312,7 @@ export function SupportChat({
               <p className="mt-1.5 text-[0.875rem] leading-relaxed text-ink-2">
                 {compact
                   ? "Tell us what happened. The assistant can check your account or connect you with a person."
-                  : "Describe it the way you would to a person. I read your account and can settle most problems without waiting — and when I cannot, I say so and a person takes over with the details already in hand."}
+                  : "Tell me what happened and include the order or payment reference if you have it. I can check your account and pass issues I cannot resolve to the support team. Never share passwords, card details or verification codes."}
               </p>
             </div>
           ) : null}
@@ -332,9 +336,9 @@ export function SupportChat({
           </p>
         ) : null}
 
-        {closed ? (
+        {isClosed ? (
           <p className="mt-3 rounded-xl border border-dashed border-line bg-cream/40 px-3 py-2 text-meta text-ink-3">
-            This conversation is closed. Start a new one and it opens a fresh thread.
+            This conversation is closed. <Link href="/dashboard/support" className="font-semibold text-lav-700 underline underline-offset-2">Start a new conversation</Link> if you need more help.
           </p>
         ) : (
           <form

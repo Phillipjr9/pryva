@@ -12,6 +12,8 @@ const signup = readFileSync("src/app/api/auth/signup/route.ts", "utf8");
 describe("disposable email addresses cannot create an account", () => {
   it("refuses the providers people actually reach for", () => {
     const blocked = [
+      "test@orcagator.com",
+      "test@sub.ORCAGATOR.COM.",
       "someone@mailinator.com",
       "someone@guerrillamail.com",
       "someone@10minutemail.com",

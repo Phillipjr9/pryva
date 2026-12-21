@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/db";
-import { orders, walletTransactions, giftCards } from "@/db/schema";
+import { orders, walletTransactions } from "@/db/schema";
 import { eq, and, or, ilike } from "drizzle-orm";
 import { requireAuthApi } from "@/lib/identity/auth";
 import { logger } from "@/lib/platform/logger";
@@ -9,7 +9,7 @@ import { accountReadRateLimiter, rateLimitRefusal } from "@/lib/platform/rate-li
 export const dynamic = "force-dynamic";
 
 /*
- * Search scans three user-owned tables with three leading-wildcard `ILIKE`s
+ * Search scans two user-owned tables with leading-wildcard `ILIKE`s
  * each. Nothing about that query can use an index, so it is the most expensive
  * read an ordinary account can ask for — and it is exactly what a search box
  * fires on every keystroke. A signed-in script with nothing but a free account
@@ -30,7 +30,7 @@ export async function GET(request: NextRequest) {
 
     const { searchParams } = request.nextUrl;
     const query = searchParams.get("q")?.trim();
-    const type = searchParams.get("type"); // orders, transactions, gift-cards, all
+    const type = searchParams.get("type"); // orders, transactions, all
 
     if (!query || query.length < 2) {
       return NextResponse.json({ error: "Search query must be at least 2 characters" }, { status: 400 });
@@ -93,36 +93,6 @@ export async function GET(request: NextRequest) {
         description: t.description,
         reference: t.reference,
         createdAt: t.createdAt,
-      }));
-    }
-
-    // Search gift cards
-    if (!type || type === "all" || type === "gift-cards") {
-      const userGiftCards = await db
-        .select()
-        .from(giftCards)
-        .where(
-          and(
-            or(
-              eq(giftCards.purchasedBy, user.id),
-              eq(giftCards.redeemedBy, user.id)
-            ),
-            or(
-              ilike(giftCards.code, searchQuery),
-              ilike(giftCards.recipientEmail, searchQuery),
-              ilike(giftCards.message, searchQuery)
-            )
-          )
-        )
-        .limit(20);
-
-      results.giftCards = userGiftCards.map((g: typeof giftCards.$inferSelect) => ({
-        id: g.id,
-        code: g.code,
-        amount: g.amount,
-        status: g.status,
-        recipientEmail: g.recipientEmail,
-        createdAt: g.createdAt,
       }));
     }
 

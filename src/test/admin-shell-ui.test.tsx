@@ -39,7 +39,8 @@ function shell() {
 describe("the rebuilt operator shell", () => {
   it("keeps every section reachable and marks the overview active", () => {
     const { container } = shell();
-    expect(container.querySelectorAll("#operator-sidebar .nav-link").length).toBe(25);
+    expect(container.querySelectorAll("#operator-sidebar .nav-link").length).toBe(26);
+    expect(screen.getByRole("link", { name: "Instructions" }).getAttribute("href")).toBe("/admin/instructions");
     expect(screen.getByRole("link", { name: "Dashboard" }).getAttribute("aria-current")).toBe("page");
     expect(screen.getByRole("link", { name: "Integrity checks" }).getAttribute("href")).toBe("/admin/integrity");
     expect(screen.getAllByRole("main")).toHaveLength(1);

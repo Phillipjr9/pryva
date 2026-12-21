@@ -1,9 +1,11 @@
+import { otpRoute } from "@/lib/services/numbers/otp-route";
 import "server-only";
 
 import { createHash } from "node:crypto";
 import {
   BitcallError,
   buyBitcallOtpActivation,
+  getBitcallOtpActivation,
   isAmbiguousBitcallOutcome,
   isBitcallConfigured,
   listBitcallOtpCountryEntries,
@@ -13,20 +15,15 @@ import {
 } from "@/lib/providers/bitcall";
 import { persistentDatabaseConfigured } from "@/lib/platform/database-config";
 import { readSupplierCatalogue, supplierCatalogueKey } from "@/lib/platform/supplier-catalogue-snapshot";
-import { buyFleexaSmsNumber, FleexaError, isFleexaConfigured, listFleexaSmsServices } from "@/lib/providers/fleexa";
+import { buyFleexaSms6, fleexaSms6Apps, FleexaError, isFleexaConfigured, listFleexaSmsServices } from "@/lib/providers/fleexa";
 import { logger } from "@/lib/platform/logger";
-import { supplierAmountToNgn, supplierAmountWithRates, supplierNgnRates } from "@/lib/payments/supplier-currency";
+import { otpAmountToNgn, supplierAmountWithRates, otpNgnRates } from "@/lib/payments/supplier-currency";
 import { EXPLORER_COUNTRIES } from "@/lib/content/explorer-countries";
 
 /**
  * Supplier catalog adapters for number verification.
  *
- * Bitcall is the sole supplier for new single-use OTP activations. Fleexa's SMS
- * listing and purchase adapter remain for historical diagnostics and separately
- * supported products, but neither catalog selection nor an ambiguous outcome may
- * route an OTP checkout to Fleexa. Operator reports can still compare both feeds.
- *
- * Checkout checks its selected Bitcall offer before spending and revalidates an
+ * Checkout uses a single configured route and revalidates the
  * app-specific selection against the live listing. A purchase with an ambiguous
  * response is never retried or substituted; `isAmbiguousOtpPurchase` errs toward
  * reconciliation when it cannot prove the provider refused the operation.
@@ -46,6 +43,7 @@ export type OtpOffer = {
   app: string | null;
   /** Naira cost per number. Null means "unknown", which cannot be sold. */
   costNgn: number | null;
+  pricingIssue?: "amount" | "currency" | "conversion";
   /** Numbers in stock, when the supplier reports it. */
   stock: number | null;
 };
@@ -55,6 +53,7 @@ export type BoughtNumber = {
   providerCostNgn: number | null;
   providerRequestId: string | null;
   number: string | null;
+  code?: string | null;
   app: string | null;
   /** Provider-reported expiry, when it gives one the caller can trust. */
   expiresAt: string | null;
@@ -163,7 +162,7 @@ function readableApp(value: string | null): string | null {
 /**
  * Within one supplier: in-stock first, then cheapest. A supplier's own rows are
  * interchangeable, so this is pure value ordering. Cross-provider comparisons
- * are retained for operator diagnostics only; single-use checkout is Bitcall-only.
+ * are retained for operator diagnostics only; checkout never combines providers.
  */
 function rankWithinSupplier(offers: OtpOffer[]): OtpOffer[] {
   const stocked = (offer: OtpOffer) => (offer.stock === null ? 1 : offer.stock > 0 ? 0 : 2);
@@ -176,7 +175,7 @@ function rankWithinSupplier(offers: OtpOffer[]): OtpOffer[] {
 
 /**
  * Cheapest first across suppliers for read-only diagnostics. Checkout does not
- * use this merged order: single-use OTP purchases resolve Bitcall offers only.
+ * use this merged order: single-use OTP purchases resolve one route only.
  * An offer whose cost is unknown sorts last because it cannot be sold — it may
  * still be listed in operator diagnostics as covered but unpriced.
  */
@@ -230,6 +229,13 @@ function mergeOtpOffer(existing: OtpOffer, next: OtpOffer): OtpOffer {
 
 async function fleexaOffers(country: string, regionName: string): Promise<OtpOffer[]> {
   if (!isFleexaConfigured()) return [];
+  if (otpRoute() === "fleexa") {
+    const rows = await fleexaSms6Apps(country);
+    return rows.flatMap(({ ref, name, costNgn, stock }) => {
+      const app = readableApp(name);
+      return app ? [{ supplier: "fleexa" as const, country, ref, app, costNgn, stock }] : [];
+    });
+  }
   const services = await listFleexaSmsServices();
   const offersByKey = new Map<string, OtpOffer>();
   for (const service of services) {
@@ -275,36 +281,24 @@ async function readLocalBitcallCountries(refresh: boolean): Promise<BitcallOtpCo
 }
 
 /** A shared cold read avoids re-fetching the country list for every destination. */
-function bitcallCountries(refresh: boolean): Promise<BitcallOtpCountryEntry[]> {
+export async function bitcallCountries(refresh: boolean): Promise<BitcallOtpCountryEntry[]> {
   if (!persistentDatabaseConfigured()) return readLocalBitcallCountries(refresh);
   const key = supplierCatalogueKey("bitcall-otp-countries", bitcallOtpIdentity());
   // Countries are a stable directory; they change slower than offers and are
   // needed for every country lookup. Share them so a cold instance does not
   // re-walk the whole directory per destination.
-  return (async () => {
-    try {
-      const snapshot = await readSupplierCatalogue(
-        key,
-        async () => {
-          const entries = await fetchBitcallCountriesRaw();
-          return { entries, fetchedAt: new Date().toISOString(), partial: false, degraded: null };
-        },
-        10 * 60_000,
-      );
-      // Populate local cache from shared so following local reads are consistent.
-      countryCache = { at: Date.parse(snapshot.fetchedAt), entries: snapshot.entries };
-      return snapshot.entries;
-    } catch (error) {
-      // Shared layer may be stale (returns previous stale snapshot) or throw
-      // SnapshotUnavailable. Fall back to local coalescing rather than failing
-      // the country, but never hide a funding refusal behind stale data.
-      if (error && typeof error === "object" && "code" in error && (error as { code?: string }).code === "23505") throw error;
-      // If shared returned stale snapshot, it is thrown as value with partial:true inside readSupplierCatalogue? Actually readSupplierCatalogue maps stale to partial:outage.
-      // That still reaches caller as successful snapshot (with partial). So this catch is only for true unavailability.
-      // Use local path which has its own stale-while-error behaviour (3x TTL window).
-      return readLocalBitcallCountries(refresh);
-    }
-  })();
+  // Never restart a failed shared crawl locally: that would bypass the
+  // cross-instance cooldown and issue a second call for each destination.
+  const snapshot = await readSupplierCatalogue(
+    key,
+    async () => {
+      const entries = await fetchBitcallCountriesRaw();
+      return { entries, fetchedAt: new Date().toISOString(), partial: false, degraded: null };
+    },
+    10 * 60_000,
+    5 * 60_000,
+  );
+  return snapshot.entries;
 }
 
 /** Recognize the provider's published ISO-like code, not an opaque offer ID. */
@@ -410,18 +404,24 @@ async function bitcallOffers(country: string, regionName: string, signal?: Abort
 
   // Bitcall settles in the account's reported currency. Unlike some other
   // suppliers, an absent currency is not evidence of USD and cannot be sold.
-  const rates = await supplierNgnRates([...seen.values()].flatMap(({ entry }) =>
+  const rates = await otpNgnRates([...seen.values()].flatMap(({ entry }) =>
     entry.currency && entry.price !== null && entry.price > 0 ? [entry.currency] : [],
   ));
-  const offers = [...seen.entries()].map(([ref, { app, entry }]) => ({
+  const offers = [...seen.entries()].map(([ref, { app, entry }]) => {
+    const costNgn = entry.currency && rates.get(entry.currency) != null
+      ? supplierAmountWithRates(entry.price, entry.currency, rates) : null;
+    const pricingIssue: OtpOffer["pricingIssue"] = entry.price === null || entry.price <= 0 ? "amount"
+      : !entry.currency ? "currency" : costNgn === null ? "conversion" : undefined;
+    return {
     supplier: "bitcall" as const,
     ref,
     country,
     app,
-    costNgn: entry.currency && rates.get(entry.currency) != null
-      ? supplierAmountWithRates(entry.price, entry.currency, rates) : null,
+    costNgn,
+    ...(pricingIssue ? { pricingIssue } : {}),
     stock: entry.availableCount,
-  }));
+    };
+  });
   return { offers, partial };
 }
 
@@ -547,22 +547,23 @@ export async function readOtpOffersForSupplier(
   country: string,
   regionName: string,
   budgetMs: number = CATALOGUE_BUDGET_MS,
-  refresh = false,
+  refresh: boolean | "checkout" = false,
 ): Promise<OtpOfferRead> {
   if (!otpSupplierConfigured(supplier)) return { offers: [], errorCode: "NOT_CONFIGURED" };
+  if (refresh === "checkout") return readLocalOtpOffersForSupplier(supplier, country, regionName, budgetMs, true);
   if (!persistentDatabaseConfigured()) return readLocalOtpOffersForSupplier(supplier, country, regionName, budgetMs, refresh);
 
   // Cross-instance shared catalogue: one supplier walk per country per
   // credential scope, not one per shopper per instance. A partial or failed
   // walk never replaces a good complete value — the previous snapshot stays
   // visible marked stale.
-  const sharedKey = supplierCatalogueKey(`bitcall-otp:${country.toLowerCase()}`, bitcallOtpIdentity());
+  const sharedKey = supplier === "fleexa" ? supplierCatalogueKey(`fleexa-sms6:${country.toLowerCase()}`, process.env.FLEEXA_API_KEY ?? "") : supplierCatalogueKey(`bitcall-otp:${country.toLowerCase()}`, bitcallOtpIdentity());
   try {
     const snapshot = await readSupplierCatalogue(
       sharedKey,
       async () => {
-        const offers = rankWithinSupplier(await withBudget((signal) => fetchOffers(supplier, country, regionName, signal, true), budgetMs));
-        return { offers, fetchedAt: new Date().toISOString(), partial: false, degraded: null };
+        const result = await withBudget((signal) => fetchOffers(supplier, country, regionName, signal, true), budgetMs);
+        return { offers: rankWithinSupplier(result.offers), fetchedAt: new Date().toISOString(), partial: result.partial, degraded: null };
       },
       5 * 60_000,
     );
@@ -652,30 +653,42 @@ export async function buyOtpNumber(
   offer: OtpOffer,
   onAccepted?: (providerRequestId: string) => Promise<void> | void,
 ): Promise<BoughtNumber> {
-  if (offer.supplier === "fleexa") {
-    const order = await buyFleexaSmsNumber({
-      // Pass the app when the catalogue named one: it is the difference between
-      // "a Nigerian number" and "a Nigerian number that works for WhatsApp".
-      app: offer.app ?? undefined,
-      country: offer.country,
-    });
-    return {
-      supplier: "fleexa",
-      providerCostNgn: order.priceNgn ?? offer.costNgn,
-      providerRequestId: order.requestId,
-      number: order.number,
-      app: offer.app,
-      expiresAt: order.expiresAt,
-    };
+  if (offer.supplier !== otpRoute()) throw new FleexaError("Route paused", 409, "SERVICE_UNAVAILABLE");
+  if (offer.supplier === "fleexa" && offer.ref.startsWith("sms6:")) {
+    const order = await buyFleexaSms6(offer.ref, onAccepted);
+    return { supplier: "fleexa", providerCostNgn: order.priceNgn ?? offer.costNgn, providerRequestId: order.requestId,
+      number: order.number, code: order.code, app: offer.app, expiresAt: order.expiresAt };
   }
+  if (offer.supplier === "fleexa") throw new FleexaError("Invalid SMS6 offer", 409, "INVALID_OTP_SELECTION");
 
-  const activation = await buyBitcallOtpActivation(offer.ref);
-  if (activation.activationId) await onAccepted?.(activation.activationId);
+  const receipt = await buyBitcallOtpActivation(offer.ref);
+  const id = receipt.activationId;
+  if (id) await onAccepted?.(id);
+  let activation = receipt;
+  // The paid POST can acknowledge allocation before the number is ready.
+  // Poll only its exact ID; never create another activation or guess from history.
+  const deadline = Date.now() + 6000;
+  for (const delay of [0, 500, 1000, 1500]) {
+    if (!id || activation.phoneNumber || ["expired", "cancelled", "refunded"].includes(activation.status)) break;
+    if (activation.serviceId && activation.serviceId !== offer.ref) break;
+    if (delay) await new Promise(resolve => setTimeout(resolve, delay));
+    const remaining = deadline - Date.now();
+    if (remaining <= 0) break;
+    const current = await getBitcallOtpActivation(id, AbortSignal.timeout(remaining));
+    if (current.activationId !== id) throw new Error("Mismatched activation receipt");
+    activation = current;
+  }
+  if ((activation.serviceId && activation.serviceId !== offer.ref) ||
+      ["expired", "cancelled", "refunded"].includes(activation.status)) {
+    throw new Error("Activation cannot be delivered");
+  }
+  const charge = activation.price != null ? activation : receipt;
   return {
     supplier: "bitcall",
-    providerCostNgn: activation.price !== null ? await supplierAmountToNgn(activation.price, activation.currency) : offer.costNgn,
+    providerCostNgn: charge.price != null ? await otpAmountToNgn(charge.price, charge.currency) : offer.costNgn,
     providerRequestId: activation.activationId,
     number: activation.phoneNumber,
+    code: activation.code ?? receipt.code ?? null,
     app: offer.app,
     // This gateway reports no expiry on the activation itself; the caller uses
     // its own delivery window instead of inventing one.
@@ -697,6 +710,7 @@ export function isAmbiguousOtpPurchase(error: unknown): boolean {
     // second supplier to try. The ambiguous cases are limited to missing
     // confirmation from a live provider call, not an explicit decline.
     const definitive = new Set([
+      "INSUFFICIENT_BALANCE",
       "NO_API_KEY",
       "INVALID_BASE_URL",
       "RATE_LIMIT_UNAVAILABLE",

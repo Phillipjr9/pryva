@@ -1,3 +1,6 @@
+import { accountReadRateLimiter, rateLimitRefusal } from "@/lib/platform/rate-limit";
+import { otpRoute } from "@/lib/services/numbers/otp-route";
+import { salesPaused, pausedResponse, numberLane } from "@/lib/services/sales-controls";
 import { randomUUID } from "node:crypto";
 import { and, desc, eq, sql } from "drizzle-orm";
 import { db } from "@/db";
@@ -94,6 +97,8 @@ async function placeClaimedNumberOrder(
   plan: Plan,
   requestId: string,
   otpOfferId?: string,
+  expectedPriceNgn?: unknown,
+  timing?: { sent?: number; acknowledged?: number; allocated?: number },
 ): Promise<Response> {
   const intent = fulfilmentIntent(plan.slug);
   if (!intent || (otpOfferId && intent.kind !== "sms")) {
@@ -112,6 +117,8 @@ async function placeClaimedNumberOrder(
     return receipt(existing, await currentBalance(userId), true);
   }
 
+  if (intent.kind === "sms" && otpRoute() === "fleexa" && !otpOfferId) return Response.json({ ok: false, error: "Choose an app in SMS OTP verification before buying." }, { status: 409 });
+  if (await salesPaused(numberLane(plan.slug))) return pausedResponse();
   // A courtesy read, not the spend guard: `reserveWallet` below is what actually
   // decides, under a row lock, whether this account can cover the plan. Asking
   // for `spendableBalance` here means the answer already excludes money held for
@@ -125,18 +132,22 @@ async function placeClaimedNumberOrder(
   if (otpOfferId) {
     let resolved: Awaited<ReturnType<typeof findOtpCheckoutOffer>>;
     try {
-      resolved = await findOtpCheckoutOffer(intent.country, otpOfferId, { refresh: true });
+      // Reuse the displayed SMS6 quote only for preflight. Fulfilment always
+      // fetches fresh stock, exact offer identity and price before supplier spend.
+      resolved = await findOtpCheckoutOffer(intent.country, otpOfferId, { refresh: otpRoute() !== "fleexa" });
     } catch {
       return Response.json({ ok: false, error: "The live service could not be confirmed. No order was created or charged.", safeToRetry: true }, { status: 503 });
     }
     const { listing, errorCode } = resolved;
-    if (errorCode || !listing || !listing.purchasable || listing.priceNgn !== plan.price) {
+    if (errorCode || !listing || !listing.purchasable || listing.priceNgn !== (expectedPriceNgn === undefined && !process.env.OTP_MARKUP_PERCENT?.trim() ? plan.price : expectedPriceNgn) || !Number.isSafeInteger(listing.priceNgn) || listing.priceNgn < plan.price) {
       return Response.json({
         ok: false,
         error: errorCode ? "The live service could not be confirmed. No order was created or charged." : "That app offer is no longer available at this price. No order was created or charged.",
         safeToRetry: true,
       }, { status: errorCode ? 503 : 409 });
     }
+    if (current < listing.priceNgn) return Response.json({ ok: false, error: "Top up your wallet to cover this offer." }, { status: 402 });
+    plan = { ...plan, price: listing.priceNgn };
     productName = listing.app;
   }
 
@@ -157,7 +168,7 @@ async function placeClaimedNumberOrder(
     duration: plan.duration,
     amount: plan.price,
     status: "review",
-    provider: intent.kind === "sms" ? ORDER_PROVIDERS.bitcall : ORDER_PROVIDERS.fleexa,
+    provider: intent.kind === "sms" ? ORDER_PROVIDERS[otpRoute()] : ORDER_PROVIDERS.fleexa,
     reconciliationNote: "Number order claimed before provider call; nothing has been charged.",
   }).onConflictDoNothing({ target: [orders.userId, orders.requestId] }).returning({ id: orders.id });
   if (claimed.length === 0) {
@@ -222,8 +233,14 @@ async function placeClaimedNumberOrder(
       if (!updated) throw new Error("Order claim is no longer available");
     });
     providerCallStarted = true;
+    if (timing) timing.sent = performance.now();
   };
+  let acceptedRef: string | undefined;
   const recordAccepted = async (providerRequestId: string) => {
+    // Acceptance outranks a later error, even if persisting the receipt fails.
+    if (acceptedRef !== undefined && acceptedRef !== providerRequestId) throw new Error("Conflicting purchase references");
+    acceptedRef = providerRequestId;
+    if (timing) timing.acknowledged = performance.now();
     const [updated] = await db.update(orders).set({
       providerRequestId,
       reconciliationNote: "Provider accepted the number; delivery and charge are pending review. Nothing has been charged.",
@@ -235,9 +252,11 @@ async function placeClaimedNumberOrder(
       otpOfferId, onOtpAttempt: markAttempt, onOtpAccepted: recordAccepted,
       onRentalAttempt: markAttempt, onRentalAccepted: recordAccepted,
     });
-    if (fulfilled.providerRequestId) await recordAccepted(fulfilled.providerRequestId);
+    if (timing && fulfilled.referenceCode) timing.allocated = performance.now();
+    if (acceptedRef !== undefined && acceptedRef !== fulfilled.providerRequestId) throw new Error("Inconsistent purchase receipt");
+    if (acceptedRef === undefined && fulfilled.providerRequestId) await recordAccepted(fulfilled.providerRequestId);
   } catch (error) {
-    const ambiguous = (providerCallStarted && (intent.kind !== "sms" || isAmbiguousOtpPurchase(error))) ||
+    const ambiguous = acceptedRef !== undefined || (providerCallStarted && (intent.kind !== "sms" || isAmbiguousOtpPurchase(error))) ||
       (error instanceof FleexaError && error.code === "AMBIGUOUS_PURCHASE");
     if (ambiguous) {
       // The provider may have bought the number. Keep the funds held (never
@@ -290,6 +309,7 @@ async function placeClaimedNumberOrder(
         providerRequestId: fulfilled.providerRequestId,
         referenceCode: fulfilled.referenceCode,
         otpCode: fulfilled.otpCode,
+        ...(fulfilled.otpCode ? { codeReceivedAt: new Date() } : {}),
         expiresAt: fulfilled.expiresAt,
         reconciliationNote: null,
       }).where(and(eq(orders.id, orderId), eq(orders.status, "review"))).returning({ id: orders.id });
@@ -354,6 +374,9 @@ export async function GET() {
   const user = await getCurrentUser();
   if (!user) return Response.json({ ok: false, error: "Unauthorized" }, { status: 401 });
 
+  const refusal = rateLimitRefusal(await accountReadRateLimiter(`orders-list:${user.id}`));
+  if (refusal) return refusal;
+
   const rows = await db
     .select()
     .from(orders)
@@ -378,6 +401,7 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
+  const started = performance.now();
   const begun = await beginPurchase<Record<string, unknown>>(request, {
     bucket: "order-create",
     maxBodyBytes: 2_048,
@@ -417,7 +441,21 @@ export async function POST(request: Request) {
       if (!fulfilmentIntent(plan.slug) || fulfilmentIntent(plan.slug)?.kind !== "sms") {
         return Response.json({ ok: false, error: "App-specific offers are only available for single-use numbers." }, { status: 400 });
       }
-      return await placeClaimedNumberOrder(user.id, plan, requestId, rawOtpOfferId);
+      const timing: { sent?: number; acknowledged?: number; allocated?: number } = {};
+      const response = await placeClaimedNumberOrder(user.id, plan, requestId, rawOtpOfferId, (body as { expectedPriceNgn?: unknown }).expectedPriceNgn, timing);
+      // Relative durations only. Acknowledgement can precede number delivery.
+      const end = performance.now();
+      const metrics = [`checkout;dur=${Math.round(end - started)}`];
+      if (timing.sent !== undefined) {
+        metrics.push(`preflight;dur=${Math.round(timing.sent - started)}`);
+        if (timing.acknowledged !== undefined) metrics.push(`ack;dur=${Math.round(timing.acknowledged - timing.sent)}`);
+        if (timing.allocated !== undefined) {
+          metrics.push(`allocation;dur=${Math.round(timing.allocated - timing.sent)}`);
+          metrics.push(`finalize;dur=${Math.round(end - timing.allocated)}`);
+        }
+      }
+      response.headers.set("Server-Timing", metrics.join(", "));
+      return response;
     }
 
     // Single numbers and rentals both claim before any supplier spend.

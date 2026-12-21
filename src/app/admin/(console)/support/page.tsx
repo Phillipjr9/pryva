@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { and, count, desc, eq, asc } from "drizzle-orm";
+import { count, desc, eq, asc, inArray } from "drizzle-orm";
 
 import { db } from "@/db";
 import { supportTickets, users } from "@/db/schema";
@@ -40,10 +40,10 @@ export default async function AdminSupportPage({
   await requireAdmin("/admin/support");
 
   const params = await searchParams;
-  const status = isSupportStatus(params.status) ? params.status : "";
+  const status = isSupportStatus(params.status) ? params.status : params.status === "all" ? "all" : "active";
   const leastSureFirst = params.sort === "confidence";
 
-  const where = status ? eq(supportTickets.status, status) : undefined;
+  const where = status === "active" ? inArray(supportTickets.status, ["open", "escalated", "waiting_on_customer"]) : isSupportStatus(status) ? eq(supportTickets.status, status) : undefined;
 
   const [rows, summary, [totalRow]] = await Promise.all([
     db
@@ -81,8 +81,7 @@ export default async function AdminSupportPage({
         <div>
           <h1 className="text-[1.5rem] font-semibold text-ink">Support queue</h1>
           <p className="mt-1 text-[0.875rem] text-ink-2">
-            The assistant answers every ticket first. These are the ones that need a person, plus everything it
-            handled so you can read what it did.
+            The assistant answers every ticket first. Active conversations appear first. Use the filters to review resolved or closed tickets.
           </p>
         </div>
         <Link
@@ -108,11 +107,11 @@ export default async function AdminSupportPage({
       </div>
 
       <div className="mt-4 flex flex-wrap gap-1.5">
-        <Link
-          href={filterHref({ sort: params.sort })}
-          className={`rounded-full px-3 py-1 text-micro font-semibold ${status === "" ? "bg-ink text-white" : "bg-white text-ink-2 ring-1 ring-line"}`}
-        >
-          All ({Number(totalRow?.total ?? 0)})
+        <Link href={filterHref({ sort: params.sort })} className={`rounded-full px-3 py-1 text-micro font-semibold ${status === "active" ? "bg-ink text-white" : "bg-white text-ink-2 ring-1 ring-line"}`}>
+          Active{status === "active" ? ` (${Number(totalRow?.total ?? 0)})` : ""}
+        </Link>
+        <Link href={filterHref({ status: "all", sort: params.sort })} className={`rounded-full px-3 py-1 text-micro font-semibold ${status === "all" ? "bg-ink text-white" : "bg-white text-ink-2 ring-1 ring-line"}`}>
+          All{status === "all" ? ` (${Number(totalRow?.total ?? 0)})` : ""}
         </Link>
         {SUPPORT_STATUSES.map((option) => (
           <Link

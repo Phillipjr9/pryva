@@ -12,27 +12,24 @@ export type ChatNotificationType = "new_message" | "chat_reply";
 export async function notifyUserOfChatReply(params: {
   userId: string;
   ticketId: string;
+  messageId: string;
   ticketSubject: string;
   actorName: string;
   actorRole: "admin" | "assistant";
 }) {
-  const title =
-    params.actorRole === "admin"
-      ? `Support team replied on “${params.ticketSubject}”`
-      : `Assistant replied on “${params.ticketSubject}”`;
-  const message =
-    params.actorRole === "admin"
-      ? `${params.actorName} sent you a reply. Open the conversation to read it.`
-      : `${params.actorName} answered your question. Open the conversation to read it.`;
+  const title = params.actorRole === "admin" ? "Support team replied" : "Assistant replied";
+  const message = "Open your support conversation to read the reply.";
 
   try {
     await db.insert(notifications).values({
       userId: params.userId,
       type: "chat_reply",
+      targetId: params.ticketId,
+      eventKey: `support:${params.messageId}`,
       title,
       message,
       read: 0,
-    });
+    }).onConflictDoNothing();
   } catch (error) {
     logger.error("Failed to create chat reply notification", {
       error,
@@ -49,6 +46,7 @@ export async function notifyUserOfChatReply(params: {
 export async function notifyAdminsOfNewMessage(params: {
   ticketId: string;
   ticketSubject: string;
+  messageId?: string;
   customerName: string;
   customerEmail: string;
 }) {
@@ -62,8 +60,8 @@ export async function notifyAdminsOfNewMessage(params: {
     return;
   }
 
-  const title = `New message on “${params.ticketSubject}”`;
-  const message = `${params.customerName} (${params.customerEmail}) sent a reply. Open the ticket to respond.`;
+  const title = "New support message";
+  const message = "Open the support ticket to review the message.";
 
   for (const email of adminEmails) {
     const [admin] = await db
@@ -77,10 +75,12 @@ export async function notifyAdminsOfNewMessage(params: {
       await db.insert(notifications).values({
         userId: admin.id,
         type: "new_message",
+        targetId: params.ticketId,
+        eventKey: params.messageId ? `customer:${params.messageId}` : null,
         title,
         message,
         read: 0,
-      });
+      }).onConflictDoNothing();
     } catch (error) {
       logger.error("Failed to create new-message notification", {
         error,

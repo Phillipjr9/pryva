@@ -4,7 +4,6 @@ import { isAccsZoneConfigured } from "@/lib/providers/accszone";
 import { isBitcallConfigured } from "@/lib/providers/bitcall";
 import { isBulkaccConfigured } from "@/lib/providers/bulkacc";
 import { isFleexaConfigured } from "@/lib/providers/fleexa";
-import { isFoxreloadConfigured } from "@/lib/providers/foxreload";
 import { isSmmPanelConfigured } from "@/lib/providers/smm-panel";
 import { isTempMailConfigured } from "@/lib/providers/tempmail";
 import { PROVIDER_IDS, type ProviderDescriptor, type ProviderId } from "@/lib/providers/types";
@@ -34,12 +33,6 @@ export const PROVIDERS: Record<ProviderId, ProviderDescriptor> = {
     label: "Number & eSIM gateway",
     configured: isBitcallConfigured,
     supplies: ["numbers", "esim"],
-  },
-  foxreload: {
-    id: "foxreload",
-    label: "Digital voucher supplier",
-    configured: isFoxreloadConfigured,
-    supplies: ["gift-cards"],
   },
   accszone: {
     id: "accszone",

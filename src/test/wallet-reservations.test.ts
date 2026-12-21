@@ -383,3 +383,115 @@ describe("the ledger stays explainable", () => {
     expect(entry).toMatchObject({ amount: 4_000, balanceAfter: 46_000 });
   });
 });
+
+describe("mobile wallet", () => {
+  const intent = { kind: "airtime" as const, phone: "08012345678", network: "01", amount: 500, totalNgn: 600 };
+  it.each(["capture", "release"] as const)("commits a linked hold and applies %s once", async action => {
+    const { mobileWallet } = await import("@/lib/services/data/mobile-wallet");
+    const wallet = mobileWallet(USER, randomUUID());
+    const quote = { intent, limits: { min: 100, max: 1000 }, costKobo: 50000, expiresAt: Date.now() + 60000 };
+    const attempts = await Promise.all([wallet.reserveOnce(quote), wallet.reserveOnce(quote)]);
+    expect(attempts.filter(Boolean)).toHaveLength(1);
+    const claim = attempts.find(Boolean)!;
+    expect(await account()).toMatchObject({ reserved: 600 });
+    const [order] = await database.select().from(schema.orders);
+    expect(JSON.stringify(order)).not.toContain(intent.phone);
+    expect((await database.select().from(schema.walletReservations))[0].orderId).toBe(order.id);
+    expect(await wallet.settleOnce({ ...claim, intent: { ...intent, network: "02" } }, action)).toBe(false);
+    expect(await wallet.settleOnce(claim, action)).toBe(true);
+    expect(await wallet.settleOnce(claim, action)).toBe(false);
+    expect(await account()).toMatchObject({ reserved: 0, balance: action === "capture" ? 49400 : 50000 });
+    expect(await database.select().from(schema.walletTransactions)).toHaveLength(action === "capture" ? 1 : 0);
+  });
+});
+
+it("recovers a timed-out data order by authenticated lookup without resubmission", async () => {
+  const { mobileWallet, recoverMobileOrder } = await import("@/lib/services/data/mobile-wallet");
+  const { startMobile } = await import("@/lib/services/data/mobile-orders");
+  const intent = { kind: "data" as const, phone: "08012345678", network: "01", product: "004", totalNgn: 600 };
+  const submit = vi.fn().mockRejectedValue(new Error("timeout"));
+  const lookup = vi.fn().mockResolvedValue(null);
+  expect(await startMobile(intent, { intent, costKobo: 50000, expiresAt: Date.now() + 60000 }, {
+    ...mobileWallet(USER, randomUUID()), submit, lookup,
+  })).toBe("review");
+  const [order] = await database.select().from(schema.orders);
+  const result = { requestId: order.reference, intent, payload: { statuscode: "200", orderstatus: "ORDER_COMPLETED" } };
+  lookup.mockResolvedValueOnce({ ...result, intent: { ...intent, phone: "08012345679" } }).mockResolvedValue(result);
+  expect(await recoverMobileOrder(order.id, lookup)).toBe("review");
+  expect(await account()).toMatchObject({ reserved: 600 });
+  expect(await recoverMobileOrder(order.id, lookup)).toBe("delivered");
+  expect(await recoverMobileOrder(order.id, lookup)).toBe("not_pending");
+  expect(submit).toHaveBeenCalledTimes(1);
+  expect(await account()).toMatchObject({ reserved: 0, balance: 49400 });
+});
+
+it("rotates old mobile holds without resubmission and keeps mismatches reserved", async () => {
+  const { mobileWallet } = await import("@/lib/services/data/mobile-wallet");
+  const { sweepMobileOrders } = await import("@/lib/services/data/mobile-recovery");
+  const intent = { kind: "data" as const, phone: "08012345678", network: "01", product: "004", totalNgn: 600 };
+  const fetcher = vi.fn(async (url: URL) => Response.json({ requestid: url.searchParams.get("RequestID"),
+    service: "data", mobilenetwork: "01", mobilenumber: intent.phone, dataplan: "004", statuscode: 200, orderstatus: "ORDER_COMPLETED" }));
+  vi.stubGlobal("fetch", fetcher);
+  vi.stubEnv("CLUBKONNECT_USER_ID", "fixture");
+  vi.stubEnv("CLUBKONNECT_API_KEY", "fixture");
+  vi.stubEnv("CLUBKONNECT_RECOVERY_ENABLED", "true");
+  try {
+    for (let i = 0; i < 5; i++) {
+      await mobileWallet(USER, randomUUID()).reserveOnce({ intent, costKobo: 50000, expiresAt: Date.now() + 60000 });
+    }
+    expect((await sweepMobileOrders()).detail).toContain("checked 0");
+    await pg.exec("update orders set created_at = now() - interval '10 minutes'");
+    vi.stubEnv("CLUBKONNECT_RECOVERY_ENABLED", "false");
+    await sweepMobileOrders();
+    expect(fetcher).not.toHaveBeenCalled();
+    vi.stubEnv("CLUBKONNECT_RECOVERY_ENABLED", "true");
+    fetcher.mockResolvedValueOnce(Response.json({ requestid: "wrong", statuscode: 200, orderstatus: "ORDER_COMPLETED" }));
+    expect(await sweepMobileOrders()).toEqual({ ok: false, detail: "checked 4, delivered 3, unresolved 1" });
+    expect((await sweepMobileOrders()).detail).toContain("checked 1, delivered 1");
+    expect((await sweepMobileOrders()).detail).toContain("checked 0");
+    expect(await account()).toMatchObject({ reserved: 600, balance: 47600 });
+    expect(fetcher.mock.calls.map(([url]) => url.pathname)).toEqual(Array(5).fill("/APIQueryV1.asp"));
+  } finally { vi.unstubAllGlobals(); vi.unstubAllEnvs(); }
+});
+
+describe("already-refunded hold recovery", () => {
+  async function refundedFixture(refundAmount = 9_800) {
+    const { reservationId } = (await reserve()) as { reservationId: string };
+    const orderId = randomUUID();
+    await database.insert(schema.orders).values({ id: orderId, reference: `PRY-${orderId.slice(0, 20)}`, userId: USER, service: "esim", productSlug: "test", productName: "Test", planLabel: "Test", region: "Test", duration: "Test", amount: 9_800, status: "refunded", provider: "simulated", refundedAt: new Date() });
+    await reservations.linkReservationToOrder({ reservationId, orderId });
+    await reservations.holdForReview({ reservationId, userId: USER, note: "review" });
+    await database.insert(schema.walletTransactions).values([
+      { userId: USER, orderId, type: "debit", amount: 9_800, balanceAfter: 40_200, description: "Purchase", reference: `PAY-${orderId.slice(0, 20)}` },
+      { userId: USER, orderId, type: "refund", amount: refundAmount, balanceAfter: 50_000, description: "Refund", reference: `RFD-${orderId.slice(0, 20)}` },
+    ]);
+    return orderId;
+  }
+  it("releases the matching hold once without creating another credit", async () => {
+    await refundedFixture();
+    const { releaseRefundedOrderHolds } = await import("@/lib/payments/refunded-hold-recovery");
+    expect(await releaseRefundedOrderHolds()).toBe(1);
+    expect(await releaseRefundedOrderHolds()).toBe(0);
+    expect(await account()).toEqual({ balance: 50_000, reserved: 0 });
+    expect((await holds())[0].status).toBe("released");
+    expect(await database.select().from(schema.walletTransactions)).toHaveLength(2);
+  });
+  it("rolls back a refund transaction if duplicate matching holds exist", async () => {
+    const orderId = await refundedFixture();
+    await database.insert(schema.walletReservations).values({ id: randomUUID(), userId: USER, requestId: randomUUID(), orderId, service: "esim", amount: 9_800, status: "held", fingerprint: "duplicate" });
+    const { closeMatchingRefundHold } = await import("@/lib/payments/refund-hold");
+    await expect(database.transaction(async tx => {
+      await tx.update(schema.users).set({ walletBalance: 59_800 }).where(eq(schema.users.id, USER));
+      await closeMatchingRefundHold({ tx, orderId, userId: USER, amount: 9_800 });
+    })).rejects.toThrow("Multiple matching order holds");
+    expect(await account()).toEqual({ balance: 50_000, reserved: 9_800 });
+    expect((await holds()).map(row => row.status).sort()).toEqual(["held", "review"]);
+  });
+
+  it("leaves a mismatched refund for review", async () => {
+    await refundedFixture(9_799);
+    const { releaseRefundedOrderHolds } = await import("@/lib/payments/refunded-hold-recovery");
+    expect(await releaseRefundedOrderHolds()).toBe(0);
+    expect(await account()).toEqual({ balance: 50_000, reserved: 9_800 });
+  });
+});

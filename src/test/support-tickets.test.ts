@@ -99,6 +99,43 @@ describe("the ticket itself", () => {
     expect((await tickets.getThread(ticket.id)).length).toBe(2);
   });
 
+  it("keeps a closed conversation read-only even for stale customer and assistant requests", async () => {
+    const { ticket } = await tickets.createTicket({ userId: USER, body: "my question" });
+    await tickets.setTicketState({ ticketId: ticket.id, status: "closed", adminId: OTHER });
+    await expect(tickets.addCustomerMessage({ ticket, userId: USER, body: "late message" })).rejects.toBeInstanceOf(tickets.TicketClosedError);
+    await expect(tickets.addAssistantMessage({ ticketId: ticket.id, body: "late answer", trace: "{}", status: "resolved", priority: "normal", category: "other", confidence: 1, escalated: false, resolved: true })).rejects.toBeInstanceOf(tickets.TicketClosedError);
+    const closed = await tickets.getTicket(ticket.id);
+    expect(closed?.status).toBe("closed");
+    expect(closed?.handledBy).toBe("admin");
+    expect(closed?.closedAt).toBeTruthy();
+    expect(await tickets.getThread(ticket.id)).toHaveLength(1);
+    await tickets.setTicketState({ ticketId: ticket.id, status: "open", adminId: OTHER });
+    await tickets.addCustomerMessage({ ticket: (await tickets.getTicket(ticket.id))!, userId: USER, body: "more help" });
+    expect((await tickets.getTicket(ticket.id))?.status).toBe("open");
+    expect(await tickets.getThread(ticket.id)).toHaveLength(2);
+  });
+
+  it("gives support recent account context without crossing accounts or exposing credentials", async () => {
+    const { getSupportContext } = await import("@/lib/support/support-context");
+    const [own, other] = await database.insert(schema.orders).values([
+      { userId: USER, reference: "PRY-OWN", service: "numbers", productSlug: "number", productName: "UK number", planLabel: "test", region: "UK", duration: "day", amount: 500, provider: "fleexa", otpCode: "123456", accounts: "secret credential" },
+      { userId: OTHER, reference: "PRY-OTHER", service: "numbers", productSlug: "number", productName: "Other number", planLabel: "test", region: "UK", duration: "day", amount: 700, provider: "fleexa" },
+    ]).returning();
+    await database.insert(paymentTopups).values([
+      { reference: "TOP-OWN", userId: USER, amount: 500, status: "pending" },
+      { reference: "TOP-OTHER", userId: OTHER, amount: 700, status: "pending" },
+    ]);
+    const context = await getSupportContext(USER, own.id, ["Need help with PRY-OWN and PRY-OTHER"]);
+    expect(context.account?.email).toBe("ada@example.com");
+    expect(context.linkedOrder?.reference).toBe("PRY-OWN");
+    expect(context.mentionedOrders.map(row => row.reference)).toEqual(["PRY-OWN"]);
+    expect(context.recentOrders.map(row => row.reference)).toEqual(["PRY-OWN"]);
+    expect(context.topUps.map(row => row.reference)).toEqual(["TOP-OWN"]);
+    expect(JSON.stringify(context)).not.toContain("123456");
+    expect(JSON.stringify(context)).not.toContain("secret credential");
+    expect((await getSupportContext(USER, other.id)).linkedOrder).toBeNull();
+  });
+
   it("alerts the admin inbox when a customer opens a support request", async () => {
     vi.stubEnv("RESEND_API_KEY", "test-key");
     vi.stubEnv("RESEND_FROM_EMAIL", "Pryva <hello@pryva.test>");
@@ -161,13 +198,13 @@ describe("the assistant against a real account", () => {
       },
     });
 
-    const { ticket } = await tickets.createTicket({ userId: USER, body: "I paid 5000 and my wallet is still empty" });
+    const { ticket } = await tickets.createTicket({ userId: USER, body: "I paid TOP-real-1 5000 and my wallet is still empty" });
     const result = await assistant.respondToTicket({
       ticketId: ticket.id,
       userId: USER,
       userEmail: "ada@example.com",
       userName: "Ada",
-      message: "I paid 5000 and my wallet is still empty",
+      message: "I paid TOP-real-1 5000 and my wallet is still empty",
     });
 
     expect(result.outcome).toBe("fixed");
@@ -196,7 +233,7 @@ describe("the assistant against a real account", () => {
       userId: USER,
       userEmail: "ada@example.com",
       userName: "Ada",
-      message: "I paid 5000 and my wallet is still empty",
+      message: "I paid TOP-real-1 5000 and my wallet is still empty",
     });
     expect(second.actions[0]?.status ?? "skipped").not.toBe("succeeded");
     const [still] = await database.select().from(users).where(eq(users.id, USER));
@@ -217,19 +254,32 @@ describe("the assistant against a real account", () => {
       },
     });
 
-    const { ticket } = await tickets.createTicket({ userId: USER, body: "my deposit has not arrived" });
+    const { ticket } = await tickets.createTicket({ userId: USER, body: "my deposit TOP-pending-2 has not arrived" });
     const result = await assistant.respondToTicket({
       ticketId: ticket.id,
       userId: USER,
       userEmail: "ada@example.com",
       userName: "Ada",
-      message: "my deposit has not arrived",
+      message: "my deposit TOP-pending-2 has not arrived",
     });
 
     expect(result.actions[0].status).toBe("skipped");
     const [account] = await database.select().from(users).where(eq(users.id, USER));
     expect(account.walletBalance).toBe(0);
     expect(await database.select().from(schema.walletTransactions)).toHaveLength(0);
+  }, 20_000);
+
+  it("uses the previous customer question when they reply with just a reference", async () => {
+    await database.insert(paymentTopups).values({ reference: "TOP-followup", userId: USER, amount: 2500, status: "pending" });
+    mocks.verifyPayment.mockResolvedValue({ status: true, data: { status: "pending", reference: "TOP-followup", currency: "NGN", amount: 250000, requested_amount: 250000, customer: { email: "ada@example.com" } } });
+    const { ticket } = await tickets.createTicket({ userId: USER, body: "my deposit has not arrived" });
+    const initial = await assistant.respondToTicket({ ticketId: ticket.id, userId: USER, userEmail: "ada@example.com", userName: "Ada", message: "my deposit has not arrived" });
+    expect(initial.outcome).toBe("escalated");
+    await tickets.addCustomerMessage({ ticket, userId: USER, body: "TOP-followup" });
+    const followup = await assistant.respondToTicket({ ticketId: ticket.id, userId: USER, userEmail: "ada@example.com", userName: "Ada", message: "TOP-followup" });
+    expect(followup.playbookId).toBe("deposit-missing");
+    expect(followup.actions[0]?.status).toBe("skipped");
+    expect(followup.outcome).toBe("escalated");
   }, 20_000);
 
   it("refuses another account's deposit even when it is asked to re-check one", async () => {
@@ -308,4 +358,27 @@ describe("the assistant against a real account", () => {
       expect(serialised).not.toContain(forbidden);
     }
   });
+});
+
+it("routes order disputes to humans once, without copying credentials or changing money", async () => {
+  const { reportOrder } = await import("@/lib/support/order-disputes");
+  const [order] = await database.insert(schema.orders).values({ userId: USER, reference: "MKT-TEST", service: "accounts",
+    productSlug: "example", productName: "Example", planLabel: "1", region: "Global", duration: "Instant", amount: 1000,
+    status: "delivered", provider: "accounts", accounts: "secret-value", warrantyUntil: new Date("2030-01-01") }).returning();
+  const input = { orderId: order.id, issue: "access", remedy: "replacement" };
+  expect(await reportOrder(OTHER, input)).toBeNull();
+  expect(await reportOrder(USER, { ...input, issue: "constructor" })).toBeNull();
+  const first = await reportOrder(USER, input);
+  expect(first?.created).toBe(true);
+  expect(await reportOrder(USER, input)).toMatchObject({ id: first!.id, created: false });
+  const ticket = await tickets.getTicketForUser(USER, first!.id);
+  expect(ticket).toMatchObject({ status: "escalated", orderId: order.id });
+  const thread = await tickets.getThread(first!.id);
+  expect(thread).toHaveLength(1);
+  expect(thread[0].body).toContain("2030-01-01");
+  expect(thread[0].body).not.toContain("secret-value");
+  await database.update(supportTickets).set({ status: "resolved" }).where(eq(supportTickets.id, first!.id));
+  expect(await reportOrder(USER, { ...input, remedy: "refund" })).toMatchObject({ id: first!.id });
+  expect(await tickets.getThread(first!.id)).toHaveLength(2);
+  expect(await database.select().from(schema.walletTransactions)).toHaveLength(0);
 });

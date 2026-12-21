@@ -9,7 +9,7 @@ export const metadata: Metadata = {
 
 const steps = [
   { number: "01", title: "Create an account", icon: Wallet, body: "Sign up with a name, email and password, or use an available sign-in option. Password signup does not currently verify email ownership." },
-  { number: "02", title: "Review the wallet", icon: Card, body: "Top up with Paystack by bank transfer or card. Your wallet is credited once the payment is confirmed, never before." },
+  { number: "02", title: "Review the wallet", icon: Card, body: "Top up at checkout. Your wallet is credited once the payment is confirmed, never before." },
   { number: "03", title: "Explore plans", icon: Sparkle, body: "Browse the catalog and review every price in Naira before you pay. Categories we cannot deliver reliably are marked unavailable." },
   { number: "04", title: "Keep your references", icon: Shield, body: "Check order and wallet history in the dashboard. If a delivery is uncertain, contact support with its reference before ordering again. Refunds are reviewed against the delivery outcome." },
 ];

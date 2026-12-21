@@ -1,6 +1,6 @@
 import "server-only";
 
-import { and, asc, eq, inArray, isNotNull } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, isNull } from "drizzle-orm";
 
 import { db } from "@/db";
 import { isVercelPreview } from "@/lib/platform/financial-environment";
@@ -134,7 +134,8 @@ export async function syncBoostOrderStatus(
     return NO_NEWS;
   }
 
-  const next = orderStatusForState(report.status);
+  const conflict = report.status === "completed" && report.remains !== null && report.remains > 0;
+  const next = conflict ? "review" : orderStatusForState(report.status);
   const result: BoostSyncResult = {
     synced: true,
     reportedState: report.status,
@@ -149,6 +150,8 @@ export async function syncBoostOrderStatus(
     const note =
       next !== "review" || order.reconciliationNote
         ? undefined
+        : conflict
+          ? `Completion conflicts with ${report.remains} units remaining. Verify delivery before refunding.`
         : report.status === "canceled"
           ? `Supplier reports the boost cancelled (${report.orderId}); no automatic refund was issued.`
           : `Supplier reports a partial delivery (${report.remains === null ? "unknown" : report.remains} units remaining); review before refunding.`;
@@ -160,13 +163,15 @@ export async function syncBoostOrderStatus(
       const [saved] = await db
         .update(orders)
         .set(note ? { status: next, reconciliationNote: note } : { status: next })
-        .where(and(eq(orders.id, order.id), inArray(orders.status, [...OPEN_STATUSES])))
+        .where(and(eq(orders.id, order.id), eq(orders.provider, BOOST_PROVIDER),
+          eq(orders.providerRequestId, panelOrderId), isNull(orders.refundedAt), inArray(orders.status, [...OPEN_STATUSES])))
         .returning({ id: orders.id });
-      if (!saved) return { ...result, status: null };
+      if (!saved) return { ...NO_NEWS, synced: true };
     } catch (error) {
       // The read still happened and is still worth showing; the write can be
       // repeated by the next viewer.
       console.error("[boosts] status write failed", error);
+      return NO_NEWS;
     }
   }
 

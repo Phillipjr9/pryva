@@ -1,3 +1,4 @@
+import { otpRoute } from "@/lib/services/numbers/otp-route";
 import "server-only";
 
 import { fulfilmentIntent } from "@/lib/services/fulfillment";
@@ -27,7 +28,7 @@ async function cheapestByCountry(countries: string[], regionNames: Map<string, s
       // No per-country deadline: a quote that arrives late still beats a list
       // sorted by nothing, and the catalogue read is cached across countries.
       const offers = await otpOffersForSupplier(
-        "bitcall",
+        otpRoute(),
         country,
         regionNames.get(country) ?? country,
       );
@@ -55,7 +56,7 @@ export async function orderNumberPlansByCheapestCost<T extends { slug: string; r
   plans: T[],
 ): Promise<T[]> {
   try {
-    if (!otpSupplierConfigured("bitcall")) return plans;
+    if (!otpSupplierConfigured(otpRoute())) return plans;
 
     const intents = new Map<string, string>();
     const regionNames = new Map<string, string>();

@@ -1,3 +1,4 @@
+import { accountReadRateLimiter, rateLimitRefusal } from "@/lib/platform/rate-limit";
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/db";
 import { withdrawals } from "@/db/schema";
@@ -16,6 +17,9 @@ export async function GET(request: NextRequest) {
     if (!user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
+
+    const refusal = rateLimitRefusal(await accountReadRateLimiter(`withdrawal-history:${user.id}`));
+    if (refusal) return refusal;
 
     const { searchParams } = new URL(request.url);
     const pageText = searchParams.get("page") ?? "1";

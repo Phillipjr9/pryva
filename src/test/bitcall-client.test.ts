@@ -101,6 +101,7 @@ describe("gateway configuration", () => {
     // A wrong secret is indistinguishable from a revoked key or a disallowed IP
     // once the gateway answers, so the shape is checked locally first.
     vi.stubEnv("BITCALL_API_SECRET", "too-short");
+    expect(isBitcallConfigured()).toBe(false);
     const error = await listBitcallEsimPlans().catch((caught: unknown) => caught) as BitcallError;
     expect(error.code).toBe("MALFORMED_SECRET");
     expect(fetchMock).not.toHaveBeenCalled();
@@ -308,24 +309,30 @@ describe("gateway transport", () => {
 });
 
 describe("account balance", () => {
+  it.each([0, 12])("does not adjust available funds for %s held", async reserved => {
+    const send = vi.fn(async () => json({ balance: 42.5, currency: "EUR", reserved }));
+    vi.stubGlobal("fetch", send);
+    expect(await getBitcallBalance()).toEqual({ balance: 42.5, currency: "EUR", reserved });
+    expect(send).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ cache: "no-store" }));
+  });
   it("reads the balance every product is charged against, from the envelope or bare", async () => {
     const fetchMock = vi.fn().mockImplementation(() => json({ data: { balance: "177.69", currency: "eur" } }));
     vi.stubGlobal("fetch", fetchMock);
-    expect(await getBitcallBalance()).toEqual({ balance: 177.69, currency: "EUR" });
+    expect(await getBitcallBalance()).toEqual({ reserved: null, balance: 177.69, currency: "EUR" });
     expect(lastCall(fetchMock).url.pathname).toBe("/v1/balance");
 
     vi.stubGlobal("fetch", vi.fn().mockImplementation(() => json({ balance: 12.5, currency: "USD" })));
-    expect(await getBitcallBalance()).toEqual({ balance: 12.5, currency: "USD" });
+    expect(await getBitcallBalance()).toEqual({ reserved: null, balance: 12.5, currency: "USD" });
   });
 
   it("reports an unusable currency as unknown rather than assuming one", async () => {
     // Which currency the gateway bills in decides whether a returned price needs
     // conversion, so a value that is not an ISO code must not be guessed at.
     vi.stubGlobal("fetch", vi.fn().mockImplementation(() => json({ data: { balance: 10, currency: "EURO" } })));
-    expect(await getBitcallBalance()).toEqual({ balance: 10, currency: null });
+    expect(await getBitcallBalance()).toEqual({ reserved: null, balance: 10, currency: null });
 
     vi.stubGlobal("fetch", vi.fn().mockImplementation(() => json({ data: {} })));
-    expect(await getBitcallBalance()).toEqual({ balance: null, currency: null });
+    expect(await getBitcallBalance()).toEqual({ reserved: null, balance: null, currency: null });
   });
 
   it("surfaces an insufficient balance as the gateway's own code", async () => {
@@ -1078,4 +1085,35 @@ describe("OTP activations", () => {
     expect(lastCall(fetchMock).url.pathname).toBe("/v1/otp/activations/a/cancel");
     expect((await getBitcallOtpActivation("a")).status).toBe("refunded");
   });
+});
+
+it("reads the settlement amount and currency together on activation receipts", async () => {
+  vi.stubGlobal("fetch", vi.fn(async () => json({ data: {
+    activationId: "act_1", status: "waiting", price: { amount: 0.42, currency: "EUR" },
+  } })));
+  expect(await getBitcallOtpActivation("act_1")).toMatchObject({ price: 0.42, currency: "EUR" });
+});
+
+it("keeps Bitcall pool prices and stock separate from service aggregates", async () => {
+  vi.stubGlobal("fetch", vi.fn(async () => json({
+    data: [{
+      name: "adidas", slug: "adidas", availableCount: 42780784,
+      price: { min: 0.336276, max: 52.29522, average: 5.820161, currency: "EUR" },
+      pools: [
+        { serviceId: "ALPHA-46-adidas", price: { amount: 0.336276, currency: "EUR" }, availableCount: 9999 },
+        { serviceId: "ALPHA-229-adidas", price: { amount: 1.345104, currency: "EUR" }, availableCount: 5851 },
+      ],
+    }],
+    meta: { page: 1, pageSize: 50, total: 1, totalPages: 1, hasNext: false },
+  })));
+  const [service] = await listBitcallOtpServices({ pageSize: 50 });
+  expect(service.offers).toMatchObject([
+    { serviceId: "ALPHA-46-adidas", price: 0.336276, currency: "EUR", availableCount: 9999 },
+    { serviceId: "ALPHA-229-adidas", price: 1.345104, currency: "EUR", availableCount: 5851 },
+  ]);
+});
+
+it("rejects another activation's code or terminal status", async () => {
+  vi.stubGlobal("fetch", vi.fn(async () => json({ data: { activationId: "other", status: "received", code: "123456" } })));
+  await expect(getBitcallOtpActivation("expected")).rejects.toMatchObject({ code: "SERVICE_RESPONSE_INVALID" });
 });

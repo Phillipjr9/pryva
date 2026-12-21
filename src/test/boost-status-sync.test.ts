@@ -108,6 +108,12 @@ describe("reading one order back", () => {
     expect(writes).toEqual([{ status: "delivered" }]);
   });
 
+  it("does not settle a completion with outstanding units", async () => {
+    vi.mocked(getSmmOrderStatus).mockResolvedValue(report({ status: "completed", remains: 43 }));
+    expect((await syncBoostOrderStatus(boostOrder)).status).toBe("review");
+    expect(writes[0].reconciliationNote).toMatch(/43 units remaining/);
+  });
+
   it("explains a cancellation for the operator without refunding by itself", async () => {
     vi.mocked(getSmmOrderStatus).mockResolvedValue(report({ status: "canceled" }));
     const result = await syncBoostOrderStatus(boostOrder);

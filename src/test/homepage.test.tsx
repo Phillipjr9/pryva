@@ -19,20 +19,17 @@ describe("homepage structure", () => {
     expect(html).toContain("without the friction");
   });
 
-  it("renders all eight services, not the old four", () => {
+  it("shows the published services and omits hidden ones", () => {
     for (const name of [
       "Virtual Numbers",
       "eSIM",
       "Residential Proxies",
       "Email OTP",
       "Digital Accounts",
-      "Data Plans",
-      "Bulk Orders",
-      "Scheduled Purchases",
     ]) {
       expect(html).toContain(name);
     }
-    expect(html).not.toContain("Four services");
+    for (const hidden of ["Data Plans", "Bulk Orders", "Scheduled Purchases"]) expect(html).not.toContain(hidden);
   });
 
   /**
@@ -51,9 +48,7 @@ describe("homepage structure", () => {
 
   it("never sends a signed-out visitor straight at a dashboard route", () => {
     expect(html).not.toContain('href="/dashboard');
-    // Dashboard-only services go through sign-in and come back to the right page.
-    expect(html).toContain("/login?next=%2Fdashboard%2Fdata");
-    expect(html).toContain("In your dashboard");
+    expect(html).not.toContain("/login?next=%2Fdashboard%2Fdata");
   });
 
   it("does not advertise unavailable subscription sample prices", () => {
@@ -77,7 +72,7 @@ describe("homepage structure", () => {
 describe("homepage promises", () => {
   it("prices the page from the live catalogue, not from typed-in numbers", () => {
     expect(html).toContain("₦1,058"); // Nigeria number
-    expect(html).toContain("Wallet top-ups from ₦1");
+    expect(html).toContain("Wallet top-ups from ₦100");
   });
 
   /**
@@ -111,9 +106,10 @@ describe("homepage promises", () => {
     expect(html).not.toContain("auto-refund is the part");
   });
 
-  it("describes refund review and payment reassurance", () => {
-    expect(html).toContain("Refund review");
-    expect(html).toContain("Payments via Paystack");
+  it("keeps checkout wording neutral and links to the refund policy", () => {
+    expect(html).not.toContain("Refund review:");
+    expect(html).not.toContain("Paystack");
+    expect(html).toContain("Secure checkout");
     expect(html).toContain('href="/refund-policy"');
   });
 });
@@ -138,7 +134,7 @@ describe("homepage SEO and navigation", () => {
   it("reports configured ordering paths without promising live stock or delivery", () => {
     const numbers = plansFor("numbers");
     const configured = numbers.filter((plan) => isNumberPlanOrderingConfigured(plan.slug)).length;
-    expect(html).toContain(configured ? `Ordering configured · ${configured} of ${numbers.length} plans` : "Ordering unavailable");
+    expect(html).toContain(configured ? `${configured} of ${numbers.length} plans set up` : "Ordering unavailable");
     expect(html).not.toContain(`Automatic · ${configured} of ${numbers.length} plans`);
   });
 
@@ -204,9 +200,6 @@ describe("homepage service list", () => {
       "Residential Proxies",
       "Email OTP",
       "Digital Accounts",
-      "Data Plans",
-      "Bulk Orders",
-      "Scheduled Purchases",
     ];
 
     // The multi-platform accounts family uses its own category glyph rather

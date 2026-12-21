@@ -1,10 +1,16 @@
+import { MAX_ACCOUNT_QUANTITY as MAX_QUANTITY } from "@/lib/services/accounts/stock";
+import { safeUnitCount } from "@/lib/services/service-units";
+import { checkMargin, MARGIN_BLOCKED_MESSAGE } from "@/lib/services/margin-guard";
+import { salesPaused, pausedResponse } from "@/lib/services/sales-controls";
 import { afterPurchase, beginPurchase } from "@/lib/checkout/purchase";
+import { creditWalletInTx, makeReference } from "@/lib/payments/wallet";
 import { createHash } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { and, eq, gte, isNull, or, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { orders, users, walletTransactions } from "@/db/schema";
 import {
+  accountFundingMicros,
   getMarketplaceListing,
   MarketplaceError,
   purchaseMarketplaceListing,
@@ -13,8 +19,8 @@ import {
 import { isMarketplaceCheckoutConfigured } from "@/lib/services/accounts/marketplace-policy";
 import { isManualSlug } from "@/lib/services/accounts/manual-catalog";
 import { ACCOUNTS_PROVIDER } from "@/lib/services/order-providers";
-import { validatePromo } from "@/lib/providers/accszone";
-import { usdCents } from "@/lib/payments/supplier-money";
+import { AccsZoneError, validatePromo } from "@/lib/providers/accszone";
+import { usdCents, usdMicros } from "@/lib/payments/supplier-money";
 import { fulfilmentLabel } from "@/lib/services/warranty";
 import { applyPromoDiscount, priceMarketplaceListing } from "@/lib/services/accounts/marketplace-pricing";
 import { MIN_ORDER_NGN } from "@/lib/services/pricing";
@@ -24,7 +30,7 @@ import { formatNaira } from "@/lib/services/catalog";
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
-const MAX_QUANTITY = 50;
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 type Order = typeof orders.$inferSelect;
 
@@ -49,11 +55,15 @@ function pendingResponse(reference: string, id?: string) {
   }, { status: 202 });
 }
 
+function distinctCredentials(items: string[]) {
+  return new Set(items.map(item => item.trim())).size === items.length;
+}
+
 function existingResponse(order: Order, slug: string, quantity: number) {
   if (order.productSlug !== slug || order.planLabel !== `${quantity} × account`) {
     return NextResponse.json({ error: "This request ID belongs to a different purchase." }, { status: 409 });
   }
-  if (order.status === "refunded") {
+  if (order.refundedAt || order.status === "refunded") {
     return NextResponse.json({ error: "This order was refunded. Start a new purchase to try again.", order: { id: order.id, reference: order.reference } }, { status: 409 });
   }
   // A hand-sourced order in `processing` is not ambiguous — no supplier call was
@@ -72,7 +82,7 @@ function existingResponse(order: Order, slug: string, quantity: number) {
   if (order.status === "delivered" && order.accounts) {
     try {
       const accounts: unknown = JSON.parse(order.accounts);
-      if (Array.isArray(accounts) && accounts.length === quantity && accounts.every((item) => typeof item === "string" && item.trim())) {
+      if (Array.isArray(accounts) && accounts.length === quantity && accounts.every((item) => typeof item === "string" && item.trim() && item.trim() !== "********") && distinctCredentials(accounts)) {
         return NextResponse.json({ ok: true, order: { id: order.id, reference: order.reference }, listing: order.productName, quantity, accounts, totalNgn: order.amount });
       }
     } catch { /* An unreadable receipt requires review, not another purchase. */ }
@@ -97,7 +107,7 @@ async function markForReview(orderId: string, reference: string) {
  * than retried or automatically refunded. Live checkout is disabled by default.
  */
 export async function POST(request: NextRequest) {
-  const begun = await beginPurchase<{ slug?: unknown; quantity?: unknown; promoCode?: unknown; requestId?: unknown }>(
+  const begun = await beginPurchase<{ slug?: unknown; quantity?: unknown; promoCode?: unknown; expectedTotalNgn?: unknown; requestId?: unknown }>(
     request,
     {
       bucket: "accounts-purchase",
@@ -146,16 +156,21 @@ export async function POST(request: NextRequest) {
     return pendingResponse(reference);
   }
 
+  if (!Number.isSafeInteger(body.expectedTotalNgn) || Number(body.expectedTotalNgn) <= 0) {
+    return NextResponse.json({ error: "Reload to confirm the current total before paying." }, { status: 400 });
+  }
+
   if (isManual) {
     return NextResponse.json({ error: "This listing is no longer available. No payment was taken." }, { status: 410 });
   }
 
+  if (await salesPaused("accounts", slug.startsWith("p1:") ? "source:p1" : "source:p2")) return pausedResponse();
   let listing;
   let price;
   let appliedPromo: string | undefined;
   try {
     listing = await getMarketplaceListing(slug);
-    if (!listing.title.trim() || listing.title.length > 160 ||
+    if (listing.slug !== slug || !listing.title.trim() || listing.title.length > 160 ||
         usdCents(listing.priceUsd) <= 0 ||
         (listing.category?.length ?? 0) > 80 ||
         !Number.isSafeInteger(listing.minQuantity) || listing.minQuantity < 1 || listing.minQuantity > MAX_QUANTITY) {
@@ -170,13 +185,16 @@ export async function POST(request: NextRequest) {
     if (!listing.available) {
       return NextResponse.json({ error: "This item is not available right now." }, { status: 409 });
     }
+    if (!safeUnitCount(listing.maxQuantity) || listing.maxQuantity < listing.minQuantity) {
+      return NextResponse.json({ error: "Order limits could not be confirmed. No payment was taken." }, { status: 409 });
+    }
     if (quantity > listing.maxQuantity) {
       return NextResponse.json({
         error: `The most you can order at once is ${listing.maxQuantity}.`,
         maxQuantity: listing.maxQuantity,
       }, { status: 400 });
     }
-    if (listing.stock === null) {
+    if (safeUnitCount(listing.stock) === null) {
       return NextResponse.json({ error: "Stock could not be confirmed. Please try again later. No payment was taken." }, { status: 409 });
     }
     // A confirmed supplier count must cover the requested basket.
@@ -189,6 +207,7 @@ export async function POST(request: NextRequest) {
       categoryTitle: listing.category ?? undefined,
       subcategoryTitle: listing.subcategory ?? undefined,
     });
+    let requiredMicros = slug.startsWith("p2:") ? usdMicros(listing.priceUsd) * quantity : 0;
     if (promoCode) {
       // Only one source publishes a promo API. Refuse the code rather than
       // silently charging the undiscounted price a customer was shown.
@@ -201,9 +220,21 @@ export async function POST(request: NextRequest) {
         const discounted = applyPromoDiscount(price, promo.discount);
         if (discounted.totalNgn >= price.totalNgn) throw new Error("Promo unavailable");
         price = discounted;
+        requiredMicros -= usdMicros(promo.discount);
         appliedPromo = promoCode;
-      } catch {
+      } catch (error) {
+        if (error instanceof AccsZoneError && error.status === 429) {
+          const wait = error.retryAfterSeconds ?? 60;
+          return NextResponse.json({ error: `Promo checks are paused. Try again in ${wait} seconds. Your wallet was not charged.` },
+            { status: 429, headers: { "Retry-After": String(wait) } });
+        }
         return NextResponse.json({ error: "That promo is no longer available. Review your total before ordering." }, { status: 409 });
+      }
+    }
+    if (slug.startsWith("p2:")) {
+      const funds = await accountFundingMicros();
+      if (funds === null || !Number.isSafeInteger(requiredMicros) || requiredMicros < 0 || funds < requiredMicros) {
+        return NextResponse.json({ error: "This offer cannot be confirmed. Choose another listing or try later. No payment was taken." }, { status: 409 });
       }
     }
   } catch (error) {
@@ -215,6 +246,16 @@ export async function POST(request: NextRequest) {
   }
   if (price.totalNgn < MIN_ORDER_NGN) {
     return NextResponse.json({ error: `Minimum order is ${formatNaira(MIN_ORDER_NGN)}. Add a second unit or pick a bigger listing.`, minimumOrderNgn: MIN_ORDER_NGN, totalNgn: price.totalNgn }, { status: 400 });
+  }
+
+  // A display fallback is never a verified funding rate. Apply the floor
+  // after promotion validation, before the first debit or supplier purchase.
+  const cost = Math.ceil(price.exactCostNgn);
+  if (price.fxSource === "fallback" || !checkMargin(price.totalNgn, cost).ok) {
+    return NextResponse.json({ error: MARGIN_BLOCKED_MESSAGE }, { status: 409 });
+  }
+  if (body.expectedTotalNgn !== price.totalNgn) {
+    return NextResponse.json({ code: "price_changed", totalNgn: price.totalNgn, error: "Confirm the updated total before paying." }, { status: 409 });
   }
 
   let orderId: string;
@@ -293,8 +334,38 @@ export async function POST(request: NextRequest) {
       await markForReview(orderId, reference);
       return pendingResponse(reference, orderId);
     }
-    purchase = await purchaseMarketplaceListing({ listing, quantity, clientReference, promoCode: appliedPromo });
+    purchase = await purchaseMarketplaceListing({ listing, quantity, clientReference, promoCode: appliedPromo,
+      onOrderCreated: async referenceCode => {
+        const [saved] = await db.update(orders).set({ referenceCode })
+          .where(and(eq(orders.id, orderId), eq(orders.userId, user.id), eq(orders.productSlug, slug),
+            eq(orders.providerRequestId, clientReference), eq(orders.status, "processing"),
+            isNull(orders.refundedAt), isNull(orders.referenceCode))).returning({ id: orders.id });
+        if (!saved) throw new Error("Receipt checkpoint unavailable");
+      },
+    });
   } catch (error) {
+    if (slug.startsWith("p2:") && error instanceof MarketplaceError && error.confirmedRefusal && !error.ambiguous) {
+      try {
+        const reversed = await db.transaction(async (tx) => {
+          const [claimed] = await tx.update(orders).set({
+            status: "refunded", refundedAt: new Date(), reconciliationNote: `Purchase refused: ${error.code}. Wallet refunded.`,
+          }).where(and(eq(orders.id, orderId), eq(orders.userId, user.id), eq(orders.service, "accounts"),
+            eq(orders.providerRequestId, clientReference), eq(orders.status, "processing"), isNull(orders.refundedAt),
+            isNull(orders.accounts), isNull(orders.referenceCode))).returning({ amount: orders.amount });
+          if (!claimed) return false;
+          const [debit] = await tx.select({ id: walletTransactions.id }).from(walletTransactions).where(and(
+            eq(walletTransactions.orderId, orderId), eq(walletTransactions.userId, user.id),
+            eq(walletTransactions.type, "debit"), eq(walletTransactions.amount, claimed.amount),
+            eq(walletTransactions.reference, reference))).limit(1);
+          if (!debit) throw new Error("Missing matching debit");
+          await creditWalletInTx(tx, { userId: user.id, orderId, amount: claimed.amount, type: "refund",
+            description: "Account purchase declined · wallet refunded", reference: makeReference("RFB") });
+          return true;
+        });
+        if (reversed) return NextResponse.json({ refunded: true, order: { id: orderId, reference },
+          error: "This order could not be fulfilled. The full amount was returned to your wallet." }, { status: 409 });
+      } catch { logger.error("Marketplace reversal requires review", { reference }); }
+    }
     // An ambiguous outcome means the supplier may already have taken our money.
     // Hold the order for review: never retry, never auto-refund.
     logger.warn("Marketplace purchase requires reconciliation", {
@@ -309,15 +380,18 @@ export async function POST(request: NextRequest) {
   // Preserve partial credentials for support/customer review, but call delivery
   // complete only when the upstream receipt contains the requested quantity.
   const accounts = Array.isArray(purchase?.accounts)
-    ? purchase.accounts.filter((item): item is string => typeof item === "string" && Boolean(item.trim()))
+    ? purchase.accounts.filter((item): item is string => typeof item === "string" && Boolean(item.trim()) && item.trim() !== "********")
     : [];
   const supplierOrder = typeof purchase?.supplierOrder === "string" && purchase.supplierOrder.trim()
     ? purchase.supplierOrder.trim().slice(0, 160)
     : null;
-  const complete = accounts.length === quantity && supplierOrder !== null;
+  const complete = accounts.length === quantity && distinctCredentials(accounts) && supplierOrder !== null;
   try {
     const [saved] = await db.update(orders).set({
       status: complete ? "delivered" : "review", referenceCode: supplierOrder,
+      warrantyUntil: complete && Number.isSafeInteger(listing.warrantyDays) && listing.warrantyDays > 0 && listing.warrantyDays <= 365
+        ? new Date(Date.now() + listing.warrantyDays * 86_400_000) : null,
+      providerCostNgn: complete ? cost : null,
       accounts: accounts.length ? JSON.stringify(accounts) : null,
     }).where(and(eq(orders.id, orderId), eq(orders.status, "processing"), isNull(orders.refundedAt)))
       .returning({ id: orders.id });

@@ -3,6 +3,8 @@ import { PGlite } from "@electric-sql/pglite";
 import { drizzle, type PgliteDatabase } from "drizzle-orm/pglite";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+// Exercise the published service, independently of the launch defaults.
+vi.mock("@/lib/services/storefront", () => ({ storefrontHidden: async () => [] }));
 import * as schema from "@/db/schema";
 
 const mocks = vi.hoisted(() => ({ db: null as unknown, fulfill: vi.fn(), email: vi.fn() }));

@@ -7,10 +7,11 @@ import type { ServiceId } from "@/lib/services/registry";
  * and is therefore server-only) so the hub's client component can label a
  * category without pulling keys into the browser bundle.
  */
-export type ServiceState = "buy" | "preview" | "free" | "paused" | "unavailable";
+export type ServiceState = "demo" | "buy" | "preview" | "free" | "paused" | "unavailable";
 
 /** Customer-facing wording. Short enough for a badge, explicit enough to be true. */
 export const SERVICE_STATE_LABEL: Record<ServiceState, string> = {
+  demo: "Preview only",
   buy: "Ordering enabled",
   preview: "Catalogue only",
   free: "Free tool",
@@ -20,10 +21,11 @@ export const SERVICE_STATE_LABEL: Record<ServiceState, string> = {
 
 /** Where the state comes from, for the hub's summary line and the audit doc. */
 export const SERVICE_STATE_NOTE: Record<ServiceState, string> = {
-  buy: "ordering is configured; availability is checked for each listing",
+  demo: "this preview does not process orders",
+  buy: "ordering is set up; availability is checked for each listing",
   preview: "listings can be browsed; checkout is not open",
   free: "no payment involved",
-  paused: "the supplier is not connected yet",
+  paused: "new orders are temporarily on hold",
   unavailable: "no supplier integration exists yet",
 };
 
@@ -35,6 +37,7 @@ export const SERVICE_STATE_NOTE: Record<ServiceState, string> = {
  *   buy 0 → free 1 → paused 2 → preview 3 → unavailable 4
  */
 export const SERVICE_STATE_RANK: Record<ServiceState, number> = {
+  demo: 5,
   buy: 0,
   free: 1,
   paused: 2,
@@ -43,6 +46,7 @@ export const SERVICE_STATE_RANK: Record<ServiceState, number> = {
 };
 
 export const SERVICE_STATE_DOT: Record<ServiceState, string> = {
+  demo: "bg-slate-400",
   buy: "bg-emerald-500",
   preview: "bg-amber-400",
   free: "bg-indigo-400",
@@ -70,14 +74,22 @@ export function orderByReadiness<T extends { state: ServiceState }>(entries: T[]
 }
 
 /** A sentence for the hub: only the states that are actually present. */
-export function readinessSummary(entries: Array<{ state: ServiceState }>): string {
+export function readinessSummary(entries: Array<{ state: ServiceState }>, hideEnabled = false): string {
   if (entries.length === 0) return "";
+  if (entries.every(entry => entry.state === "demo")) return "Read-only preview. Browse services here; purchases and payments are disabled in this demo.";
   const counts = new Map<ServiceState, number>();
-  for (const entry of entries) counts.set(entry.state, (counts.get(entry.state) ?? 0) + 1);
-  const order: ServiceState[] = ["buy", "free", "paused", "preview", "unavailable"];
+  for (const entry of entries) {
+    if (!hideEnabled || entry.state !== "buy") counts.set(entry.state, (counts.get(entry.state) ?? 0) + 1);
+  }
+  const order: ServiceState[] = ["buy", "free", "paused", "preview", "unavailable", "demo"];
   const parts = order
     .map((state) => ({ state, count: counts.get(state) ?? 0 }))
     .filter(({ count }) => count > 0)
     .map(({ state, count }) => `${count} ${SERVICE_STATE_LABEL[state].toLowerCase()}`);
-  return `This deployment: ${parts.join(" · ")}.`;
+  return parts.length ? `This deployment: ${parts.join(" · ")}.` : "";
+}
+
+/** Customer views omit enabled-ordering counts but retain important availability warnings. */
+export function customerReadinessSummary(entries: Array<{ state: ServiceState }>): string {
+  return readinessSummary(entries, true);
 }

@@ -278,7 +278,7 @@ function planItems(country: ExplorerCountry): ExplorerItem[] {
       id: `plan-${plan.slug}`,
       category,
       name: plan.name,
-      description: plan.planLabel,
+      description: plan.duration || plan.planLabel,
       tag: categoryTag,
       artwork: { kind: "service", name: plan.service as "numbers" | "esim" | "proxies" | "email-otp" },
       source: "catalog",
@@ -301,13 +301,6 @@ function additionalItems(_country: ExplorerCountry): ExplorerItem[] {
       artwork: { kind: "digital-product", art: null }, source: "tool", coverage: "unconfirmed",
       stock: null, myUnits: null, price: null,
       action: { label: "Browse Call of Duty top-ups", href: "/dashboard/call-of-duty-mobile" },
-    },
-    {
-      id: "pryva-wallet-gifts", category: "gift-cards", name: "Pryva gift cards",
-      description: "Send or redeem Pryva wallet credit", tag: "Wallet gift card",
-      artwork: { kind: "service", name: "gift-cards" }, source: "tool", coverage: "not-country-specific",
-      stock: null, myUnits: null, price: null,
-      action: { label: "Send or redeem Pryva credit", href: "/dashboard/gift-cards" },
     },
     {
       // A free tool rather than a product, shaped like the order tools below for
@@ -405,6 +398,6 @@ export function filterExplorerItems(items: ExplorerItem[], category: ExplorerFil
     if (!query) return true;
     const categoryLabel = item.crossCategorySearch ? "" : categoryById.get(item.category)?.label ?? "";
     return [item.name, item.description, item.tag, item.platform ?? "", item.detail ?? "", item.searchTerms ?? "", categoryLabel]
-      .some((value) => value.toLocaleLowerCase().includes(query));
+      .some((value) => typeof value === "string" && value.toLocaleLowerCase().includes(query));
   });
 }

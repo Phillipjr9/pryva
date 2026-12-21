@@ -1,6 +1,7 @@
+import { digitalRetail } from "./retail";
 import "server-only";
 import { createHash } from "node:crypto";
-import { buildOrderItem, decimalUnits, formatDecimalUnits, type Product } from "./contract";
+import { buildOrderItem, decimalUnits, type Product } from "./contract";
 
 // Only individually reviewed, region-specific non-financial code SKUs may be
 // offered. This configuration is deliberately empty until an operator has
@@ -39,9 +40,5 @@ export function priceCode(product: Product, offer: CodeOffer, env: Record<string
   if (!item) return null;
   const wholesale = decimalUnits(item.totalPrice), fx = decimalUnits(env.FOXRELOAD_USD_NGN_RATE?.trim());
   if (wholesale === null || wholesale <= BigInt(0) || fx === null || fx <= BigInt(0)) return null;
-  const denominator = BigInt(10_000) * BigInt(10_000) * BigInt(100);
-  const numerator = wholesale * fx * BigInt(140);
-  const amount = (numerator + denominator - BigInt(1)) / denominator;
-  if (amount < BigInt(1) || amount > BigInt(2_147_483_647)) return null;
-  return { amount: Number(amount), wholesaleTotal: formatDecimalUnits(wholesale) };
+  return digitalRetail(product.id, wholesale, fx);
 }

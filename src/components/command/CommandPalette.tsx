@@ -2,18 +2,19 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Search } from "@/components/icons";
+export { CommandPaletteTrigger } from "./CommandPaletteTrigger";
 import { formatNaira } from "@/lib/services/catalog";
 
 interface Command {
   id: string;
   label: string;
   hint?: string;
-  group: "Navigate" | "Manage" | "Orders" | "Gift cards" | "Wallet activity";
+  group: "Navigate" | "Manage" | "Orders" | "Wallet activity";
   href: string;
 }
 
 interface CommandPaletteProps {
+  hidden?: string[];
   isOpen: boolean;
   onClose: () => void;
 }
@@ -25,9 +26,7 @@ const COMMANDS: Command[] = [
   { id: "wallet", label: "Wallet", group: "Navigate", href: "/dashboard/wallet" },
   { id: "accounts", label: "Digital accounts", group: "Navigate", href: "/dashboard/accounts" },
   { id: "digital", label: "Subscriptions", group: "Navigate", href: "/dashboard/services?category=subscriptions" },
-  { id: "data", label: "Data plans", group: "Navigate", href: "/dashboard/data" },
   { id: "gift-cards", label: "Gift cards", group: "Navigate", href: "/dashboard/services?category=gift-cards" },
-  { id: "pryva-gift-cards", label: "Pryva gift cards", group: "Manage", href: "/dashboard/gift-cards" },
   { id: "bulk", label: "Bulk orders", group: "Navigate", href: "/dashboard/bulk-orders" },
   { id: "scheduled", label: "Scheduled orders", group: "Navigate", href: "/dashboard/scheduled" },
   { id: "notifications", label: "Notifications", group: "Manage", href: "/dashboard/notifications" },
@@ -49,11 +48,11 @@ type Row = {
  * Dashboard command palette (⌘K / Ctrl+K).
  *
  * It used to hold eight hard-coded navigation entries while `/api/search` —
- * which searches this user's orders, wallet transactions and gift cards — had no
+ * which searches this user's orders and wallet transactions — had no
  * caller at all. Typing an order reference did nothing. Results now come from
  * that endpoint, with arrow-key navigation and a click-outside close.
  */
-export function CommandPalette({ isOpen, onClose }: CommandPaletteProps) {
+export function CommandPalette({ hidden = [], isOpen, onClose }: CommandPaletteProps) {
   const router = useRouter();
   const [search, setSearch] = useState("");
   const [rows, setRows] = useState<Row[]>([]);
@@ -102,9 +101,9 @@ export function CommandPalette({ isOpen, onClose }: CommandPaletteProps) {
 
   const matches = useMemo(() => {
     const needle = search.trim().toLowerCase();
-    const commands = COMMANDS.filter((command) => !needle || command.label.toLowerCase().includes(needle));
+    const commands = COMMANDS.filter(c => !hidden.includes(c.id === "digital" ? "subscriptions" : c.id)).filter((command) => !needle || command.label.toLowerCase().includes(needle));
     return [...commands.map((command) => ({ ...command, hint: command.hint ?? "" })), ...rows];
-  }, [search, rows]);
+  }, [search, rows, hidden]);
 
   // The highlighted row is derived, never synced in an effect: a shorter result
   // list simply clamps the index during render.
@@ -143,7 +142,6 @@ export function CommandPalette({ isOpen, onClose }: CommandPaletteProps) {
         results?: {
           orders?: Array<{ id: string; reference: string; productName: string; amount: number; status: string }>;
           transactions?: Array<{ id: string; type: string; amount: number; description: string; reference: string }>;
-          giftCards?: Array<{ id: string; code: string; amount: number; status: string }>;
         };
       };
       if (current !== requestId.current) return;
@@ -159,13 +157,6 @@ export function CommandPalette({ isOpen, onClose }: CommandPaletteProps) {
           hint: `${order.reference} · ${formatNaira(order.amount)} · ${order.status}`,
           group: "Orders" as const,
           href: `/dashboard/orders/${order.id}`,
-        })),
-        ...(data.results.giftCards ?? []).map((card) => ({
-          id: `gift-${card.id}`,
-          label: `Gift card ${card.code.slice(0, 4)}…`,
-          hint: `${formatNaira(card.amount)} · ${card.status}`,
-          group: "Gift cards" as const,
-          href: "/dashboard/gift-cards",
         })),
         ...(data.results.transactions ?? []).map((transaction) => ({
           id: `tx-${transaction.id}`,
@@ -271,7 +262,7 @@ export function CommandPalette({ isOpen, onClose }: CommandPaletteProps) {
               setSearch(event.target.value);
               setActive(0);
             }}
-            placeholder="Search orders, transactions, gift cards or jump to a page…"
+            placeholder="Search orders, transactions or jump to a page…"
             aria-label="Search the dashboard"
             className="min-w-0 flex-1 bg-transparent text-[0.9375rem] text-ink outline-none placeholder:text-ink-3"
           />
@@ -340,31 +331,5 @@ export function CommandPalette({ isOpen, onClose }: CommandPaletteProps) {
         </p>
       </div>
     </div>
-  );
-}
-
-export function CommandPaletteTrigger({ onClick }: { onClick: () => void }) {
-  useEffect(() => {
-    function handleKeyDown(event: KeyboardEvent) {
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
-        event.preventDefault();
-        onClick();
-      }
-    }
-
-    document.addEventListener("keydown", handleKeyDown);
-    return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [onClick]);
-
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-label="Search the dashboard"
-      className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-line bg-white/70 text-meta font-semibold text-ink-2 transition-colors hover:bg-white lg:h-auto lg:min-h-9 lg:w-auto lg:px-3 lg:py-2"
-    >
-      <Search className="h-5 w-5 lg:hidden" aria-hidden="true" />
-      <span className="hidden lg:inline">Search</span>
-    </button>
   );
 }

@@ -27,7 +27,7 @@ describe("overview service hub", () => {
 
   it("pins Social & Digital Accounts as a direct, clearly distinguished shortcut", () => {
     expect(overview).toContain('quickBuys.find((item) => item.category === "accounts")');
-    expect(overview).toContain('quickBuys.filter((item) => item.category !== "accounts")');
+    expect(overview).toContain('quickBuys.filter((item) => item.category !== "accounts" && !hidden.includes');
     expect(overview).toContain('href={accountShortcut.href}');
     expect(overview).toContain("separate from the free inbox");
   });
@@ -44,7 +44,7 @@ describe("overview service hub", () => {
     expect(shortcut.indexOf("separate from the free inbox")).toBeLessThan(shortcut.indexOf("{SERVICE_STATE_LABEL[accountState]}"));
     expect(shortcut).not.toContain("<ArrowRight");
     expect(shortcut).not.toContain("hidden min-[390px]:inline");
-    expect(shortcut).toContain("mt-2 inline-flex");
+    expect(shortcut).toContain("mt-1.5 inline-flex");
   });
 
   it("keeps quick actions balanced on a phone and stacks to one column on the wide sidebar", () => {

@@ -12,7 +12,7 @@ import { isoBase64URL } from "@simplewebauthn/server/helpers";
 import { db } from "@/db";
 import { users, webauthnChallenges, webauthnCredentials } from "@/db/schema";
 import { logger } from "@/lib/platform/logger";
-import { isLocalHost, publicOrigin } from "@/lib/platform/net";
+import { isLocalHost, publicOrigin, requestProto } from "@/lib/platform/net";
 
 /**
  * Passkeys, server side.
@@ -54,52 +54,71 @@ export const MAX_PASSKEYS_PER_ACCOUNT = 10;
 
 export type RelyingParty = { rpID: string; origin: string };
 
+/** Resolve the actual browser-facing origin, not a canonical link rewrite. */
+function requestOrigin(request: Request): string | null {
+  const host = request.headers.get("x-forwarded-host") ?? request.headers.get("host");
+  try {
+    if (!host) return new URL(request.url).origin;
+    // No URL syntax, whitespace or header lists in the forwarded host.
+    if (!/^[a-z0-9.:[\]-]+$/i.test(host)) return null;
+    const url = new URL(`${requestProto(request)}://${host}`);
+    if (url.username || url.password || url.pathname !== "/" || url.search || url.hash) return null;
+    return url.origin;
+  } catch { return null; }
+}
+
 /**
- * Which origin and RP ID this deployment signs for.
- *
- * `WEBAUTHN_ORIGIN` / `NEXT_PUBLIC_SITE_URL` pin it in a real deployment. With
- * nothing pinned the request's own origin is used, which is correct for local
- * development and for the preview — and is only accepted over HTTPS (or on
- * localhost, where browsers make an exception) because WebAuthn is defined as a
- * secure-context API and a passkey ceremony started from plain HTTP cannot work
- * anyway.
- *
- * `null` means "do not offer passkeys on this address". Routes turn that into a
- * 503 and the UI hides the button; that is a better answer than a button that
- * always fails.
+ * A WebAuthn response is bound to the exact browser origin. Canonical URLs are
+ * useful for links but cannot be substituted here, even for a preview domain.
+ * Allow the configured apex/www sibling, with the parent RP ID when valid, so
+ * existing apex passkeys can be used on www without changing the expected origin.
+ * An explicit WebAuthn origin remains an exact, authoritative restriction.
  */
 export function relyingPartyFor(request: Request, env: NodeJS.ProcessEnv = process.env): RelyingParty | null {
-  const explicitOrigin = env.WEBAUTHN_ORIGIN?.trim().replace(/\/+$/, "") || "";
-  // A pinned *passkey* origin is authoritative and must match what the browser
-  // reports. The general site URL is not: it is used here as a canonical
-  // fallback, so it goes through `publicOrigin` below and steps aside when the
-  // request already arrived on the canonical host. Reading it directly meant a
-  // site moved to its own domain still signed passkeys for the old one.
-  const origin = explicitOrigin || publicOrigin(request, env);
-
+  const actual = requestOrigin(request);
+  if (!actual) return null;
+  const explicit = env.WEBAUTHN_ORIGIN?.trim().replace(/\/+$/, "") || "";
   let parsed: URL;
+  let canonical: URL;
   try {
-    parsed = new URL(origin);
-  } catch {
-    return null;
+    parsed = new URL(actual);
+    canonical = new URL(explicit || publicOrigin(request, env));
+  } catch { return null; }
+  if (canonical.username || canonical.password || canonical.pathname !== "/" || canonical.search || canonical.hash) return null;
+  if (explicit && parsed.origin !== canonical.origin) return null;
+
+  if (!explicit && parsed.origin !== canonical.origin) {
+    const apex = (host: string) => host.toLowerCase().replace(/^www\./, "");
+    const sibling = parsed.protocol === canonical.protocol && parsed.port === canonical.port &&
+      apex(parsed.hostname) === apex(canonical.hostname) &&
+      (parsed.hostname.toLowerCase().startsWith("www.") || canonical.hostname.toLowerCase().startsWith("www."));
+    if (!sibling) return null;
   }
-  if (parsed.username || parsed.password || parsed.pathname !== "/" || parsed.search || parsed.hash) return null;
 
   const secure = parsed.protocol === "https:" || (parsed.protocol === "http:" && isLocalHost(parsed.host));
   if (!secure) return null;
-
   const pinnedRpId = env.WEBAUTHN_RP_ID?.trim();
-  const rpID = pinnedRpId || parsed.hostname;
-  // An RP ID must be a registrable domain suffix of the origin, or the browser
-  // rejects the ceremony. Checking it here turns a confusing browser error into
-  // an obvious configuration mistake.
-  if (!parsed.hostname.toLowerCase().endsWith(rpID.toLowerCase())) {
-    logger.error("WebAuthn RP ID does not match the configured origin", { rpID, origin });
+  const canonicalHost = canonical.hostname.toLowerCase();
+  const browserHost = parsed.hostname.toLowerCase();
+  const defaultRpId = browserHost === canonicalHost || browserHost.endsWith(`.${canonicalHost}`) ? canonicalHost : browserHost;
+  const rpID = (pinnedRpId || defaultRpId).toLowerCase();
+  if (!/^[a-z0-9.-]+$/i.test(rpID) || !(browserHost === rpID || browserHost.endsWith(`.${rpID}`))) {
+    logger.error("WebAuthn RP ID does not match the browser origin", { rpID, origin: parsed.origin });
     return null;
   }
-  if (!/^[a-z0-9.-]+$/i.test(rpID)) return null;
-
   return { rpID, origin: parsed.origin };
+}
+
+/** Used by server-rendered settings; validate before constructing a Request. */
+export function passkeysAvailableFromHeaders(headers: Headers, env: NodeJS.ProcessEnv = process.env): boolean {
+  const host = headers.get("x-forwarded-host") ?? headers.get("host") ?? "";
+  const proto = headers.get("x-forwarded-proto") ?? "https";
+  if (!/^[a-z0-9.:[\]-]+$/i.test(host) || !/^(https?|HTTPS?)$/.test(proto)) return false;
+  try {
+    return relyingPartyFor(new Request(`${proto.toLowerCase()}://${host}/`, {
+      headers: { host, "x-forwarded-host": host, "x-forwarded-proto": proto },
+    }), env) !== null;
+  } catch { return false; }
 }
 
 /** The relying party for a request, or a 503-shaped null when it is unavailable. */
@@ -293,7 +312,7 @@ export async function beginRegistration(input: {
       // possible, and user verification is required: a passkey that signs in
       // without proving the person is present is a possession factor, not a
       // replacement for the password.
-      residentKey: "preferred",
+      residentKey: "required",
       userVerification: "required",
     },
   });

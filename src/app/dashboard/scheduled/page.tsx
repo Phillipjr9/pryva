@@ -1,3 +1,5 @@
+import { storefrontHidden } from "@/lib/services/storefront";
+import { notFound as unavailablePage } from "next/navigation";
 import { ScheduledManager } from "./ScheduledManager";
 import { requireUser } from "@/lib/identity/auth";
 import { findPlan, plans } from "@/lib/services/catalog";
@@ -33,13 +35,16 @@ function isDue(status: string, nextRun: Date): boolean {
  *     nothing and simply stays due.
  */
 export default async function ScheduledOrdersPage() {
+  const excluded = await storefrontHidden();
   const user = await requireUser("/dashboard/scheduled");
   const schedules = await getUserScheduledOrders(user.id);
 
   // Only plans with a supplier path may recur; createScheduledOrder refuses the
   // rest, and this page must not offer what the route will reject.
+  const hidden = excluded.includes("scheduled");
+  if (hidden && !schedules.length) unavailablePage();
   const creatable = plans
-    .filter((plan) => fulfilmentIntent(plan.slug))
+    .filter((plan) => !excluded.includes(plan.slug.startsWith("rent-") ? "numbers" : "verification") && fulfilmentIntent(plan.slug))
     .map((plan) => ({
       slug: plan.slug,
       service: plan.service,
@@ -74,13 +79,13 @@ export default async function ScheduledOrdersPage() {
       <div>
         <ServiceTitle service="scheduled">Scheduled Purchases</ServiceTitle>
         <p className="mt-1 text-[0.875rem] text-ink-2">
-          Repeat a number plan automatically. We check your schedules once a night, buy the plan the
-          same way an order is bought, and charge after the purchase is accepted. Uncertain outcomes require review.
+          {hidden ? "New purchases are disabled. You can still pause or cancel existing schedules." : <>Repeat a number plan automatically. We check your schedules once a night, buy the plan the
+          same way an order is bought, and charge after the purchase is accepted. Uncertain outcomes require review.</>}
         </p>
       </div>
       <ScheduledManager
         rows={rows}
-        creatable={creatable}
+        creatable={hidden ? [] : creatable}
         balance={user.walletBalance}
       />
     </div>

@@ -1,3 +1,6 @@
+import { gmailSignupConflict } from "@/lib/identity/signup-conflict";
+import { approvedSignupEmail, SIGNUP_EMAIL_HINT } from "@/lib/identity/signup-email";
+import { registrationPaused } from "@/lib/services/sales-controls";
 import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { users } from "@/db/schema";
@@ -47,6 +50,7 @@ export async function POST(request: Request) {
 
     const limited = await checkAuthRateLimit(request, "signup");
     if (limited) return limited;
+    if (await registrationPaused()) return Response.json({ ok: false, error: "New registrations are temporarily paused. Please try again later." }, { status: 503 });
     // The honeypot. A real browser leaves this empty because no person can see
     // or tab to it. Answered with the same generic failure as any other bad
     // body so a bot cannot learn which field gave it away.
@@ -66,6 +70,7 @@ export async function POST(request: Request) {
     if (isDisposableEmailAddress(email)) {
       return Response.json({ ok: false, error: DISPOSABLE_EMAIL_ERROR }, { status: 400 });
     }
+    if (!approvedSignupEmail(email)) return Response.json({ ok: false, error: SIGNUP_EMAIL_HINT }, { status: 400 });
     if (isConfiguredAdminEmail(email) && !previewOperatorBootstrapEnabled()) {
       return Response.json({ ok: false, error: "This account cannot be created through public signup." }, { status: 403 });
     }
@@ -164,6 +169,7 @@ export async function POST(request: Request) {
     }
     return Response.json({ ok: true });
   } catch (error) {
+    if (gmailSignupConflict(error)) return Response.json({ ok: false, error: "An account already uses this Gmail inbox. Sign in with your original email address." }, { status: 409 });
     console.error("[auth] signup failed", error);
     return Response.json({ ok: false, error: "Something went wrong. Please try again." }, { status: 500 });
   }

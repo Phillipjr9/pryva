@@ -1,3 +1,4 @@
+import { otpRoute } from "@/lib/services/numbers/otp-route";
 import "server-only";
 
 import { SERVICES, type SaleRule, type ServiceId, type SupplierSource } from "@/lib/services/registry";
@@ -27,19 +28,19 @@ type Copy = (context: Context) => string;
 
 const DETAIL: Record<ServiceId, Copy> = {
   verification: ({ supplier }) =>
-    supplier("bitcall")
+    supplier(otpRoute())
       ? "Browse live app-specific number offers by destination. Each offer is checked again before purchase."
       : "Live app-specific offers are not connected, so verification orders cannot be placed.",
   social: ({ preview, supplier }) =>
     supplier("smm")
-      ? "Ordering is configured; check each boost for current price and availability."
+      ? "Ordering is set up; check each boost for current price and availability."
       : preview
         ? "Ordering is unavailable in this environment."
         : "The boosting panel is not connected, so nothing here can be ordered or charged.",
   numbers: ({ preview, supplier }) =>
     preview
       ? "Ordering is unavailable in this environment."
-      : supplier("bitcall")
+      : supplier(otpRoute())
         ? "Single-use OTP numbers are checked against live offers before purchase. Rentals remain on a separate catalogue."
         : "Single-use OTP ordering is not connected, so those plans cannot be bought.",
   esim: ({ preview, supplier }) =>
@@ -59,7 +60,7 @@ const DETAIL: Record<ServiceId, Copy> = {
       : "The temporary inbox is free and needs no order. Paid inbox durations are not mapped yet.",
   accounts: ({ preview, supplier }) =>
     supplier("marketplace")
-      ? "Ordering is configured; listings and availability are checked when browsing and at checkout."
+      ? "Ordering is set up; listings and availability are checked when browsing and at checkout."
       : preview
         ? "Ordering is unavailable in this environment."
         : "Marketplace ordering is not connected, so there are no available listings to buy.",
@@ -77,14 +78,6 @@ const DETAIL: Record<ServiceId, Copy> = {
         : "Bulk and scheduled tools need deliverable plans before they can place anything.",
 };
 
-/**
- * The verdict, from the sale rule alone.
- *
- * `preview` is the one state that is not about a supplier: the listings exist and
- * can be read, but there is no purchase path to open. A supplier-gated family is
- * `paused` — not `unavailable` — when the key is missing, because the catalogue
- * and the pricing are still real.
- */
 function stateFor(sale: SaleRule, context: Context): ServiceState {
   switch (sale.kind) {
     case "catalogue":
@@ -92,7 +85,7 @@ function stateFor(sale: SaleRule, context: Context): ServiceState {
     case "free":
       return context.preview ? "paused" : "free";
     case "supplier":
-      return context.supplier(sale.source) ? "buy" : "paused";
+      return context.supplier(sale.source) ? "buy" : "unavailable";
     case "none":
       return "unavailable";
   }
@@ -107,15 +100,16 @@ export function readServiceReadiness(): ServiceReadinessEntry[] {
     supplier: (source) => !preview && supplierConfigured(source),
   };
 
-  const entries: ServiceReadinessEntry[] = SERVICES.map((service) => ({
-    id: service.id,
-    label: service.label,
-    // Data and general subscriptions still have no full customer purchase path.
-    // Proxies are separately connected to the live Fleexa proxy API and rechecked at checkout.
-    state: service.id === "data" || service.id === "subscriptions"
-      ? "paused" : stateFor(service.sale, context),
-    detail: DETAIL[service.id](context),
-  }));
+  const entries = SERVICES.map<ServiceReadinessEntry>(({ id, label, sale }) => {
+    if (preview) return { id, label, state: "demo", detail: "This is a read-only preview. No purchases or payments can be made here." };
+    const detail = DETAIL[id](context);
+    if (id === "data" || id === "subscriptions") return { id, label, state: "preview", detail };
+    if (id === "verification" || id === "numbers" && otpRoute() === "fleexa") return { id, label, state: context.supplier(otpRoute()) ? "buy" : "unavailable", detail };
+    if (id === "numbers" && !context.supplier("bitcall") && context.supplier("fleexa")) {
+      return { id, label, state: "buy", detail: "Eligible rental plans can be ordered. Single-use numbers are not connected." };
+    }
+    return { id, label, state: stateFor(sale, context), detail };
+  });
 
   return orderByReadiness(entries);
 }

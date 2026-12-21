@@ -38,6 +38,8 @@ import type { ComponentProps } from "react";
 export const PER_REQUEST_ROUTES: ReadonlySet<string> = new Set([
   "/accounts",
   "/contact",
+  "/digital-services",
+  "/faq",
   "/esim",
   "/login",
   "/pricing",

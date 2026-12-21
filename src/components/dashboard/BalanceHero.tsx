@@ -1,3 +1,4 @@
+import { BalanceDisplay } from "./BalanceDisplay";
 import Link from "next/link";
 
 import { formatNaira } from "@/lib/services/catalog";
@@ -16,7 +17,7 @@ export function BalanceHero({
   return (
     <section
       aria-labelledby="balance-heading"
-      className={`${styles.card} relative isolate overflow-hidden rounded-[1.75rem] border border-ink bg-ink p-5 text-white sm:p-6`}
+      className={`${styles.card} relative isolate overflow-hidden rounded-[1.75rem] border border-ink bg-ink p-4 text-white sm:p-6`}
     >
       {/* A quiet reflection and bevel give the surface depth without motion. */}
       <div aria-hidden="true" className={styles.sheen} />
@@ -30,12 +31,12 @@ export function BalanceHero({
             </p>
             <h1
               id="balance-heading"
-              className="mt-2 break-words text-[clamp(1.65rem,9.5vw,2.2rem)] font-semibold leading-none tracking-tight tabular-nums sm:text-[2.75rem]"
+              className="break-words text-[clamp(1.375rem,7vw,1.75rem)] font-semibold leading-none tracking-tight tabular-nums sm:text-[2.75rem]"
             >
-              {formatNaira(balance)}
+              <BalanceDisplay amount={formatNaira(balance)} />
             </h1>
-            <p className="mt-2 text-meta text-white/70">
-              Hello {name} · your wallet and transaction history
+            <p className="text-meta text-white/70">
+              Hello {name}<span className="hidden sm:inline"> · your wallet and transaction history</span>
             </p>
           </div>
 
@@ -55,14 +56,14 @@ export function BalanceHero({
           </div>
         </div>
 
-        <div className="mt-5 flex flex-wrap items-end justify-between gap-4 border-t border-white/15 pt-4">
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-white/15 pt-2 sm:mt-5 sm:pt-4">
           <dl>
             <div className="flex items-center gap-3">
               <dt className="text-meta font-semibold text-white">
                 Active numbers
-                <span className="mt-0.5 block text-micro font-normal text-white/70">Current rentals</span>
+                <span className="mt-0.5 hidden sm:block text-micro font-normal text-white/70">Current rentals</span>
               </dt>
-              <dd className="order-first grid min-h-10 min-w-10 place-items-center rounded-xl border border-white/15 bg-white/10 px-2.5 text-[1rem] font-semibold tabular-nums text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.12)]">
+              <dd className="order-first grid min-h-8 min-w-8 sm:min-h-10 sm:min-w-10 place-items-center rounded-xl border border-white/15 bg-white/10 px-2.5 text-sm sm:text-base font-semibold tabular-nums text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.12)]">
                 {activeNumbers.toLocaleString("en-NG")}
               </dd>
             </div>
@@ -72,7 +73,7 @@ export function BalanceHero({
             href="/dashboard/wallet"
             className="inline-flex items-center gap-1 text-meta font-semibold text-white/80 hover:text-white"
           >
-            Full wallet and statement
+            <span className="hidden sm:inline">Full wallet and statement</span><span className="sm:hidden">Statement →</span>
           </Link>
         </div>
       </div>

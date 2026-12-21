@@ -35,7 +35,7 @@ describe("account catalogue discovery", () => {
     render(<AccountsBrowser purchaseEnabled />);
     await waitFor(() => expect(mock.mock.calls.some(([url]) => String(url).includes("inStock=true"))).toBe(true));
     fireEvent.click(await screen.findByRole("button", { name: /^Facebook$/ }));
-    await waitFor(() => expect(mock.mock.calls.some(([url]) => String(url).includes("search=Facebook") && String(url).includes("sort=total_price"))).toBe(true));
+    await waitFor(() => expect(mock.mock.calls.some(([url]) => String(url).includes("search=Facebook") && String(url).includes("sort=sort_key"))).toBe(true));
     fireEvent.click(screen.getByRole("checkbox", { name: "In stock only" }));
     await waitFor(() => {
       const urls = mock.mock.calls.map(([url]) => String(url)).filter((url) => url.includes("listings"));
@@ -138,4 +138,33 @@ describe("account catalogue discovery", () => {
     expect(screen.queryByText(/Stock checked at/)).toBeNull();
   });
 
+});
+it("offers featured searches even while both account feeds are loading", async () => {
+  const mock = vi.fn((_url: string) => new Promise<Response>(() => {}));
+  vi.stubGlobal("fetch", mock);
+  render(<AccountsBrowser purchaseEnabled />);
+  const shortcuts = screen.getByRole("region", { name: "Featured account searches" });
+  const group = within(shortcuts);
+  for (const [title, labels] of [
+    ["Email & voice", ["Gmail", "Google Voice", "Telegram", "WhatsApp", "Yahoo Mail", "Proton Mail", "Outlook"]],
+    ["Dating", ["Dating apps", "eHarmony", "Badoo", "Grindr"]],
+    ["Social media", ["Facebook", "Instagram", "Threads", "LinkedIn", "TikTok", "X / Twitter", "Reddit"]],
+  ] as const) {
+    fireEvent.click(group.getByRole("button", { name: title }));
+    for (const label of labels) expect(group.getByRole("button", { name: `Search ${label}` })).toBeTruthy();
+  }
+  fireEvent.click(within(shortcuts).getByRole("button", { name: "Search X / Twitter" }));
+  await waitFor(() => expect(mock.mock.calls.some(([url]) => url.includes("search=Twitter"))).toBe(true));
+});
+
+it("does not hide loaded inventory when category configuration arrives late", async () => {
+  let finish!: (value: ReturnType<typeof response>) => void;
+  const categories = new Promise<ReturnType<typeof response>>(resolve => { finish = resolve; });
+  vi.stubGlobal("fetch", async (url: string) => url.includes("categories") ? categories :
+    response({ configured: true, listings: [account("Instagram account")], meta: meta(1) }));
+  render(<AccountsBrowser purchaseEnabled />);
+  expect(await screen.findByText("Instagram account")).toBeTruthy();
+  finish(response({ configured: false }));
+  expect(await screen.findByText(/Category filters are unavailable/)).toBeTruthy();
+  expect(screen.getByText("Instagram account")).toBeTruthy();
 });

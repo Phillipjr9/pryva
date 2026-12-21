@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useState, useCallback, useId, useRef } from "react";
+import { notificationDestination } from "@/lib/notifications/destination";
 import Link from "next/link";
 
 import { Bell } from "@/components/icons";
@@ -8,6 +9,7 @@ import { Bell } from "@/components/icons";
 type Notification = {
   id: string;
   type: string;
+  targetId?: string | null;
   title: string;
   message: string;
   read: boolean;
@@ -15,6 +17,7 @@ type Notification = {
 };
 
 type Props = {
+  initialUnread?: number;
   /** How often to poll for new notifications, in ms. Default 30 seconds. */
   pollInterval?: number;
   /** Additional CSS classes for the bell button. */
@@ -54,9 +57,9 @@ const POLL_DEFAULT = 30_000;
  * and admin console operators (same endpoint, scoped to their admin session).
  * Clicking a notification marks it read and dismisses the pop-up item.
  */
-export function NotificationBell({ pollInterval = POLL_DEFAULT, className, iconOnly = false, textOnly = false, compactOnMobile = false, alignToHeader = false, viewAllHref }: Props) {
+export function NotificationBell({ initialUnread, pollInterval = POLL_DEFAULT, className, iconOnly = false, textOnly = false, compactOnMobile = false, alignToHeader = false, viewAllHref }: Props) {
   const [notifications, setNotifications] = useState<Notification[]>([]);
-  const [unreadCount, setUnreadCount] = useState(0);
+  const [unreadCount, setUnreadCount] = useState(initialUnread ?? 0);
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -65,7 +68,12 @@ export function NotificationBell({ pollInterval = POLL_DEFAULT, className, iconO
   const popoverRef = useRef<HTMLDivElement>(null);
   const popoverId = useId();
 
+  const fetching = useRef(false);
+  const badgeRequest = useRef<AbortController | null>(null);
   const fetchNotifications = useCallback(async () => {
+    if (fetching.current) return;
+    badgeRequest.current?.abort();
+    fetching.current = true;
     setLoading(true);
     try {
       const response = await fetch("/api/notifications?limit=20", {
@@ -81,6 +89,7 @@ export function NotificationBell({ pollInterval = POLL_DEFAULT, className, iconO
     } catch {
       // Silent: the bell stays empty until the next poll.
     } finally {
+      fetching.current = false;
       setLoading(false);
     }
   }, []);
@@ -89,12 +98,31 @@ export function NotificationBell({ pollInterval = POLL_DEFAULT, className, iconO
     // Polling for external data is a legitimate effect: the server is the
     // source of truth and this component re-syncs on a timer.
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    fetchNotifications();
-    pollRef.current = setInterval(fetchNotifications, pollInterval);
+    if (initialUnread === undefined) void fetchNotifications();
+    const poll = async () => {
+      if (document.hidden || fetching.current || badgeRequest.current) return;
+      if (initialUnread === undefined || popoverRef.current) return fetchNotifications();
+      const controller = new AbortController();
+      badgeRequest.current = controller;
+      try {
+        const response = await fetch("/api/notifications?view=badge", { signal: controller.signal, cache: "no-store" });
+        if (!response.ok) return;
+        const data = await response.json();
+        if (!controller.signal.aborted && Number.isSafeInteger(data.unreadCount)) setUnreadCount(data.unreadCount);
+      } catch {
+        // Keep the last known count until the next poll.
+      } finally {
+        if (badgeRequest.current === controller) badgeRequest.current = null;
+      }
+    };
+    document.addEventListener("visibilitychange", poll);
+    pollRef.current = setInterval(poll, pollInterval);
     return () => {
+      badgeRequest.current?.abort();
+      document.removeEventListener("visibilitychange", poll);
       if (pollRef.current) clearInterval(pollRef.current);
     };
-  }, [fetchNotifications, pollInterval]);
+  }, [fetchNotifications, pollInterval, initialUnread]);
 
   useLayoutEffect(() => {
     if (!open || !popoverRef.current) return;
@@ -155,11 +183,13 @@ export function NotificationBell({ pollInterval = POLL_DEFAULT, className, iconO
 
   const markRead = useCallback(async (id: string) => {
     try {
-      await fetch("/api/notifications/mark-read", {
+      const response = await fetch("/api/notifications/mark-read", {
+        keepalive: true,
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ notificationIds: [id] }),
       });
+      if (!response.ok) return;
       setNotifications((current) => current.map((n) => (n.id === id ? { ...n, read: true } : n)));
       setUnreadCount((current) => Math.max(0, current - 1));
     } catch {
@@ -182,7 +212,10 @@ export function NotificationBell({ pollInterval = POLL_DEFAULT, className, iconO
     }
   }, []);
 
-  const toggle = () => setOpen((current) => !current);
+  const toggle = () => {
+    if (!open && initialUnread !== undefined) void fetchNotifications();
+    setOpen(current => !current);
+  };
 
   return (
     <div ref={rootRef} className={`inline-block ${alignToHeader ? "static sm:relative" : "relative"}`}>
@@ -264,7 +297,9 @@ export function NotificationBell({ pollInterval = POLL_DEFAULT, className, iconO
                     key={notification.id}
                     type="button"
                     onClick={() => {
-                      void markRead(notification.id);
+                      const path = notificationDestination(notification);
+                      if (!notification.read) void markRead(notification.id);
+                      if (path) window.location.assign(path);
                     }}
                     className={`w-full text-left px-4 py-3 transition-colors ${
                       notification.read ? "bg-white text-ink-2" : "bg-lav-50/50 text-ink hover:bg-lav-100"
@@ -292,6 +327,7 @@ export function NotificationBell({ pollInterval = POLL_DEFAULT, className, iconO
                         </p>
                         <p className="mt-0.5 text-[0.8125rem] leading-relaxed text-ink-3 line-clamp-2">
                           {notification.message}
+                          {notificationDestination(notification) && <span className="ml-1 font-semibold text-lav-700">View →</span>}
                         </p>
                       </div>
                     </div>

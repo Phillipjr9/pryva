@@ -12,28 +12,28 @@ const item: ExplorerItem = {
   source: "live", coverage: "catalog-country", stock: 3, myUnits: null, price: 1000, action: null,
 };
 
-/**
- * The dashboard listing is text-only, so artwork metadata no longer decides what
- * a customer sees. What still matters is that a listing never becomes unusable
- * because of it: every state renders the same name, price and action, with no
- * image request at all — in particular no third-party favicon fetch.
- */
-describe("verification listings without artwork", () => {
-  it("renders an offer as text and requests no external image", () => {
+describe("verified listing artwork", () => {
+  it("renders the correct locally served mark and no third-party image request", () => {
     const { container } = render(<ServiceCard item={item} countryName="United States" />);
-    expect(container.querySelector("img")).toBeNull();
+    expect(container.querySelector("img")?.getAttribute("src")).toBe("/api/brand-icons/activision");
     expect(container.innerHTML).not.toContain("google.com/s2/favicons");
     expect(container.innerHTML).not.toContain("cdn.jsdelivr.net");
     expect(screen.getByRole("heading", { name: "Activision" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Purchasing locked" })).toBeTruthy();
   });
 
-  it("does not change with a bundled platform mark", () => {
+  it("uses the reviewed local logo for a social platform", () => {
     const socialItem: ExplorerItem = { ...item, category: "social", name: "Shopee Followers", artwork: { kind: "verified-brand-logo", slug: "social-shopee" } };
     const { container } = render(<ServiceCard item={socialItem} countryName="Nigeria" />);
-    expect(container.querySelector("img")).toBeNull();
-    expect(container.querySelector("svg")).toBeNull();
+    expect(container.querySelector("img")?.getAttribute("src")).toBe("/verification-logos/social-shopee.svg");
     expect(screen.getByRole("heading", { name: "Shopee Followers" })).toBeTruthy();
+  });
+
+  it("keeps a usable listing if its logo cannot be loaded", () => {
+    const { container } = render(<ServiceCard item={item} countryName="United States" />);
+    fireEvent.error(container.querySelector("img")!);
+    expect(container.querySelector("img")).toBeNull();
+    expect(screen.getByRole("heading", { name: "Activision" })).toBeTruthy();
   });
 
   it("keeps a reviewable card when the artwork changes between renders", () => {

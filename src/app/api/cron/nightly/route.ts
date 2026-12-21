@@ -1,6 +1,7 @@
+import { releaseRefundedOrderHolds } from "@/lib/payments/refunded-hold-recovery";
 import { isVercelPreview } from "@/lib/platform/financial-environment";
 import { timingSafeEqual } from "node:crypto";
-import { NextRequest, NextResponse } from "next/server";
+import { after, NextRequest, NextResponse } from "next/server";
 import { lagosDay, runDailyReconciliation } from "@/lib/payments/daily-reconciliation";
 import { processAutoRefunds } from "@/lib/services/auto-refund";
 import { expiredHolds } from "@/lib/payments/reservations";
@@ -105,6 +106,10 @@ async function handler(request: NextRequest) {
     if (isPreviewDatabase() || !walletEmailConfigured()) {
       return { ok: true, detail: "skipped: email worker not configured" };
     }
+    try {
+      const { queueExpiryReminders } = await import("@/lib/email/expiry-reminders");
+      await queueExpiryReminders();
+    } catch { logger.error("Expiry reminder scheduling failed"); }
     const counts = await dispatchWalletEmails();
     // `retry` and `review` are not failures of the run: the outbox owns them,
     // with its own lease and retry budget.
@@ -182,8 +187,9 @@ async function handler(request: NextRequest) {
   // settling them would charge for one nobody confirmed. Naming them is what
   // turns "a customer's money is stuck" into a fixable queue item.
   const holds = await runStep("wallet-holds", async () => {
+    const released = await releaseRefundedOrderHolds();
     const stale = await expiredHolds(25);
-    if (stale.length === 0) return { ok: true, detail: "no open holds past their window" };
+    if (stale.length === 0) return { ok: true, detail: `released ${released} already-refunded hold(s); no open holds past their window` };
     for (const hold of stale) {
       logger.error("Wallet hold past its window needs a decision", {
         reservationId: hold.id,
@@ -193,7 +199,7 @@ async function handler(request: NextRequest) {
         orderId: hold.orderId,
       });
     }
-    return { ok: false, detail: `${stale.length} open hold(s) need review` };
+    return { ok: false, detail: `released ${released} already-refunded hold(s); ${stale.length} open hold(s) need review` };
   });
 
   // An eSIM bought while the supplier was still provisioning is recorded
@@ -217,6 +223,8 @@ async function handler(request: NextRequest) {
 
   const rentals = await runStep("rental-expiry", async () => {
     const result = await expireFinishedRentals();
+    const { remindExpiringRentals } = await import("@/lib/notifications/rental-reminders");
+    await remindExpiringRentals();
     return { ok: true, detail: `expired ${result.expired}` };
   });
 
@@ -268,10 +276,30 @@ async function handler(request: NextRequest) {
     };
   });
 
-  const allOk = close.ok && emails.ok && onboarding.ok && boosts.ok && numberCodes.ok && stars.ok && codes.ok && foxEsims.ok && topups.ok && refunds.ok && holds.ok && esim.ok && scheduled.ok && rentals.ok && referrals.ok && payouts.ok && webhookLog.ok && retention.ok;
+  let mobile: Step = { ok: true, detail: "skipped: mobile recovery disabled or historical run" };
+  if (process.env.CLUBKONNECT_RECOVERY_ENABLED === "true" && !request.nextUrl.searchParams.has("day") && !isPreviewDatabase()) {
+    try { mobile = await (await import("@/lib/services/data/mobile-recovery")).sweepMobileOrders(); }
+    catch { mobile = { ok: false, detail: "mobile recovery unavailable" }; }
+  }
+  const allOk = mobile.ok && close.ok && emails.ok && onboarding.ok && boosts.ok && numberCodes.ok && stars.ok && codes.ok && foxEsims.ok && topups.ok && refunds.ok && holds.ok && esim.ok && scheduled.ok && rentals.ok && referrals.ok && payouts.ok && webhookLog.ok && retention.ok;
+  // Do not spend reconciliation time on monitoring. Skip historical reruns.
+  if (!request.nextUrl.searchParams.has("day") && !isPreviewDatabase()) {
+    after(async () => {
+      try {
+        const status = await (await import("@/lib/admin/reconciliation-alerts")).notifyReconciliation();
+        if (status === "unconfigured" || status === "rejected") logger.warn("Reconciliation alert unavailable", { status });
+        else logger.info("Reconciliation alert check", { status });
+      } catch { logger.warn("Reconciliation alert check failed"); }
+    });
+    after(async () => {
+      try { await (await import("@/lib/admin/feed-warnings")).checkFunding(); }
+      catch { logger.warn("Nightly funding check unavailable"); }
+    });
+  }
   logger.info("Nightly run finished", {
     day,
     allOk,
+    mobile: mobile.detail,
     close: close.detail,
     emails: emails.detail,
     onboarding: onboarding.detail,
@@ -291,7 +319,7 @@ async function handler(request: NextRequest) {
   });
 
   return NextResponse.json(
-    { ok: allOk, day, steps: { close, emails, onboarding, boosts, numberCodes, stars, codes, foxEsims, topups, refunds, holds, esim, scheduled, rentals, referrals, retention } },
+    { ok: allOk, day, steps: { mobile, close, emails, onboarding, boosts, numberCodes, stars, codes, foxEsims, topups, refunds, holds, esim, scheduled, rentals, referrals, retention } },
     { status: allOk ? 200 : 207, headers: { "Cache-Control": "no-store" } },
   );
 }

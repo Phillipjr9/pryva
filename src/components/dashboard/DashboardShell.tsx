@@ -2,18 +2,19 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
+import { useBalanceMasked } from "./BalanceDisplay";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { CommandPalette, CommandPaletteTrigger } from "@/components/command/CommandPalette";
+import dynamic from "next/dynamic";
+import { CommandPaletteTrigger } from "@/components/command/CommandPaletteTrigger";
 import { NotificationBell } from "@/components/notifications/NotificationBell";
-import { DigitalProductIcon } from "@/components/DigitalProductIcon";
-import { BrandIcon } from "@/components/BrandIcon";
-import { ServiceIcon } from "@/components/ServiceIcon";
 import { NavIcon, type NavArt } from "@/components/dashboard/NavIcon";
 import { BrandLockup } from "@/components/brand/BrandLockup";
 import { Menu } from "@/components/icons";
 import { formatNaira } from "@/lib/services/catalog";
 import { EXPLORER_COUNTRIES } from "@/lib/content/explorer-countries";
 import type { ExplorerCategory } from "@/lib/services/service-explorer";
+
+const CommandPalette = dynamic(() => import("@/components/command/CommandPalette").then(module => module.CommandPalette));
 
 /**
  * Sidebar entries are grouped by what the customer is trying to do — manage what
@@ -24,27 +25,7 @@ import type { ExplorerCategory } from "@/lib/services/service-explorer";
 type NavItem = {
   href: string;
   label: string;
-  icon?: (props: { className?: string }) => ReactNode;
-  /** A flat glyph for a dashboard destination (see `NavIcon`). */
-  nav?: NavArt;
-  brand?: "telegram";
-  digitalArtwork?: string;
-  art?:
-    | "numbers"
-    | "esim"
-    | "email-otp"
-    | "accounts"
-    | "data"
-    | "games"
-    | "topups"
-    | "prepaid"
-    | "gift-cards"
-    | "bulk"
-    | "scheduled"
-    | "proxies"
-    | "subscriptions"
-    | "app-verification"
-    | "social-promotion";
+  nav: NavArt;
   /** Category links enter the country-first hub, rather than bypassing it. */
   category?: ExplorerCategory;
 };
@@ -58,7 +39,7 @@ const navGroups: Array<{ label: string; items: NavItem[] }> = [
       { href: "/dashboard/wallet", label: "Wallet", nav: "wallet" },
       // Free, and the only thing on this list that is: one inbox a day, nothing
       // retained. It sits under Manage rather than Buy because no money moves.
-      { href: "/dashboard/services", label: "Temporary inbox", art: "email-otp", category: "email" },
+      { href: "/dashboard/inbox", label: "Temporary email inbox", nav: "inbox" },
       // Inviting a friend is not a purchase and not a setting: it sits under
       // Manage because it is about the account, and it costs nothing to open.
       { href: "/dashboard/referrals", label: "Refer & earn", nav: "referrals" },
@@ -68,20 +49,20 @@ const navGroups: Array<{ label: string; items: NavItem[] }> = [
     label: "Buy",
     items: [
       { href: "/dashboard/services", label: "Marketplace", nav: "services" },
-      { href: "/dashboard/services", label: "Number plans", art: "numbers", category: "numbers" },
-      { href: "/dashboard/services", label: "eSIM", art: "esim", category: "esim" },
-      { href: "/dashboard/services", label: "Mobile data & airtime", art: "data", category: "data" },
-      { href: "/dashboard/accounts", label: "Social & Digital Accounts", art: "accounts" },
-      { href: "/dashboard/services", label: "Subscriptions", art: "subscriptions", category: "subscriptions" },
-      { href: "/dashboard/services", label: "Games & gaming", art: "games", category: "games" },
-      { href: "/dashboard/services", label: "Account top-ups", art: "topups", category: "topups" },
-      { href: "/dashboard/services", label: "Gift cards", art: "gift-cards", category: "gift-cards" },
-      { href: "/dashboard/services", label: "Prepaid & finance", art: "prepaid", category: "prepaid" },
-      { href: "/dashboard/services", label: "App-specific SMS", art: "app-verification", category: "verification" },
-      { href: "/dashboard/services", label: "Social promotion", art: "social-promotion", category: "social" },
-      { href: "/dashboard/proxies", label: "Proxies", art: "proxies" },
-      { href: "/dashboard/bulk-orders", label: "Bulk Orders", art: "bulk" },
-      { href: "/dashboard/scheduled", label: "Scheduled", art: "scheduled" },
+      { href: "/dashboard/services", label: "SMS OTP verification", nav: "app-verification", category: "verification" },
+      { href: "/dashboard/accounts", label: "Social & Digital Accounts", nav: "accounts" },
+      { href: "/dashboard/services", label: "Social media boosts", nav: "social-promotion", category: "social" },
+      { href: "/dashboard/services", label: "Virtual numbers & rentals", nav: "numbers", category: "numbers" },
+      { href: "/dashboard/services", label: "eSIM data plans", nav: "esim", category: "esim" },
+      { href: "/dashboard/services", label: "Mobile data & airtime", nav: "data", category: "data" },
+      { href: "/dashboard/services", label: "Digital subscriptions", nav: "subscriptions", category: "subscriptions" },
+      { href: "/dashboard/services", label: "Game keys & credits", nav: "games", category: "games" },
+      { href: "/dashboard/services", label: "Top-ups & Telegram Stars", nav: "topups", category: "topups" },
+      { href: "/dashboard/services", label: "Gift cards & vouchers", nav: "gift-cards", category: "gift-cards" },
+      { href: "/dashboard/services", label: "Prepaid cards", nav: "prepaid", category: "prepaid" },
+      { href: "/dashboard/proxies", label: "Residential proxies", nav: "proxies" },
+      { href: "/dashboard/bulk-orders", label: "Bulk Orders", nav: "bulk" },
+      { href: "/dashboard/scheduled", label: "Scheduled", nav: "scheduled" },
     ],
   },
   {
@@ -153,22 +134,37 @@ function isRouteActive(pathname: string, href: string) {
 export function DashboardShell({
   children,
   user,
+  hidden = [],
   unreadNotifications = 0,
   buildId,
 }: {
   children: ReactNode;
   user: { name: string; email: string; walletBalance: number };
+  hidden?: string[];
   unreadNotifications?: number;
   /** The server's build ID, passed as a prop so hydration sees the same value. */
   buildId: string;
 }) {
   const pathname = usePathname();
+  const maskBalance = useBalanceMasked();
   const searchParams = useSearchParams();
   const selectedCountry = EXPLORER_COUNTRIES.some((country) => country.code === searchParams.get("country")) ? searchParams.get("country") : null;
   const selectedCategory = searchParams.get("category");
   const [open, setOpen] = useState(false);
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
   const mobileMenuRef = useRef<HTMLDivElement>(null);
+  const currentRoute = `${pathname}?${searchParams.toString()}`;
+  const lastRoute = useRef(currentRoute);
+
+  useEffect(() => {
+    // The shell persists during client navigation, including browser back/forward.
+    // A drawer or search overlay from the previous page must not block the next.
+    if (lastRoute.current !== currentRoute) {
+      lastRoute.current = currentRoute;
+      setOpen(false);
+      setCommandPaletteOpen(false);
+    }
+  }, [currentRoute]);
 
   useEffect(() => {
     if (!open) return;
@@ -222,14 +218,17 @@ export function DashboardShell({
    * help -- and an "Administrator" badge on a wallet page invites exactly the
    * confusion the split removes.
    */
-  const groups = navGroups;
+  const groups = navGroups.map(group => ({ ...group, items: group.items.flatMap((item): NavItem[] => {
+    if (item.nav === "inbox" && hidden.includes("email")) return [];
+    if (item.category === "topups" && hidden.includes("stars")) return [{ ...item, label: "Digital top-ups" }];
+    return hidden.includes(item.category ?? item.nav) ? [] : [item];
+  }) }));
   // Marketplace is the main entry point; direct service shortcuts remain one click away.
   const primaryBuyCount = 1;
   const isItemActive = (item: NavItem) => isRouteActive(pathname, item.href) &&
     (item.href !== "/dashboard/services" || (item.category ? item.category === selectedCategory : !selectedCategory));
 
   function renderNavItem(item: NavItem) {
-    const Icon = item.icon;
     const active = isItemActive(item);
     const categoryParams = new URLSearchParams();
     if (selectedCountry) categoryParams.set("country", selectedCountry);
@@ -240,7 +239,7 @@ export function DashboardShell({
         ? unreadNotifications
         : null;
     return (
-      <Link
+      <Link prefetch={false}
         key={`${item.href}:${item.category ?? "all"}`}
         href={href}
         aria-current={active ? "page" : undefined}
@@ -249,17 +248,7 @@ export function DashboardShell({
           active ? "bg-lav-100/80 text-lav-800" : "text-ink-2 hover:bg-white hover:text-ink"
         }`}
       >
-        {item.digitalArtwork ? (
-          <DigitalProductIcon name={item.digitalArtwork} size={20} />
-        ) : item.brand ? (
-          <BrandIcon brand={item.brand} size={20} decorative />
-        ) : item.art ? (
-          <span aria-hidden="true"><ServiceIcon service={item.art} size="xs" className="overflow-hidden rounded-[5px]" /></span>
-        ) : item.nav ? (
-          <NavIcon name={item.nav} />
-        ) : (
-          Icon && <Icon className={`h-4 w-4 ${active ? "text-lav-700" : "text-ink-3"}`} />
-        )}
+        <NavIcon name={item.nav} />
         {item.label}
         {badge ? (
           <span className="ml-auto rounded-full bg-lav-700 px-1.5 py-0.5 text-micro font-bold text-white">
@@ -276,7 +265,7 @@ export function DashboardShell({
     <div className="flex h-full flex-col">
       {mobile ? (
         <div className="flex items-center justify-between">
-          <BrandLockup size="sm" />
+          <BrandLockup size="sm" prefetch={false} />
           <button
             type="button"
             onClick={() => setOpen(false)}
@@ -288,7 +277,7 @@ export function DashboardShell({
         </div>
       ) : (
         <div className="mt-5">
-          <BrandLockup size="sm" />
+          <BrandLockup size="sm" prefetch={false} />
         </div>
       )}
 
@@ -346,7 +335,7 @@ export function DashboardShell({
               on the right. Wallet and services remain in the bottom navigation. */}
           <div data-dashboard-header className="relative z-[55] mb-4 flex min-h-[66px] items-center justify-between gap-2 lg:mb-5 lg:min-h-0 lg:rounded-[1.25rem] lg:border lg:border-line lg:bg-[#fffdfa]/80 lg:px-5 lg:py-3 lg:backdrop-blur">
             <div className="lg:hidden">
-              <BrandLockup size="sm" />
+              <BrandLockup size="sm" prefetch={false} />
             </div>
             <div className="hidden min-w-0 lg:block">
               <p className="text-micro uppercase tracking-[0.16em] text-ink-3">Dashboard</p>
@@ -356,15 +345,15 @@ export function DashboardShell({
             </div>
             <div className="flex shrink-0 items-center gap-1.5 lg:gap-2">
               <CommandPaletteTrigger onClick={() => setCommandPaletteOpen(true)} />
-              <Link
+              <Link prefetch={false}
                 href="/dashboard/wallet"
-                aria-label={`Wallet balance ${formatNaira(user.walletBalance)} — open wallet`}
+                aria-label={maskBalance ? "Open wallet" : `Wallet balance ${formatNaira(user.walletBalance)} — open wallet`}
                 className="hidden items-center gap-1.5 rounded-full border border-lav-200 bg-lav-50 px-3 py-1.5 text-meta font-semibold text-lav-800 transition-colors hover:border-lav-300 hover:bg-lav-100 lg:inline-flex"
               >
-                {formatNaira(user.walletBalance)}
+                {maskBalance ? "••••••" : formatNaira(user.walletBalance)}
               </Link>
-              <NotificationBell textOnly compactOnMobile alignToHeader viewAllHref="/dashboard/notifications" />
-              <Link
+              <NotificationBell initialUnread={unreadNotifications} textOnly compactOnMobile alignToHeader viewAllHref="/dashboard/notifications" />
+              <Link prefetch={false}
                 href="/dashboard/services"
                 aria-label="Open marketplace"
                 className="btn btn-primary hidden h-9 shrink-0 !px-3.5 !py-0 !text-[0.8125rem] lg:inline-flex"
@@ -429,7 +418,7 @@ export function DashboardShell({
           {mobileTabs.map((tab) => {
             const active = isRouteActive(pathname, tab.href);
             return (
-              <Link
+              <Link prefetch={false}
                 key={tab.href}
                 href={tab.href}
                 aria-current={active ? "page" : undefined}
@@ -453,7 +442,7 @@ export function DashboardShell({
 
       {/* Mounted only while open so each ⌘K starts from an empty query. */}
       {commandPaletteOpen ? (
-        <CommandPalette isOpen onClose={() => setCommandPaletteOpen(false)} />
+        <CommandPalette hidden={hidden} isOpen onClose={() => setCommandPaletteOpen(false)} />
       ) : null}
     </div>
   );

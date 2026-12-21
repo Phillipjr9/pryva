@@ -1,4 +1,5 @@
 "use client";
+import { usePublicVisibility } from "./PublishedService";
 
 import { SiteLink as Link } from "@/components/site/SiteLink";
 import { ArrowRight, Card, Shield, Check } from "@/components/icons";
@@ -23,7 +24,7 @@ const columns = [
           : service.href,
         label: service.name,
       })),
-      { href: "/digital-services", label: "Streaming & subscriptions" },
+
     ].filter((link, index, all) => all.findIndex((entry) => entry.href === link.href) === index),
   },
   {
@@ -32,7 +33,7 @@ const columns = [
       { href: "/about", label: "About PryvaLogs" },
       { href: "/how-it-works", label: "How it works" },
       { href: "/pricing", label: "Pricing" },
-      { href: "/gift-cards", label: "Gift cards" },
+
       { href: "/referrals", label: "Referral program" },
       { href: "/faq", label: "FAQ" },
       { href: "/blog", label: "Guides & blog" },
@@ -58,6 +59,9 @@ const columns = [
 ];
 
 export function SiteFooter() {
+  const hidden = usePublicVisibility();
+  const excluded = services.filter(service => hidden.includes(service.slug === "email-otp" ? "email" : service.slug))
+    .map(service => service.href.startsWith("/dashboard") ? `/login?next=${encodeURIComponent(service.href)}` : service.href);
   return (
     <footer className="relative mt-24 overflow-hidden border-t border-line/70 bg-cream-2/60">
       <div className="pointer-events-none absolute -left-24 top-10 h-72 w-72 rounded-full bg-lav-200/40 blur-3xl" />
@@ -82,13 +86,6 @@ export function SiteFooter() {
                 Create free account
                 <ArrowRight className="h-4 w-4" />
               </Link>
-              <button
-                type="button"
-                onClick={() => window.dispatchEvent(new CustomEvent("open-support-chat"))}
-                className="btn btn-ghost"
-              >
-                Need help?
-              </button>
               <Link href="/pricing" className="btn btn-ghost">
                 View pricing
               </Link>
@@ -151,7 +148,7 @@ export function SiteFooter() {
             <div className="flex flex-wrap items-center gap-1.5 text-meta text-ink-3">
               <span className="inline-flex items-center gap-1.5 rounded-full border border-line bg-white/80 px-2.5 py-1.5">
                 <Shield className="h-3.5 w-3.5 text-lav-600" />
-                Paystack when configured
+                Checkout when available
               </span>
               <span className="inline-flex items-center gap-1.5 rounded-full border border-line bg-white/80 px-2.5 py-1.5">
                 <Check className="h-3.5 w-3.5 text-lav-600" />
@@ -167,7 +164,7 @@ export function SiteFooter() {
                   {column.title}
                 </p>
                 <ul className="mt-4 space-y-2.5">
-                  {column.links.map((link) => (
+                  {column.links.filter(link => !excluded.includes(link.href)).map((link) => (
                     <li key={link.href}>
                       <Link
                         href={link.href}

@@ -53,7 +53,7 @@ describe("eSIM is a lane the console is accountable for", () => {
 
   it("has a lane of its own, with a delivery and recovery story", () => {
     expect(esimLane).toBeDefined();
-    expect(esimLane?.label).toBe("eSIM data");
+    expect(esimLane?.label).toBe("eSIM data plans");
     expect(esimLane?.delivery).toMatch(/activation code/i);
     expect(esimLane?.recovery).toMatch(/refund|review/i);
   });

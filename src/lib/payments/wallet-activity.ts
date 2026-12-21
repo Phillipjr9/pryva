@@ -23,3 +23,8 @@ export function walletEntrySign(type: string): string {
   const direction = walletEntryDirection(type);
   return direction === "in" ? "+" : direction === "out" ? "−" : "";
 }
+
+/** Customer-facing labels only; the stored ledger description is unchanged. */
+export function customerWalletDescription(description: string): string {
+  return description.replace(/\bpaystack\b/gi, "Payment provider");
+}

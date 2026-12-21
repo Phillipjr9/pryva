@@ -3,8 +3,8 @@
 .card {
   border-color: rgba(205, 186, 240, 0.24);
   background:
-    radial-gradient(ellipse at 96% -15%, rgba(154, 126, 220, 0.25), transparent 48%),
-    linear-gradient(135deg, #393047 0%, #29223a 55%, #211c30 100%);
+    radial-gradient(ellipse at 96% -15%, rgba(163, 132, 255, 0.52), transparent 48%),
+    linear-gradient(135deg, #493375 0%, #302252 55%, #201933 100%);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.18),
     inset 0 -1px 0 rgba(13, 9, 22, 0.24),

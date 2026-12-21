@@ -1,5 +1,5 @@
 import React from "react";
-import { existsSync, statSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { AuthForm } from "@/components/auth/AuthForm";
@@ -45,13 +45,24 @@ describe("brand presentation", () => {
   it("renders the mark and the name in the lockup", () => {
     const html = decodeURIComponent(renderToStaticMarkup(<BrandLockup size="md" />));
     expect(html).toContain("/images/brand/pryva-mark.png");
-    expect(html).toContain("Pryva");
+    expect(html.replace(/<[^>]+>/g, "").trim()).toBe("PryvaLogs");
     expect(html).toContain('aria-label="PryvaLogs home"');
+    expect(html).toContain("brand-wordmark");
+    expect(html).toContain("brand-wordmark-accent");
+    expect(html).toContain("text-lav-700");
 
     const markOnly = decodeURIComponent(renderToStaticMarkup(<BrandMark size="sm" />));
     expect(markOnly).toContain("/images/brand/pryva-mark.png");
     // Decorative on its own — the wordmark carries the name.
     expect(markOnly).toContain('aria-hidden="true"');
+  });
+
+  it("uses a display serif for the wordmark, not the body sans-serif", () => {
+    const css = readFileSync("src/app/globals.css", "utf8");
+    expect(css).toContain('font-family: "Fraunces Variable", Georgia');
+    expect(css).toContain('/fonts/fraunces-latin-variable.woff2');
+    expect(existsSync("public/fonts/fraunces-latin-variable.woff2")).toBe(true);
+    expect(existsSync("public/fonts/fraunces-OFL.txt")).toBe(true);
   });
 
   it("puts the brand in the footer and on the 404 page", () => {

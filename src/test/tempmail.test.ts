@@ -33,6 +33,7 @@ vi.mock("@/db", async () => {
     then: (resolve: (value: Record<string, unknown>[]) => unknown) => Promise.resolve(rows()).then(resolve),
     limit: async (n: number) => rows().slice(0, n),
     orderBy: () => thenable(rows),
+    for: async () => rows(),
   });
 
   const db = {
@@ -60,15 +61,16 @@ vi.mock("@/db", async () => {
         where: () => thenable(() => (table === schema.inboxMessages ? dbState.insertedMessages : dbState.rows)),
       }),
     }),
-    update: () => ({
-      set: (values: Record<string, unknown>) => ({
+    update: () => {
+      dbState.calls.push("update");
+      return { set: (values: Record<string, unknown>) => ({
         where: () => ({
           returning: async () => dbState.updateResult.map((row) => ({ ...row, ...values })),
         }),
       }),
-    }),
+    } },
   };
-  return { db };
+  return { db: { ...db, transaction: async (callback: (tx: typeof db) => Promise<unknown>) => callback(db) } };
 });
 
 describe("extractVerificationCode", () => {
@@ -147,6 +149,20 @@ describe("checkTempMail and cancelTempMail", () => {
   afterEach(() => {
     global.fetch = originalFetch;
     vi.restoreAllMocks();
+  });
+
+  it.each(["mailtm:missing:", "guerrilla::user@public.test"])("does not fall back to a different provider for a malformed handle", async handle => {
+    const fetch = vi.fn();
+    global.fetch = fetch;
+    await expect(checkTempMail(handle, "user@public.test")).rejects.toMatchObject({code: "INVALID_MAILBOX_HANDLE"});
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("does not report an unreadable provider response as an empty mailbox", async () => {
+    global.fetch = vi.fn()
+      .mockResolvedValueOnce(Response.json({token: "token"}))
+      .mockResolvedValueOnce(Response.json({unexpected: true}));
+    await expect(checkTempMail("mailtm:account:pass", "user@mail.test")).rejects.toMatchObject({code: "TEMPMAIL_POLL_FAILED"});
   });
 
   it("polls and formats incoming Mail.tm messages with extracted codes", async () => {
@@ -362,6 +378,34 @@ describe("integration with disposable-inbox lifecycle", () => {
     // Messages for tempmail are saved in DB
     expect(poll.stored).toBe(true);
     expect(dbState.insertedMessages).toHaveLength(1);
+  });
+
+  it.each(["discarded", "expired", "failed"])("does not reactivate a %s inbox", async status => {
+    dbState.rows = [{ id: "inbox-temp-2", userId: "user-1", status, expiresAt: null, createdAt: new Date() }];
+    dbState.calls = [];
+    await expect(activateInbox("user-1", "inbox-temp-2")).rejects.toMatchObject({ status: 409 });
+    expect(dbState.calls).not.toContain("update");
+  });
+
+  it("does not poll an inbox past its provider expiry", async () => {
+    dbState.rows = [{ id: "inbox-temp-2", userId: "user-1", status: "active", tier: "free", provider: "tempmail", expiresAt: new Date(0), createdAt: new Date(), discardedAt: null }];
+    const originalFetch = global.fetch;
+    const fetch = vi.fn();
+    global.fetch = fetch;
+    try {
+      expect((await pollInbox("user-1", "inbox-temp-2")).inbox.status).toBe("expired");
+      expect(fetch).not.toHaveBeenCalled();
+    } finally { global.fetch = originalFetch; }
+  });
+
+  it("does not deactivate an existing inbox when the new provider is down", async () => {
+    const originalFetch = global.fetch;
+    global.fetch = vi.fn().mockResolvedValue(new Response("{}", {status: 503}));
+    dbState.calls = [];
+    try {
+      await expect(createFreeInbox("user-1")).rejects.toMatchObject({code: "TEMPMAIL_UNAVAILABLE"});
+      expect(dbState.calls).not.toContain("update");
+    } finally { global.fetch = originalFetch; }
   });
 
   it("switches and activates a saved inbox", async () => {

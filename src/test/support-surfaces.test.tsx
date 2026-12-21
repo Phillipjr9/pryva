@@ -91,6 +91,9 @@ describe("support surfaces are scoped to the account", () => {
     // The operator can read the reasoning; that is the point of escalating.
     expect(detail).toContain("How it decided this");
     expect(detail).toContain("message.trace");
+    expect(detail).toContain("getSupportContext(ticket.userId, ticket.orderId,");
+    expect(detail).toContain("not a confirmed match");
+    expect(detail).toContain("/admin/orders/");
 
     const api = read("src/app/api/admin/support/[id]/route.ts");
     expect(api).toContain("authorizeAdminApi(request)");

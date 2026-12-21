@@ -408,3 +408,51 @@ describe("the nightly job", () => {
     expect(route).not.toContain("result.breaks");
   });
 });
+
+it("distinguishes deposit, duplicate debit and supplier refund evidence without adjusting wallets", async () => {
+  await seedDay();
+  const [order] = await database.select().from(orders);
+  await database.update(walletTransactions).set({orderId:order.id}).where(eq(walletTransactions.type,"debit"));
+  expect(await reconciliation.transactionExceptions()).toEqual([]);
+  await database.delete(walletTransactions).where(eq(walletTransactions.type,"credit"));
+  await database.insert(walletTransactions).values({userId:USER,orderId:order.id,type:"debit",amount:1000,reference:"EXTRA",balanceAfter:3000,description:"Fixture"});
+  await database.update(orders).set({status:"refunded",supplierRefundObservedAt:new Date()});
+  expect((await reconciliation.transactionExceptions()).map(row=>row.issue)).toEqual(expect.arrayContaining([
+    "Completed deposit · no linked entry", "Multiple linked debits", "Supplier refund observed · customer credit incomplete",
+  ]));
+  expect((await database.select().from(users))[0].walletBalance).toBe(4000);
+});
+
+it("separates an expired paid OTP from an unverified supplier return after wallet credit", async () => {
+  await seedDay();
+  const { SINGLE_NUMBER_WINDOW } = await import("@/lib/services/refund-policy");
+  const [order] = await database.update(orders).set({provider:"fleexa",duration:SINGLE_NUMBER_WINDOW,status:"expired"}).returning();
+  await database.update(walletTransactions).set({orderId:order.id}).where(eq(walletTransactions.type,"debit"));
+  expect(await reconciliation.transactionExceptions()).toMatchObject([{priority:2}]);
+  await database.update(orders).set({status:"refunded"});
+  await database.insert(walletTransactions).values({userId:USER,orderId:order.id,type:"refund",amount:1000,reference:"RETURN",balanceAfter:5000,description:"Fixture"});
+  expect(await reconciliation.transactionExceptions()).toMatchObject([{priority:3}]);
+  await database.update(orders).set({supplierRefundObservedAt:new Date()});
+  expect(await reconciliation.transactionExceptions()).toEqual([]);
+});
+
+it("counts old overdue verification orders even beyond the recent-transaction sample", async () => {
+  await seedDay();
+  const { SINGLE_NUMBER_WINDOW } = await import("@/lib/services/refund-policy");
+  const { overdueNumberCount } = await import("@/lib/admin/overdue-number-monitor");
+  const [oldOrder] = await database.update(orders).set({
+    service: "numbers", duration: SINGLE_NUMBER_WINDOW, status: "active",
+    expiresAt: new Date(Date.now() - 60_000), otpCode: null, codeReceivedAt: null,
+  }).returning();
+  await database.execute(sql`
+    INSERT INTO orders (reference, user_id, service, product_slug, product_name, plan_label, region, duration, amount, provider, status, created_at)
+    SELECT 'NEW-' || n, ${USER}::uuid, 'accounts', 'fixture', 'Fixture', 'Fixture', 'Global', 'Immediate', 100, 'fixture', 'delivered', now()
+    FROM generate_series(1, 2001) n
+  `);
+  expect(await overdueNumberCount()).toBe(1);
+  // A stored delivery timestamp is evidence to investigate, not an undelivered order.
+  await database.update(orders).set({ codeReceivedAt: new Date() }).where(eq(orders.id, oldOrder.id));
+  expect(await overdueNumberCount()).toBe(0);
+  await database.update(orders).set({ codeReceivedAt: null, refundedAt: new Date() }).where(eq(orders.id, oldOrder.id));
+  expect(await overdueNumberCount()).toBe(0);
+});

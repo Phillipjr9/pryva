@@ -33,7 +33,7 @@ describe("api auth contract", () => {
     const files = routeFiles().filter((file) => readFileSync(file, "utf8").includes("requireAuthApi()"));
     expect(files.length).toBeGreaterThan(15);
     for (const file of files) {
-      expect(readFileSync(file, "utf8")).toMatch(/status:\s*401/);
+      expect(readFileSync(file, "utf8")).toMatch(/status:\s*401|if \(!user\) return (?:fail|unavailable)\(401\)/);
     }
   });
 

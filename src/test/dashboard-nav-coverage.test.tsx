@@ -14,7 +14,7 @@ vi.mock("next/navigation", () => ({
 /**
  * The dashboard's Buy list is the customer's map of the catalogue.
  *
- * Two defects made it lie: App verification and Social promotion were the only
+ * Two defects made it lie: SMS OTP verification and Social promotion were the only
  * rows with no mark of their own (a generic phone and a generic people glyph),
  * and Subscriptions borrowed the Digital Accounts tile, so two destinations wore
  * the same face. And `/dashboard/reviews` existed with no link to it anywhere in
@@ -48,7 +48,7 @@ describe("dashboard sidebar coverage", () => {
   it("gives every Buy row its own artwork instead of a generic glyph", () => {
     // "All services" is a signpost, not a shelf: it keeps the sparkle glyph.
     const rows = anchors(render()).filter(
-      (anchor) => (anchor.href.includes("/dashboard/services") && anchor.href !== "/dashboard/services") || anchor.href === "/dashboard/accounts" || anchor.href === "/dashboard/proxies",
+      (anchor) => (anchor.href.includes("/dashboard/services") && anchor.href !== "/dashboard/services") || ["/dashboard/accounts", "/dashboard/inbox"].includes(anchor.href) || anchor.href === "/dashboard/proxies",
     );
     expect(rows.length).toBeGreaterThanOrEqual(
       EXPLORER_CATEGORIES.filter((category) => category.id !== "tools").length,
@@ -65,13 +65,11 @@ describe("dashboard sidebar coverage", () => {
     const rows = anchors(render()).filter(
       (anchor) => (anchor.href.includes("/dashboard/services") && anchor.href !== "/dashboard/services") || anchor.href === "/dashboard/accounts" || anchor.href === "/dashboard/proxies",
     );
-    const subscriptions = rows.find((row) => row.html.includes("Subscriptions"));
+    const subscriptions = rows.find((row) => row.html.includes("Digital subscriptions"));
     const accounts = rows.find((row) => row.html.includes("Accounts"));
 
     expect(subscriptions, "Subscriptions row is missing").toBeTruthy();
     expect(accounts, "Accounts row is missing").toBeTruthy();
-    // Distinct drawings, not just distinct file names: Subscriptions is the
-    // recurring-arrows glyph and Accounts is the ID card.
     expect(glyphOf(subscriptions!.html)).not.toBe("");
     expect(glyphOf(subscriptions!.html)).not.toBe(glyphOf(accounts!.html));
   });
@@ -94,6 +92,7 @@ describe("dashboard sidebar coverage", () => {
   it("keeps every category reachable from the sidebar", () => {
     const hrefs = anchors(render()).map((anchor) => anchor.href);
     for (const category of EXPLORER_CATEGORIES) {
+      if (category.id === "email") { expect(hrefs).toContain("/dashboard/inbox"); continue; }
       if (category.id === "accounts" || category.id === "proxies") {
         // Both have dedicated shops rather than filtered hub links.
         expect(hrefs).toContain(`/dashboard/${category.id}`);
@@ -145,7 +144,7 @@ describe("sidebar and tab icons", () => {
       "/dashboard",
       "/dashboard/orders",
       "/dashboard/wallet",
-      "/dashboard/services?category=email",
+      "/dashboard/inbox",
       "/dashboard/referrals",
       "/dashboard/notifications",
       "/dashboard/reviews",

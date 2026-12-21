@@ -1,3 +1,4 @@
+import { salesPaused, pausedMessage } from "@/lib/services/sales-controls";
 import "server-only";
 
 import { randomUUID } from "node:crypto";
@@ -62,6 +63,7 @@ export async function placeBoostOrder(input: {
   const [existing] = await db.select().from(orders)
     .where(and(eq(orders.userId, input.userId), eq(orders.requestId, input.requestId))).limit(1);
   if (existing) return replay(existing);
+  if (await salesPaused("social")) return { kind: "disabled", error: pausedMessage };
   if (!isSmmPanelConfigured()) return { kind: "disabled", error: DISABLED };
   const found = await findBoostListing(input.itemId).catch(() => null);
   if (!found) return { kind: "invalid", error: "That boosting service is no longer available." };

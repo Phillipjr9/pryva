@@ -64,7 +64,7 @@ it("keeps all gift-card offers visible rather than hiding a more expensive suppl
   expect(screen.getAllByRole("heading", { name: "Same gift card" })).toHaveLength(2);
 });
 
-it("keeps the same live app offer available in Number plans and App verification without changing country", async () => {
+it("keeps the same live app offer available in Virtual numbers & rentals and SMS OTP verification without changing country", async () => {
   const otp: ExplorerItem = {
     id: `otp-${"a".repeat(24)}`, category: "verification", name: "WhatsApp", description: "Live offer",
     tag: "Messaging", artwork: { kind: "brand", name: "whatsapp" }, source: "live", coverage: "catalog-country",
@@ -74,32 +74,15 @@ it("keeps the same live app offer available in Number plans and App verification
     ok: true, country: "ng", live: true, items: new URL(url, "https://example.test").searchParams.get("feed") === "verification" ? [otp] : [],
   }) }));
   vi.stubGlobal("fetch", fetchMock);
-  render(<ServiceExplorer initialCountry="ng" initialCategory="numbers" />);
+  render(<ServiceExplorer initialCountry="ng" initialCategory="numbers" topCategories={[]} />);
   expect(await screen.findByRole("button", { name: /WhatsApp.*1 option/ })).toBeTruthy();
   const numberSection = screen.getByRole("region", { name: "Apps for single-use numbers" });
   expect(within(numberSection).getByRole("link", { name: "Choose service" }).getAttribute("href")).toBe(`${otp.action?.href}&from=numbers`);
-  expect(screen.getByText(/App verification focuses on those same app-specific offers/)).toBeTruthy();
-  fireEvent.click(screen.getByRole("button", { name: "Browse app-specific SMS" }));
-  expect(screen.getByRole("heading", { level: 1, name: "App verification" })).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: /All services/ }));
+  fireEvent.click(screen.getByRole("button", { name: "SMS OTP verification" }));
+  expect(screen.getByRole("heading", { level: 1, name: "SMS OTP verification" })).toBeTruthy();
   const card = (await screen.findByRole("heading", { name: "WhatsApp" })).closest("article")!;
   expect(within(card).getByRole("link", { name: "Choose service" }).getAttribute("href")).toBe(otp.action?.href);
   expect(new URLSearchParams(window.location.search).get("country")).toBe("ng");
-  expect(fetchMock).toHaveBeenCalledTimes(2);
-});
-
-it("loads the live data catalogue inside the data category without unrelated feeds", async () => {
-  const timeout = vi.spyOn(AbortSignal, "timeout");
-  const fetchMock = vi.fn(async (url: string) => { void url; return ({ ok: true, json: async () => ({
-    plans: [{ id: "bundle-1", networkCode: "01", network: "MTN", name: "Live 1GB bundle", publishedAmountKobo: 50000 }],
-    checkedAt: "2026-11-11T20:00:00Z", stale: false, checkoutReason: "Checkout is being connected.",
-  }) }); });
-  vi.stubGlobal("fetch", fetchMock);
-  render(<ServiceExplorer initialCountry="us" initialCategory="data" enableDigitalCatalogue />);
-  expect(await screen.findByRole("heading", { name: "Live 1GB bundle" })).toBeTruthy();
-  expect(fetchMock).toHaveBeenCalledTimes(1);
-  expect(fetchMock.mock.calls[0][0]).toBe("/api/airtime/plans");
-  expect(timeout).toHaveBeenCalledWith(65_000);
-  expect(screen.queryByText(/Some live listings could not be loaded/)).toBeNull();
-  expect(screen.getByText(/Purchases are not available from this catalogue yet/)).toBeTruthy();
-  timeout.mockRestore();
+  expect(fetchMock.mock.calls.map(([url]) => new URL(url, "https://example.test").searchParams.get("feed")).sort()).toEqual(["numbers", "verification", "verification"]);
 });

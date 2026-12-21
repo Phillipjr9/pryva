@@ -32,7 +32,7 @@ beforeEach(() => window.history.replaceState(null, "", "/dashboard/services"));
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); window.localStorage.clear(); });
 
 describe("quick app and product discovery", () => {
-  it("filters Number plans to the chosen app, retaining every pool, country and guarded checkout", async () => {
+  it("filters Virtual numbers & rentals to the chosen app, retaining every pool, country and guarded checkout", async () => {
     const whatsapp = [otp("WhatsApp", 1), otp("WhatsApp", 2)];
     const fetchMock = feeds({ ng: { verification: [...whatsapp, otp("Telegram", 3), otp("Verification number", 4)] } });
     vi.stubGlobal("fetch", fetchMock);
@@ -119,7 +119,7 @@ describe("quick app and product discovery", () => {
     vi.stubGlobal("fetch", fetchMock);
     render(<ServiceExplorer initialCountry="ng" initialCategory="numbers" />);
     fireEvent.click(await within(await screen.findByRole("group", { name: "Quick app and product shortcuts" })).findByRole("button", { name: "WhatsApp" }));
-    fireEvent.click(screen.getByRole("button", { name: "US" }));
+    fireEvent.change(screen.getByLabelText("Country of service"), { target: { value: "us" } });
     expect(screen.getByRole("searchbox", { name: "Search services" })).toHaveProperty("value", "");
     expect(screen.queryByRole("group", { name: "Quick app and product shortcuts" })).toBeNull();
     await waitFor(() => expect(resolveUS).toBeDefined());
@@ -140,7 +140,7 @@ describe("quick app and product discovery", () => {
     window.history.pushState(null, "", "/dashboard/services?country=us&category=verification");
     fireEvent.popState(window);
     expect(screen.getByRole("searchbox", { name: "Search services" })).toHaveProperty("value", "");
-    expect(screen.getByRole("heading", { level: 1, name: "App verification" })).toBeTruthy();
+    expect(screen.getByRole("heading", { level: 1, name: "SMS OTP verification" })).toBeTruthy();
     expect(await within(await screen.findByRole("group", { name: "Quick app and product shortcuts" })).findByRole("button", { name: "Signal" })).toBeTruthy();
     expect(within(quick()).queryByRole("button", { name: "WhatsApp" })).toBeNull();
   });
@@ -256,4 +256,18 @@ describe("quick app and product discovery", () => {
     expect(screen.getByRole("searchbox", { name: "Search services" })).toHaveProperty("value", "Netflix");
     expect(fetchMock.mock.calls.some(([url]) => new URL(url, "https://pryva.test").searchParams.get("q") === "Netflix")).toBe(false);
   });
+});
+
+it("shows app searches before inventory resolves and queries beyond page one", async () => {
+  const fetchMock = vi.fn((url: string) => {
+    const params = new URL(url, "https://example.test").searchParams;
+    if (!params.get("q")) return new Promise<Response>(() => {});
+    return Promise.resolve(Response.json({ ok: true, country: "ng", live: true, items: [otp("WhatsApp", 9)] }));
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  render(<ServiceExplorer initialCountry="ng" initialCategory="verification" />);
+  expect(screen.getByRole("button", { name: "Search Facebook" })).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Search WhatsApp" }));
+  await waitFor(() => expect(fetchMock.mock.calls.some(([url]) => url.includes("q=WhatsApp") && url.includes("offset=0"))).toBe(true));
+  expect(screen.getByRole("button", { name: "Search WhatsApp" }).getAttribute("aria-pressed")).toBe("true");
 });

@@ -1,3 +1,4 @@
+import { maintenanceNotice } from "@/components/purchase/MaintenanceNotice";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -78,6 +79,7 @@ export default async function EsimPlanPage({ params }: { params: Promise<{ id: s
         </div>
       </div>
 
+      {await maintenanceNotice("travelProfile")}
       <div className="grid gap-5 lg:grid-cols-3">
         <section className="rounded-[1.5rem] border border-line bg-white p-5 lg:col-span-2">
           <h2 className="text-[1rem] font-semibold text-ink">What you get</h2>

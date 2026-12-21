@@ -29,7 +29,7 @@ describe("public account provenance policy", () => {
     expect(html).not.toContain("you accept that risk when you buy");
   });
 
-  it("publishes the policy in the sitemap", () => {
-    expect(sitemap().some((entry) => entry.url.endsWith("/account-provenance"))).toBe(true);
+  it("publishes the policy in the sitemap", async () => {
+    expect((await sitemap()).some((entry) => entry.url.endsWith("/account-provenance"))).toBe(true);
   });
 });

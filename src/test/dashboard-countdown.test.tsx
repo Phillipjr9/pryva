@@ -10,7 +10,7 @@ const initialNow = Date.parse("2030-01-01T00:00:00.000Z");
 const expiresAt = new Date(initialNow + 125_000).toISOString();
 const code: LiveCode = {
   id: "order-1", productName: "Test", planLabel: "Number", region: "Nigeria", amount: 500,
-  referenceCode: "ref", otpCode: null, expiresAt, createdAt: new Date(initialNow).toISOString(),
+  hasCode: false, expiresAt, createdAt: new Date(initialNow).toISOString(),
 };
 
 afterEach(() => vi.useRealTimers());
@@ -19,7 +19,7 @@ describe("hydration-safe order countdowns", () => {
   it("renders the same live-code countdown even if the browser clock advances before hydration", () => {
     vi.useFakeTimers();
     vi.setSystemTime(initialNow);
-    const coded = { ...code, otpCode: "123456" };
+    const coded = { ...code, hasCode: true };
     const server = renderToStaticMarkup(<LiveCodeCard codes={[coded]} initialNow={initialNow} />);
     vi.setSystemTime(initialNow + 45_000);
     const client = renderToStaticMarkup(<LiveCodeCard codes={[coded]} initialNow={initialNow} />);
@@ -30,7 +30,7 @@ describe("hydration-safe order countdowns", () => {
     expect(server).toContain("Live codes");
     const waiting = renderToStaticMarkup(<LiveCodeCard codes={[code]} initialNow={initialNow} />);
     expect(waiting).toContain("Waiting for code");
-    expect(waiting).not.toContain("02:05");
+    expect(waiting).toContain("02:05");
     expect(waiting).not.toContain("Copy");
   });
 
@@ -59,14 +59,14 @@ describe("hydration-safe order countdowns", () => {
     expect(closed).not.toContain("Resend code");
   });
 
-  it("only offers a refund request for an eligible single-number plan", () => {
+  it("only schedules automatic refund checks for an eligible single-number plan", () => {
     const props = { orderId: "order-4", status: "active", expiresAt, amount: 500, referenceCode: "ref", otpCode: null, service: "numbers", initialNow };
-    expect(renderToStaticMarkup(<OrderActions {...props} />)).not.toContain("Refund this order");
+    expect(renderToStaticMarkup(<OrderActions {...props} />)).not.toContain("We’ll check automatically");
     const eligible = renderToStaticMarkup(<OrderActions {...props} singleNumberRefundCandidate />);
-    expect(eligible).toContain("Refund this order");
+    expect(eligible).toContain("We’ll check automatically");
     expect(eligible).toContain("final delivery status");
-    expect(renderToStaticMarkup(<OrderActions {...props} status="expired" singleNumberRefundCandidate />)).toContain("Refund this order");
-    expect(renderToStaticMarkup(<OrderActions {...props} otpCode="123456" singleNumberRefundCandidate />)).not.toContain("Refund this order");
+    expect(renderToStaticMarkup(<OrderActions {...props} status="expired" singleNumberRefundCandidate />)).toContain("Checking for a late code");
+    expect(renderToStaticMarkup(<OrderActions {...props} otpCode="123456" singleNumberRefundCandidate />)).not.toContain("We’ll check automatically");
   });
 
   it("does not call an order without an expiry window closed", () => {

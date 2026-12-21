@@ -18,11 +18,11 @@ type Size = "xs" | "sm" | "md" | "lg" | "xl";
 
 const MARK_PX: Record<Size, number> = { xs: 26, sm: 34, md: 42, lg: 52, xl: 72 };
 const TEXT_CLASS: Record<Size, string> = {
-  xs: "text-[0.9375rem]",
-  sm: "text-[1.125rem]",
-  md: "text-[1.35rem]",
-  lg: "text-[1.7rem]",
-  xl: "text-[2.2rem]",
+  xs: "text-[1.0625rem]",
+  sm: "text-[1.375rem]",
+  md: "text-[1.5rem]",
+  lg: "text-[1.875rem]",
+  xl: "text-[2.4rem]",
 };
 
 export function BrandMark({
@@ -36,23 +36,28 @@ export function BrandMark({
 }) {
   const px = MARK_PX[size];
   return (
+    <picture className="contents">
+      <source type="image/webp" srcSet="/images/brand/pryva-mark.webp" />
     <Image
       src={MARK_SRC}
       alt=""
       aria-hidden="true"
       width={px}
       height={px}
-      priority={priority}
+      fetchPriority={priority ? "high" : undefined}
+      loading={priority ? "eager" : "lazy"}
       // The art already carries its own perspective; a shadow here would double it.
       className={cn("select-none object-contain", className)}
       style={{ width: px, height: px }}
     />
+    </picture>
   );
 }
 
 export function BrandLockup({
   size = "sm",
   href = "/",
+  prefetch,
   tone = "auto",
   showName = true,
   className,
@@ -60,6 +65,7 @@ export function BrandLockup({
 }: {
   size?: Size;
   href?: string | null;
+  prefetch?: false;
   /** `auto` follows the theme tokens; `light` forces white text (dark panels). */
   tone?: "auto" | "light";
   showName?: boolean;
@@ -72,12 +78,12 @@ export function BrandLockup({
       {showName && (
         <span
           className={cn(
-            "font-semibold tracking-[-0.02em]",
+            "brand-wordmark whitespace-nowrap leading-tight",
             TEXT_CLASS[size],
             tone === "light" ? "text-white" : "text-ink",
           )}
         >
-          PryvaLogs
+          Pryva<span className={cn("brand-wordmark-accent", tone === "light" ? "text-lav-200" : "text-lav-700")}>Logs</span>
         </span>
       )}
     </span>
@@ -86,7 +92,7 @@ export function BrandLockup({
   if (!href) return content;
 
   return (
-    <Link
+    <Link prefetch={prefetch}
       href={href}
       aria-label="PryvaLogs home"
       className="inline-flex shrink-0 items-center rounded-xl outline-none transition-opacity hover:opacity-85 focus-visible:ring-2 focus-visible:ring-lav-400"

@@ -27,13 +27,12 @@ export default async function AdminSuppliersPage({
         <div>
           <h1 className="text-[1.5rem] font-medium tracking-tight">Supplier health</h1>
           <p className="mt-1 max-w-3xl text-[0.875rem] text-ink-2">
-            Read-only supplier checks for the countries we sell. Bitcall is the single-use OTP purchase route; Fleexa remains
-            visible for diagnostics and rentals. This highlights missing keys, low balance or a Bitcall offer below our margin floor.
+            New SMS orders use {report.routing.purchaseSupplier} only. Existing activations stay with their original provider.
           </p>
         </div>
         <div className="rounded-xl border border-line bg-white px-4 py-2 text-right">
           <p className="text-meta uppercase tracking-wide text-ink-3">Gateway</p>
-          <p className="text-[1rem] font-semibold text-ink">{report.gateway.keyEnvironment ?? "not configured"}</p>
+          <p className="text-[1rem] font-semibold text-ink">{report.routing.purchaseSupplier}</p>
         </div>
       </div>
 
@@ -41,14 +40,14 @@ export default async function AdminSuppliersPage({
         <div className="rounded-xl border border-line bg-white p-4">
           <p className="text-meta uppercase tracking-[0.12em] text-ink-3">Balance</p>
           <p className="mt-1 text-lg font-semibold text-ink">
-            {report.gateway.balance?.amount === null ? "—" : `${report.gateway.balance?.amount ?? 0} ${report.gateway.balance?.currency ?? ""}`.trim()}
+            {report.gateway.balance?.amount == null ? "—" : `${report.gateway.balance?.amount ?? 0} ${report.gateway.balance?.currency ?? ""}`.trim()}
           </p>
           <p className="mt-1 text-xs text-ink-3">{money(report.gateway.balance?.amountNgn ?? null)}</p>
         </div>
         <div className="rounded-xl border border-line bg-white p-4">
           <p className="text-meta uppercase tracking-[0.12em] text-ink-3">FX rate</p>
           <p className="mt-1 text-lg font-semibold text-ink">{report.usdToNgn ? `₦${report.usdToNgn.rate.toLocaleString("en-NG")}` : "—"}</p>
-          <p className="mt-1 text-xs text-ink-3">{report.usdToNgn?.source ?? "No configured rate"}</p>
+          <p className="mt-1 text-xs text-ink-3">{report.routing.purchaseSupplier === "fleexa" ? "Priced directly in NGN" : report.usdToNgn?.source ?? "No configured rate"}</p>
         </div>
         <div className="rounded-xl border border-line bg-white p-4">
           <p className="text-meta uppercase tracking-[0.12em] text-ink-3">Countries</p>
@@ -60,14 +59,14 @@ export default async function AdminSuppliersPage({
       <section className="rounded-2xl border border-line bg-white p-4">
         <div className="mb-3 flex flex-wrap items-center gap-2">
           <span className="text-[0.8125rem] font-semibold uppercase tracking-[0.12em] text-ink-3">Filter</span>
-          <Link
+          <Link prefetch={false}
             href="/admin/suppliers"
             className={`rounded-full px-2.5 py-1 text-xs font-medium ${selectedCountry ? "bg-cream text-ink" : "bg-lav-50 text-lav-800"}`}
           >
             All countries
           </Link>
           {destinationCards.map((item) => (
-            <Link
+            <Link prefetch={false}
               key={item.country}
               href={`/admin/suppliers?country=${item.country}`}
               className={`rounded-full px-2.5 py-1 text-xs font-medium ${selectedCountry === item.country ? "bg-lav-50 text-lav-800" : "bg-cream text-ink"}`}

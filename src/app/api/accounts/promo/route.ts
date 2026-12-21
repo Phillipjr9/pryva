@@ -110,7 +110,12 @@ export async function POST(request: NextRequest) {
     }
     if (error instanceof AccsZoneError) {
       // `promo_invalid` is a normal outcome, not an incident.
-      if (error.code === "promo_invalid" || error.status === 400) {
+      if (error.status === 429) {
+        const wait = error.retryAfterSeconds ?? 60;
+        return NextResponse.json({ valid: false, message: `Promo checks are paused. Try again in ${wait} seconds or continue without a code.` },
+          { status: 429, headers: { "Retry-After": String(wait) } });
+      }
+      if (error.code === "promo_invalid" && error.status === 400) {
         return NextResponse.json({ valid: false, message: "That code isn't valid for this order." }, { status: 200 });
       }
       if (error.code === "listing_not_found") {

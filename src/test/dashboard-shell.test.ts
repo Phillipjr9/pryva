@@ -54,13 +54,13 @@ function pageExists(href: string): boolean {
 }
 
 describe("dashboard navigation", () => {
-  it("mounts a floating support button in the global app shell", () => {
+  it("does not mount a floating support button", () => {
     const layout = readFileSync(join(root, "app/layout.tsx"), "utf8");
-    const widget = readFileSync(join(root, "components/site/SupportFloatButton.tsx"), "utf8");
-    expect(layout).toContain("SupportFloatButton");
-    expect(widget).toContain("floating");
-    expect(widget).toContain("useEffect");
-    expect(widget).toContain("scroll");
+    expect(layout).not.toContain("SupportFloatButton");
+    const footer = readFileSync(join(root, "components/site/SiteFooter.tsx"), "utf8");
+    expect(footer).not.toContain("open-support-chat");
+    expect(footer).not.toContain("Need help?");
+    expect(footer).toContain('label: "Contact support"');
   });
 
   it("only links to pages that exist", () => {
@@ -69,7 +69,7 @@ describe("dashboard navigation", () => {
   });
 
   it("routes accounts directly to the dashboard browser instead of an extra hub step", () => {
-    expect(shell).toContain('{ href: "/dashboard/accounts", label: "Social & Digital Accounts", art: "accounts"');
+    expect(shell).toContain('{ href: "/dashboard/accounts", label: "Social & Digital Accounts", nav: "accounts"');
     expect(shell).not.toContain('{ href: "/accounts"');
     const explorer = readFileSync(join(root, "lib/services/service-explorer.ts"), "utf8");
     expect(explorer).toContain('href: "/dashboard/accounts"');
@@ -93,11 +93,12 @@ describe("dashboard navigation", () => {
   });
 
   it("exposes shopping categories through the hub or their dedicated shop", () => {
-    for (const category of ["verification", "social", "numbers", "esim", "email", "subscriptions", "data", "games", "topups", "gift-cards", "prepaid"]) {
+    for (const category of ["verification", "social", "numbers", "esim", "subscriptions", "data", "games", "topups", "gift-cards", "prepaid"]) {
       expect(shell, `${category} should have a hub shortcut`).toContain(`category: "${category}"`);
     }
-    expect(shell).toContain('{ href: "/dashboard/proxies", label: "Proxies", art: "proxies"');
-    expect(shell).toContain('href: "/dashboard/services", label: "Gift cards"');
+    expect(shell).toContain('href: "/dashboard/inbox", label: "Temporary email inbox"');
+    expect(shell).toContain('{ href: "/dashboard/proxies", label: "Residential proxies", nav: "proxies"');
+    expect(shell).toContain('href: "/dashboard/services", label: "Gift cards & vouchers"');
     // Every row, including this one, carries a real image rather than a glyph.
     expect(shell).toContain('label: "Marketplace", nav: "services"');
   });
@@ -124,11 +125,11 @@ describe("dashboard navigation", () => {
 
   it("uses the public brand and compact controls in a single mobile header", () => {
     const header = shell.slice(shell.indexOf('data-dashboard-header className="relative'), shell.indexOf("<main"));
-    expect(header).toContain('<BrandLockup size="sm" />');
+    expect(header).toContain('<BrandLockup size="sm" prefetch={false} />');
     expect(header).toContain('<Menu className="h-5 w-5" />');
     expect(header).toContain('aria-label="Open menu"');
     expect(header).toContain('<CommandPaletteTrigger onClick={() => setCommandPaletteOpen(true)} />');
-    expect(header).toContain('<NotificationBell textOnly compactOnMobile alignToHeader viewAllHref="/dashboard/notifications" />');
+    expect(header).toContain('<NotificationBell initialUnread={unreadNotifications} textOnly compactOnMobile alignToHeader viewAllHref="/dashboard/notifications" />');
     expect(header).toContain('lg:inline-flex');
     expect(header).not.toContain('flex-wrap');
     // Wallet and services stay reachable via the mobile navigation.
@@ -136,24 +137,7 @@ describe("dashboard navigation", () => {
     expect(shell).toContain('{ href: "/dashboard/services", label: "Marketplace", nav: "services" }');
   });
 
-  it("lifts the floating help button clear of the mobile tab bar", () => {
-    // The tab bar is `fixed inset-x-0 bottom-0`; the floating button is also
-    // `fixed`, at `bottom-4`. On a phone that put the pill on top of the tabs and
-    // covered the Support tab — the same destination it opens. On dashboard
-    // routes it has to sit above the bar.
-    expect(shell).toContain("fixed inset-x-0 bottom-0 z-50");
 
-    const float = readFileSync(
-      join(process.cwd(), "src/components/site/SupportFloatButton.tsx"),
-      "utf8",
-    );
-    expect(float).toContain("raisedAboveTabBar");
-    expect(float).toContain("4.75rem");
-    // The tabs stay visible until lg, not just until sm.
-    expect(float).toContain("lg:bottom-5");
-    // Outside the dashboard there is no tab bar, so the button stays put.
-    expect(float).toContain("bottom-4 sm:bottom-5");
-  });
 });
 
 /** Every route that renders inside the dashboard layout. */
@@ -228,8 +212,8 @@ describe("balance visibility", () => {
   it("shows the balance in the top bar on every width", () => {
     // It is the number people open the dashboard to check, so it is not hidden
     // behind a `md:` breakpoint any more.
-    const chip = shell.slice(shell.indexOf("Wallet balance ${formatNaira"), shell.indexOf("aria-label={`Wallet balance"));
-    expect(shell).toContain("aria-label={`Wallet balance ${formatNaira(user.walletBalance)}");
+    const chip = shell.slice(shell.indexOf("Wallet balance ${formatNaira"), shell.indexOf("aria-label={maskBalance ? \"Open wallet\" : `Wallet balance"));
+    expect(shell).toContain("aria-label={maskBalance ? \"Open wallet\" : `Wallet balance ${formatNaira(user.walletBalance)}");
     expect(chip).not.toContain("hidden md:inline-flex");
   });
 

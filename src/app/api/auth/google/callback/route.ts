@@ -1,3 +1,7 @@
+import { gmailSignupConflict } from "@/lib/identity/signup-conflict";
+import { approvedSignupEmail } from "@/lib/identity/signup-email";
+import { isDisposableEmailAddress } from "@/lib/services/email-otp/disposable-domains";
+import { registrationPaused } from "@/lib/services/sales-controls";
 import { randomBytes } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { cookies } from "next/headers";
@@ -101,8 +105,11 @@ export async function GET(request: Request) {
       return clearCookies(goToLogin("google-account-exists"));
     }
     if (!user) {
+      if (isDisposableEmailAddress(profile.email)) return clearCookies(goToLogin("temporary-email"));
+      if (await registrationPaused()) return clearCookies(goToLogin("signup-paused"));
       const [existingEmail] = await db.select().from(users).where(eq(users.email, profile.email)).limit(1);
       if (existingEmail) return clearCookies(goToLogin("google-account-exists"));
+      if (!approvedSignupEmail(profile.email)) return clearCookies(goToLogin("unsupported-email"));
 
       /*
        * A Google signup is a signup, so it meets the same challenge.
@@ -178,6 +185,7 @@ export async function GET(request: Request) {
     await createSession(user.id, request);
     return clearCookies(relativeRedirect(next, 302));
   } catch (oauthError) {
+    if (gmailSignupConflict(oauthError)) return clearCookies(goToLogin("google-account-exists"));
     console.error("Google sign-in failed:", oauthError instanceof Error ? oauthError.message : String(oauthError));
     return clearCookies(goToLogin("google-exchange"));
   }

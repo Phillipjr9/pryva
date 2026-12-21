@@ -48,3 +48,20 @@ describe("eSIM provider recovery", () => {
     expect(provider.buy).toHaveBeenCalledTimes(1);
   });
 });
+
+const profileFixture = {iccid:delivered.iccids[0], activationCode:"LPA:1$rsp.example$ABC"};
+it.each([{orderId:"other"}, {iccids:[...delivered.iccids,"other"]}])("does not fetch a profile for conflicting order evidence %j",async overrides=>{
+  provider.order.mockResolvedValue({...delivered,...overrides});
+  expect(await waitForEsimDelivery("ord_accepted",0)).toBe("pending");
+  expect(provider.profile).not.toHaveBeenCalled();
+});
+it.each([{iccid:"other"},{activationCode:"not-a-QR"},{status:"Expired"}])("withholds conflicting profile %j",async overrides=>{
+  provider.order.mockResolvedValue(delivered);
+  provider.profile.mockResolvedValue({...profileFixture,...overrides});
+  expect(await waitForEsimDelivery("ord_accepted",0)).toBe("pending");
+});
+it("preserves the QR but drops an unrelated installation URL", async()=>{
+  provider.order.mockResolvedValue(delivered);
+  provider.profile.mockResolvedValue({...profileFixture,appleInstallUrl:"https://esimsetup.apple.com/esim_qrcode_provisioning?carddata=other"});
+  expect(await waitForEsimDelivery("ord_accepted",0)).toMatchObject({...profileFixture,installUrl:null});
+});

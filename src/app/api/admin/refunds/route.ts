@@ -1,3 +1,4 @@
+import { reverseUnusedReferral } from "@/lib/payments/referral-reversal";
 import { isVercelPreview } from "@/lib/platform/financial-environment";
 import { randomBytes } from "node:crypto";
 import { authorizeAdminApi } from "@/lib/identity/admin-auth";
@@ -10,6 +11,7 @@ import { flagReconciliation } from "@/lib/services/reconciliation";
 import { recordAdminAction } from "@/lib/admin/admin-audit";
 import { scheduleWalletEmails } from "@/lib/email/schedule-wallet-emails";
 import { closeHoldForRefund } from "@/lib/payments/reservations";
+import { closeMatchingRefundHold } from "@/lib/payments/refund-hold";
 import { isJsonRequest, readJsonWithLimit, RequestBodyTooLargeError } from "@/lib/platform/request-body";
 import { isSameOriginMutation } from "@/lib/platform/net";
 
@@ -132,6 +134,7 @@ export async function POST(request: NextRequest) {
       if (!user) throw new Error("Refund user not found");
 
       if (hold) await closeHoldForRefund({ tx, orderId: order.id });
+      else await closeMatchingRefundHold({ tx, orderId: order.id, userId: order.userId, amount: order.amount });
 
       await tx.insert(walletTransactions).values({
         userId: order.userId,
@@ -148,6 +151,8 @@ export async function POST(request: NextRequest) {
     if (!result) {
       return NextResponse.json({ error: "Order not found, already refunded, still processing, or requires confirmed reconciliation" }, { status: 409 });
     }
+    const reversal = await reverseUnusedReferral(orderId).catch(() => "review");
+    if (reversal === "review") logger.warn("Referral reversal needs review", { orderId });
     // This path credits the customer without releasing the unit upstream, so the
     // exposure has to be recorded the same way the customer-facing refund paths
     // record it: money returned and a number that may still be working.
@@ -164,7 +169,7 @@ export async function POST(request: NextRequest) {
         (reconciliationConfirmed === true ? " [reconciliation confirmed]" : ""),
     });
     scheduleWalletEmails();
-    return NextResponse.json({ ok: true, message: "Refund processed successfully", refundAmount: result.amount });
+    return NextResponse.json({ ok: true, message: "Refund processed successfully", referralReversal: reversal, refundAmount: result.amount });
   } catch (error) {
     if (error instanceof UnpaidOrderError) {
       return NextResponse.json({ error: "No matching order wallet debit was found. Reconcile the order and its payment before refunding." }, { status: 409 });

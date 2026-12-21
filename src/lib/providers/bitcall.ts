@@ -170,11 +170,22 @@ export function bitcallApiSecret(): string | null {
   return value ? value : null;
 }
 
+/** Admin-only diagnostics: no credential fragments, exceptions or URLs. */
+export function bitcallConfigurationIssues(): string[] {
+  const issues: string[] = [];
+  const id = bitcallKeyId();
+  const secret = bitcallApiSecret();
+  if (!id) issues.push("BITCALL_KEY_ID is missing");
+  else if (productionGateway() && !/^ak_live_.+/.test(id)) issues.push("BITCALL_KEY_ID must be a live key in production");
+  if (!secret) issues.push("BITCALL_API_SECRET is missing");
+  else if (!/^[0-9a-f]{128}$/i.test(secret)) issues.push("BITCALL_API_SECRET must contain 128 hexadecimal characters");
+  try { gatewayBase(); } catch { issues.push("Invalid BITCALL_API_URL — use the default endpoint"); }
+  return issues;
+}
+
 /** Both halves are required, and production must never fulfill using a test key. */
 export function isBitcallConfigured(): boolean {
-  const id = bitcallKeyId();
-  if (!id || !bitcallApiSecret()) return false;
-  return !productionGateway() || (id.startsWith("ak_live_") && id.length > "ak_live_".length);
+  return bitcallConfigurationIssues().length === 0;
 }
 
 function productionGateway(): boolean {
@@ -397,23 +408,21 @@ async function gatewayFetch(
 /* Balance                                                              */
 /* ------------------------------------------------------------------ */
 
-export type BitcallBalance = { balance: number | null; currency: string | null };
+export type BitcallBalance = { reserved: number | null; balance: number | null; currency: string | null };
 
 /**
  * Reads the account balance every Bitcall product is charged against.
  *
- * Worth reading before a purchase rather than after. `INSUFFICIENT_BALANCE` is a
- * 409 that spends nothing, so an unfunded account is safe — but it is also the
- * failure that is easiest to prevent, and this is the only read-only way to
- * check. The response shape is parsed defensively: the endpoint is documented
- * but its fields were not published where they could be read.
+ * Informational only. Holds are already excluded from the available balance.
+ * Neither a failed read nor a low reading decides whether an order is accepted.
  */
 export async function getBitcallBalance(): Promise<BitcallBalance> {
   const payload = await gatewayFetch("GET", "/v1/balance");
   const envelope = asRecord(payload);
   const body = asRecord(envelope.data ?? envelope);
   return {
-    balance: nonNegative(pickNumber(body, ["balance", "amount", "available", "availableBalance"])),
+    balance: nonNegative(pickNumber(body, ["balance"])),
+    reserved: nonNegative(pickNumber(body, ["reserved"])),
     currency: currencyCode(pickString(body, ["currency"])),
   };
 }
@@ -1348,12 +1357,13 @@ function normalizeOtpStatus(value: string | null): OtpActivationStatus {
 function parseOtpActivation(row: unknown, fallbackId: string | null): BitcallOtpActivation {
   const activation = asRecord(row);
   const actions = asRecord(activation.actions);
+  const money = parseOtpMoney(activation);
   return {
     activationId: pickString(activation, ["activationId", "activation_id", "id"]) ?? fallbackId,
     phoneNumber: pickString(activation, ["phoneNumber", "phone_number", "number", "msisdn"]),
     code: pickString(activation, ["code", "smsCode", "sms_code", "otp"]),
-    price: nonNegative(pickNumber(activation, ["price", "amount", "cost"])),
-    currency: currencyCode(pickString(activation, ["currency"])),
+    price: money.amount,
+    currency: money.currency,
     status: normalizeOtpStatus(pickString(activation, ["status", "state"])),
     serviceId: pickString(activation, ["serviceId", "service_id"]),
     actions: {
@@ -1393,14 +1403,16 @@ export async function buyBitcallOtpActivation(serviceId: string): Promise<Bitcal
  * Polls one activation. An id that is unknown — **or that is not yours** — answers
  * `404`, never an empty result; the two cases are indistinguishable by design.
  */
-export async function getBitcallOtpActivation(activationId: string): Promise<BitcallOtpActivation> {
+export async function getBitcallOtpActivation(activationId: string, signal?: AbortSignal): Promise<BitcallOtpActivation> {
   const id = activationId.trim();
   if (!id || id.length > 200) {
     throw new BitcallError("Invalid activation id", 400, "VALIDATION_ERROR", null, ["activationId"]);
   }
-  const payload = await gatewayFetch("GET", `/v1/otp/activations/${encodeURIComponent(id)}`);
+  const payload = await gatewayFetch("GET", `/v1/otp/activations/${encodeURIComponent(id)}`, { signal });
   const envelope = asRecord(payload);
-  return parseOtpActivation(envelope.data ?? envelope, id);
+  const activation = parseOtpActivation(envelope.data ?? envelope, id);
+  if (activation.activationId !== id) throw new BitcallError("Activation reference mismatch", 502, "SERVICE_RESPONSE_INVALID");
+  return activation;
 }
 
 /**

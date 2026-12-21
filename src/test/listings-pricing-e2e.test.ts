@@ -67,6 +67,7 @@ vi.mock("@/lib/providers/accszone", () => {
   };
 });
 
+vi.mock("@/lib/platform/catalogue-guard", () => ({ guardCatalogue: async () => null }));
 const { GET } = await import("@/app/api/accounts/listings/route");
 const { clearMarketplaceCatalogCache } = await import("@/lib/services/accounts/marketplace-suppliers");
 const { clearManualCatalogCache } = await import("@/lib/services/accounts/manual-catalog");
@@ -185,13 +186,13 @@ describe("listings route pricing, end to end", () => {
       groupName: "Social", categoryName: "Facebook", inStock: index < 25 ? 0 : 10, min: 1,
       priceMicros: (index + 1) * 1000000, priceUsd: `${index + 1}.000000`,
     }));
-    const filtered = await (await GET(new NextRequest("https://pryva.test/api/accounts/listings?inStock=true&search=Facebook"))).json();
+    const filtered = await (await GET(new NextRequest("https://pryva.test/api/accounts/listings?inStock=true&search=Facebook&sort=total_price"))).json();
     expect(filtered.meta.total).toBe(5);
     expect(filtered.listings).toHaveLength(5);
     expect(filtered.listings.every((listing: { stock: number }) => listing.stock === 10)).toBe(true);
     const prices = filtered.listings.map((listing: { priceNgn: number }) => listing.priceNgn);
     expect(prices).toEqual([...prices].sort((a, b) => a - b));
-    const all = await (await GET(new NextRequest("https://pryva.test/api/accounts/listings?search=Facebook"))).json();
+    const all = await (await GET(new NextRequest("https://pryva.test/api/accounts/listings?search=Facebook&sort=total_price"))).json();
     expect(all.meta.total).toBe(30);
     expect(all.listings[0].stock).toBe(0);
   });

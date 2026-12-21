@@ -1,5 +1,6 @@
 "use client";
 
+import { ConfirmationGuide } from "@/components/purchase/ConfirmationGuide";
 import { useState, useEffect, useId, useRef } from "react";
 import { formatNaira } from "@/lib/services/catalog";
 
@@ -13,6 +14,7 @@ import type { PublicUser } from "@/lib/identity/auth";
 interface GiftCardsManagerProps {
   user: PublicUser;
   brandSalesEnabled: boolean;
+  redemptionOnly?: boolean;
   initialTab?: "brands" | "create" | "redeem" | "history";
   checkoutDenominationId?: string;
 }
@@ -26,7 +28,7 @@ const TAB_LABELS: Record<Tab, string> = {
   history: "History",
 };
 
-export function GiftCardsManager({ user, brandSalesEnabled, initialTab = "create", checkoutDenominationId }: GiftCardsManagerProps) {
+export function GiftCardsManager({ redemptionOnly, user, brandSalesEnabled, initialTab = "create", checkoutDenominationId }: GiftCardsManagerProps) {
   const router = useRouter();
   const fieldId = useId();
   const creating = useRef(false);
@@ -258,7 +260,7 @@ export function GiftCardsManager({ user, brandSalesEnabled, initialTab = "create
       <div className="space-y-6">
         {/* Tabs */}
         {!checkoutDenominationId && <div className="flex flex-wrap gap-2 border-b border-line">
-          {(["create", "redeem", "history"] as Tab[]).map((tab) => (
+          {(["create", "redeem", "history"] as Tab[]).filter(tab => !redemptionOnly || tab !== "create").map((tab) => (
             <button
               key={tab}
               onClick={() => {
@@ -395,6 +397,7 @@ export function GiftCardsManager({ user, brandSalesEnabled, initialTab = "create
                     </button>
                   </div>
                   <div className="mt-4 rounded-xl bg-white/70 border border-green-100 p-3 text-left">
+                    <ConfirmationGuide kind="gift-cards" reference={brandOrderSuccess.reference} />
                     <p className="text-meta font-bold uppercase tracking-wider text-green-900 mb-1">How to redeem:</p>
                     <p className="text-[0.8125rem] text-ink-2 leading-relaxed">{brandOrderSuccess.instructions}</p>
                   </div>
@@ -448,7 +451,7 @@ export function GiftCardsManager({ user, brandSalesEnabled, initialTab = "create
         )}
 
         {/* Create Tab (Pryva Internal Wallet Gift Card) */}
-        {activeTab === "create" && (
+        {!redemptionOnly && activeTab === "create" && (
           <div className="space-y-6">
             <fieldset>
               <legend className="block text-[0.875rem] font-medium text-ink mb-3">
@@ -555,6 +558,7 @@ export function GiftCardsManager({ user, brandSalesEnabled, initialTab = "create
                 <p className="mt-3 text-[0.8125rem] text-green-600">
                   Amount: {formatNaira(success.amount)}
                 </p>
+                <ConfirmationGuide kind="wallet" />
                 <button type="button" onClick={() => setSuccess(null)} className="mt-3 text-sm font-semibold underline">
                   Create another card
                 </button>

@@ -47,9 +47,9 @@ function rootsFor(category: ExplorerFilter): Root[] {
     // be filed under another family. This stream is cursor-paged like the rest.
     return category === "tools" || category === "email" ? roots : [...roots, ALL_PRODUCTS];
   }
-  // Sample each shelf, plus a cursor-paged whole-catalogue stream so new or
-  // unmapped families remain browsable in All services.
-  return [...ROOTS.filter((root, index) => ROOTS.findIndex((other) => other.slug === root.slug) === index), ALL_PRODUCTS];
+  // The whole-catalogue cursor includes descendants and unmapped families.
+  // Fetch individual shelves only after a shopper selects one.
+  return [ALL_PRODUCTS];
 }
 async function load(root: Root, query: string, cursor: string | undefined, signal: AbortSignal, stockOnly: boolean): Promise<Page> {
   const params = new URLSearchParams();

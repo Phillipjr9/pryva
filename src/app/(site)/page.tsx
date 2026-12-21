@@ -1,3 +1,5 @@
+import { PublishedService } from "@/components/site/PublishedService";
+import { HomeReviews } from "@/components/site/HomeReviews";
 import Image from "next/image";
 import { SiteLink as Link } from "@/components/site/SiteLink";
 import type { Metadata } from "next";
@@ -56,7 +58,7 @@ export const metadata: Metadata = {
 const features = [
   {
     title: "Pay in Naira, properly",
-    body: "Top up with Paystack by bank transfer or card, then spend from a balance you control.",
+    body: "Top up at checkout, then spend from a balance you control.",
     icon: Card,
     span: "md:col-span-3",
     tone: "cream" as const,
@@ -100,7 +102,7 @@ const steps = [
   {
     n: "02",
     title: "Fund your wallet in Naira",
-    body: "Top up with Paystack by bank transfer or card. Your wallet is credited once payment is confirmed.",
+    body: "Top up at checkout. Your wallet is credited once payment is confirmed.",
   },
   {
     n: "03",
@@ -118,7 +120,7 @@ const steps = [
 const faqs = [
   {
     q: "Do I need a dollar card to use PryvaLogs?",
-    a: "No. Prices are shown in Naira and you top up with Paystack by bank transfer or local card.",
+    a: "No. Prices are shown in Naira and available payment methods appear at checkout.",
   },
   {
     q: "What happens if a verification code never arrives?",
@@ -170,7 +172,7 @@ export default function HomePage() {
   const numberPlans = plansFor("numbers");
   const configuredNumbers = numberPlans.filter((plan) => isNumberPlanOrderingConfigured(plan.slug)).length;
   const numberFulfilment = configuredNumbers > 0
-    ? `Ordering configured · ${configuredNumbers} of ${numberPlans.length} plans`
+    ? `${configuredNumbers} of ${numberPlans.length} plans set up`
     : "Ordering unavailable";
 
   // A dashboard-only service is linked through sign-in, which brings a signed-out
@@ -314,8 +316,7 @@ export default function HomePage() {
               const popular = plansFor(service.slug).find((plan) => plan.popular);
               const inDashboard = service.href.startsWith("/dashboard");
               return (
-                <Reveal
-                  key={service.slug}
+                <PublishedService key={service.slug} id={service.slug}><Reveal
                   delay={index * 50}
                   className="w-[84vw] max-w-[20rem] shrink-0 snap-center sm:w-auto sm:max-w-none"
                 >
@@ -383,7 +384,7 @@ export default function HomePage() {
                       </span>
                     </div>
                   </VisitorLink>
-                </Reveal>
+                </Reveal></PublishedService>
               );
             })}
           </div>
@@ -392,7 +393,7 @@ export default function HomePage() {
       </section>
 
       {/* ---------- ACCOUNTS MARKETPLACE ---------- */}
-      <section id="accounts" className="pb-14 sm:pb-20">
+      <PublishedService id="accounts"><section id="accounts" className="pb-14 sm:pb-20">
         <div className="shell">
           <Reveal>
             <div className="relative overflow-hidden rounded-[1.75rem] border border-lav-200/70 bg-gradient-to-br from-lav-100/70 via-white to-cream px-5 py-8 sm:px-8 sm:py-10">
@@ -430,7 +431,7 @@ export default function HomePage() {
             </div>
           </Reveal>
         </div>
-      </section>
+      </section></PublishedService>
 
       {/* ---------- PLATFORM MARQUEE ---------- */}
       <section className="overflow-hidden border-y border-line/70 bg-white/40 py-5">
@@ -632,22 +633,6 @@ export default function HomePage() {
               </Reveal>
             ))}
           </div>
-
-          <Reveal delay={120}>
-            <div className="mt-6 flex flex-col items-start justify-between gap-4 rounded-2xl border border-line bg-cream-2/60 px-5 py-5 sm:flex-row sm:items-center">
-              <p className="flex items-start gap-3 text-[0.875rem] text-ink-2">
-                <Shield className="mt-0.5 h-5 w-5 shrink-0 text-lav-600" />
-                <span>
-                  <span className="font-semibold text-ink">Refund review:</span> contact support
-                  with your order reference when delivery cannot be confirmed.
-                </span>
-              </p>
-              <Link href="/signup" className="btn btn-primary shrink-0 !px-5 !py-2.5 !text-[0.8125rem]">
-                Try it now
-                <ArrowRight className="h-3.5 w-3.5" />
-              </Link>
-            </div>
-          </Reveal>
         </div>
       </section>
 
@@ -680,7 +665,7 @@ export default function HomePage() {
                   <ul className="space-y-3">
                     {[
                       "Review prices before checkout",
-                      "Wallet top-ups from ₦1",
+                      "Wallet top-ups from ₦100",
                       "Support for delivery issues",
                       "Prices fixed in Naira at checkout",
                     ].map((item) => (
@@ -695,7 +680,7 @@ export default function HomePage() {
                   </ul>
                   <p className="mt-4 flex items-start gap-2 rounded-xl border border-line/70 bg-white/70 px-3 py-2.5 text-meta leading-relaxed text-ink-3">
                     <Receipt className="mt-0.5 h-3.5 w-3.5 shrink-0 text-lav-600" />
-                    Gift cards, data plans, bulk and scheduled purchases are priced inside your
+                    Available services are priced inside your
                     dashboard, from the same wallet. Prices are fixed in Naira and shown before you
                     pay, and categories we cannot deliver reliably are marked unavailable rather than
                     sold.
@@ -730,6 +715,8 @@ export default function HomePage() {
           </div>
         </div>
       </section>
+
+      <HomeReviews />
 
       {/* ---------- FAQ ---------- */}
       <section id="faq" className="pb-16 sm:pb-24">
@@ -808,7 +795,7 @@ export default function HomePage() {
                   </div>
                   <p className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1 text-meta text-white/55">
                     <span className="inline-flex items-center gap-1.5">
-                      <Shield className="h-3.5 w-3.5" /> Payments via Paystack
+                      <Shield className="h-3.5 w-3.5" /> Secure checkout
                     </span>
                     <span aria-hidden="true">·</span>
                     <span>Naira only</span>

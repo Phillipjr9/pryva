@@ -54,17 +54,6 @@ export const blogPosts: BlogPost[] = [
     ],
   },
   {
-    slug: "gift-cards-for-teams",
-    title: "Using Gift Cards for Team Rewards",
-    excerpt: "Considerations for issuing and protecting wallet gift-card codes.",
-    category: "Business",
-    sections: [
-      { heading: "Before purchasing", paragraphs: ["Choose the amount and intended recipient carefully, and review the terms and expiry displayed at checkout. Gift cards are non-refundable once purchased."] },
-      { heading: "Handle codes securely", paragraphs: ["Treat each code like cash: anyone who has it may be able to redeem it. Share it only through a trusted channel, avoid publishing it in screenshots or documents, and keep the purchase reference for support."] },
-      { heading: "Redeeming a card", paragraphs: ["The recipient signs in and enters the code in the gift-card section. Check the result and transaction history; do not rely on a message claiming that credit was added without checking the wallet."] },
-    ],
-  },
-  {
     slug: "bulk-ordering-guide",
     title: "A Guide to Bulk Ordering",
     excerpt: "How to review a basket, its quantities, and its final price before submitting it.",
@@ -81,7 +70,7 @@ export const blogPosts: BlogPost[] = [
     excerpt: "A step-by-step guide to funding your wallet with Paystack by bank transfer or card.",
     category: "Guides",
     sections: [
-      { heading: "Open the wallet page", paragraphs: ["Sign in to your dashboard and navigate to Wallet. Choose an amount to add — top-ups range from ₦1 to ₦10,000,000. You will be taken to Paystack's secure checkout, where you can pay by bank transfer or card."] },
+      { heading: "Open the wallet page", paragraphs: ["Sign in to your dashboard and navigate to Wallet. Choose an amount to add — top-ups range from ₦100 to ₦10,000,000. You will be taken to Paystack's secure checkout, where you can pay by bank transfer or card."] },
       { heading: "Wait for confirmation", paragraphs: ["Your wallet is credited only after Paystack confirms the payment. Do not close the browser or navigate away until you see the confirmation screen. If you are redirected back to the dashboard without a credit, check your wallet history before trying again — the payment may still be processing."] },
       { heading: "If a top-up does not arrive", paragraphs: ["Keep the Paystack reference from your bank or card statement and contact support. Do not top up again until the first transaction is resolved, as duplicate payments are not automatically refunded."] },
     ],

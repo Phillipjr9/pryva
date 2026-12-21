@@ -776,3 +776,113 @@ fail closed when a cost or quote cannot be verified. Face-value wallet credit,
 free tools and unfinished/paused purchase paths must not be enabled or discounted
 as a side effect. Test each service's delivery, refund, repricing, concurrency,
 retry and quote-versus-charge behaviour before enabling it.
+
+Supplier management (/admin/integrations)
+- Opening the monitor reads publication metadata only. Reload saved status after
+  a background refresh. Refresh if due follows normal catalogue TTLs and leases;
+  it never forces a supplier call through a cooldown. Fleexa refreshes both feeds.
+- Balance alerts appear on manual checks. Zero triggers an alert. For positive
+  balances set SUPPLIER_LOW_BALANCE_NGN or SUPPLIER_LOW_BALANCE_USD to a positive
+  decimal in that currency. No conversion or scheduled notification is performed.
+  FoxReload reports only positive/zero/unknown USD funding, not an exact balance.
+- Live country and margin checks open /admin/suppliers and can contact multiple
+  suppliers. Publication status is not a checkout switch or a stock guarantee.
+
+PURCHASE INSTRUCTIONS (Admin → Commerce → Instructions)
+Back up and apply migrations/0048_purchase_instructions.sql with the normal
+migration runner before publishing. The app database role must own the table or
+have the required RLS access. The in-memory preview allows editing but not saving.
+Only publish public guidance; never paste credentials, contact details or private
+source information. Use approved destinations rather than inline URLs.
+
+Choose a recent product shortcut (from the last 100 eligible orders) or load an
+exact slug / quote product ID. Blank product applies across that service. For
+accounts p1 and p2 are listing prefixes, p3 is historical. Within each service,
+lookup tries quote product ID, order slug, then no product. Within each product
+it tries listing prefix, order source, then all sources. The first complete rule
+wins; fields are not combined. Removing a rule restores the next match, ultimately
+the built-in guide. Changes affect existing eligible orders when reopened, not
+checkout terms. Audit events record publish/removal, not instruction text.
+
+Only select an account layout after confirming the order of fields for that
+exact listing. An unexpected count or malformed email falls back to raw lines;
+matching delimiters alone cannot prove that the labels are right. Copy actions
+preserve the original line. Confirm using test orders on staging before launch.
+
+NEW SALES CONTROLS (Admin → Commerce → Integrations)
+Before deploying, back up the intended database and apply 0049_sales_controls.sql
+with the migration runner. Verify the app role can read and update the singleton
+sales_controls row, write admin_audit_log and read/write feed_checks. A missing
+or unreadable controls row blocks new purchases. All switches start unpaused.
+Only admins in a persistent non-preview environment may change sales controls.
+Confirm each change and reload if another operator has changed the revision.
+
+Pause affects new order claims, not catalogue browsing or existing orders. A
+source pause affects all its listed lanes. Removing one switch cannot bypass
+another switch, supplier configuration, price, stock or wallet validation. The
+PostgreSQL AFTER INSERT trigger locks the controls row for a claim and rolls
+back a purchase that raced a pause. Never add an UPDATE trigger: delivery and
+refunds must continue. Already claimed orders may finish after the pause. A due
+schedule is skipped while paused and may run when sales resume. Card creation
+uses an independent transactional check; existing cards remain redeemable.
+
+The normal nightly job schedules best-effort balance probes after the financial
+steps, once per 20-hour window. No new cron entry or client polling. Historical
+day reruns and preview deployments skip probes. Check timestamps; a timed-out
+job may leave old readings. The integrations page shows last readings and
+catalogue retry cooldowns. Manual balance checks update the same readings.
+Thresholds: SUPPLIER_LOW_BALANCE_NGN and SUPPLIER_LOW_BALANCE_USD, positive
+amounts in major units. Zero always warns. Digital balance supports only
+positive/zero/unknown. A warning is advisory, not an automatic shutdown. No
+emails or external messages are sent. Never interpret a fresh feed as stock.
+
+Pricing review
+/admin/margin measures recent orders with usable recorded costs, not net income.
+Account costs use the checkout FX quote, not settled bank expenses. Reconcile
+against invoices before treating contributions as realised profit. A 15% markup
+on cost gives about 13.04% of revenue before rewards. The fixed ₦200 target
+is capped by the pricing band. MIN_MARGIN_RATIO is a fraction of revenue.
+Digital codes, top-ups, Stars and digital eSIM quotes default to 40% markup.
+Optional server DIGITAL_MARKUP_PERCENT_BY_ID is a JSON object mapping exact
+product IDs to integer markup percentages (0–400). Invalid JSON stops these
+quotes. Changes require restart and re-quoting; the margin check still applies.
+
+Order reports and warranties
+Apply 0050_order_support.sql after 0049 and before deploying the new schema.
+One human support thread per order. Review the linked order, original delivery
+and coverage before acting. A ticket resolution is not a wallet refund or a
+replacement. Use existing authorized refund controls separately. Warranty dates
+are captured only for newly completed account deliveries with valid listing
+terms; missing dates require manual verification, not automatic rejection.
+
+Backup readiness before deployment
+Use a dedicated private, encrypted storage directory outside the repository.
+Gzip is not encryption. Require verified TLS, a trusted server CA and a role
+able to read every public table and public.schema_migrations.filename. The
+backup requests a read-only repeatable snapshot and row_security=off to fail
+rather than silently accept policy-filtered rows. The filesystem must allow
+hard links. Keep enough RAM for the serialized database. Use pg_dump and
+managed point-in-time recovery for larger installations. A checksum is not
+proof of authenticity: protect the archive and verify its origin separately.
+Before migration, verify an archive and restore into a disposable, isolated
+non-production database with outbound payments, delivery and mail disabled.
+Check wallet totals, ledger, holds, order ownership, support links and schema
+versions. Record restore time, latest recoverable timestamp and sign-off.
+Do not use the production database as a restore test target.
+
+Delivery alerts: apply 0051_delivery_alerts.sql before rolling out the new notification readers.
+Triggers create alerts only for new transitions and posted positive refund credits, not historical orders.
+The nightly rental-expiry step also sends reminders for active rentals ending within 26 hours.
+Inspect only event counts and timestamps in diagnostics. No SMS, credentials, ticket subjects or customer names in new alert previews.
+
+Expiry mail: apply 0052_expiry_email.sql before deploying the worker. Nightly
+scheduling plus normal outbox drains target 72h and 24h before recorded expiry.
+Monitor notification_due_at backlog and review rows (including stale terms).
+Short rentals may fall between runs. No activation date inference for eSIMs.
+
+Admin → Integrations → Storefront visibility uses revision-checked sales_controls
+flags (hide: for core, show: for optional). Apply 0053 before enabling switches.
+Existing order delivery and refunds remain accessible. A hidden schedule cannot
+run; review due schedules before publishing again. Before rolling back to a
+version that does not recognize these flags, reset visibility to launch defaults
+via the current admin panel, retaining independent service and source pauses.

@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
 import { EXPLORER_CATEGORIES } from "@/lib/services/service-explorer";
-import { readinessSummary, orderByReadiness, SERVICE_STATE_RANK } from "@/lib/services/service-states";
+import { readinessSummary, customerReadinessSummary, orderByReadiness, SERVICE_STATE_RANK } from "@/lib/services/service-states";
 import { ServiceExplorer } from "@/components/dashboard/ServiceExplorer";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }));
@@ -53,23 +53,26 @@ describe("service readiness", () => {
     expect(readiness.at(-1)?.state).toBe("preview");
   });
 
-  it("says ordering is paused when a supplier key is missing, not that the category is gone", () => {
+  it("distinguishes missing connections from working rental and verification routes", () => {
     config.preview = false;
     const readiness = readServiceReadiness();
     const numbers = readiness.find((entry) => entry.id === "numbers")!;
-    expect(numbers.state).toBe("paused");
+    expect(numbers.state).toBe("unavailable");
     expect(numbers.detail).toMatch(/not connected/i);
 
     config.fleexa = true;
-    const stillPaused = readServiceReadiness().find((entry) => entry.id === "numbers")!;
-    expect(stillPaused.state).toBe("paused");
+    const rentals = readServiceReadiness().find((entry) => entry.id === "numbers")!;
+    expect(rentals.state).toBe("buy");
+    expect(rentals.detail).toMatch(/rental/i);
+    expect(serviceConfigured("numbers")).toBe(true);
 
     config.bitcall = true;
     const live = readServiceReadiness().find((entry) => entry.id === "numbers")!;
     expect(live.state).toBe("buy");
+    expect(readServiceReadiness().find(entry => entry.id === "verification")?.state).toBe("buy");
   });
 
-  it("marks proxies ready from the configured supplier while keeping unfinished data and subscriptions paused", () => {
+  it("marks proxies ready from the configured supplier while keeping unfinished data and subscriptions browse-only", () => {
     config.preview = false;
     config.fleexa = true;
     const states = new Map(readServiceReadiness().map((entry) => [entry.id, entry]));
@@ -78,7 +81,7 @@ describe("service readiness", () => {
     expect(serviceConfigured("proxies")).toBe(true);
     expect(laneConfigured("proxies")).toBe(true);
     for (const id of ["data", "subscriptions"] as const) {
-      expect(states.get(id)?.state).toBe("paused");
+      expect(states.get(id)?.state).toBe("preview");
       expect(serviceConfigured(id)).toBe(false);
       expect(laneConfigured(id)).toBe(false);
     }
@@ -94,11 +97,11 @@ describe("service readiness", () => {
     config.accounts = true;
     vi.stubEnv("VERCEL_ENV", "preview");
     const states = new Map(readServiceReadiness().map((entry) => [entry.id, entry.state]));
-    for (const id of ["social", "numbers", "esim", "accounts", "tools", "email"] as const) expect(states.get(id)).toBe("paused");
+    for (const id of ["social", "numbers", "esim", "accounts", "tools", "email"] as const) expect(states.get(id)).toBe("demo");
   });
 
   it("keeps the free inbox free on a persistent database and unavailable in the preview", () => {
-    expect(readServiceReadiness().find((entry) => entry.id === "email")!.state).toBe("paused");
+    expect(readServiceReadiness().find((entry) => entry.id === "email")!.state).toBe("demo");
     config.preview = false;
     expect(readServiceReadiness().find((entry) => entry.id === "email")!.state).toBe("free");
   });
@@ -118,10 +121,20 @@ describe("service readiness", () => {
 
 describe("the hub's arrangement", () => {
   const readiness = [
-    { id: "proxies" as const, label: "Proxies", state: "unavailable" as const, detail: "No proxy supplier is connected, so nothing can be ordered." },
-    { id: "numbers" as const, label: "Number plans", state: "buy" as const, detail: "Single-use numbers and rentals are delivered automatically." },
+    { id: "proxies" as const, label: "Residential proxies", state: "unavailable" as const, detail: "No proxy supplier is connected, so nothing can be ordered." },
+    { id: "numbers" as const, label: "Virtual numbers & rentals", state: "buy" as const, detail: "Single-use numbers and rentals are delivered automatically." },
     { id: "data" as const, label: "Mobile data", state: "paused" as const, detail: "Browse published Nigerian data plans and prices when available. Checkout and delivery are not connected yet." },
   ];
+
+  it("hides enabled-ordering labels and counts from customer views while keeping warnings", () => {
+    const { container } = render(<ServiceExplorer initialCountry="ng" initialCategory={null} readiness={readiness} />);
+    expect(container.textContent?.toLowerCase()).not.toContain("ordering enabled");
+    expect(container.textContent).toContain("Ordering paused");
+    expect(customerReadinessSummary([{ state: "buy" }])).toBe("");
+    expect(customerReadinessSummary([{ state: "buy" }, { state: "demo" }])).not.toContain("Read-only preview");
+    expect(customerReadinessSummary([{ state: "demo" }])).toContain("Read-only preview");
+    expect(readinessSummary([{ state: "buy" }])).toContain("ordering enabled");
+  });
 
   it("groups related categories while keeping ready services first within each group", () => {
     const { container } = render(
@@ -131,10 +144,10 @@ describe("the hub's arrangement", () => {
       (option) => option.textContent ?? "",
     );
     const index = (label: string) => chips.findIndex((text) => text.includes(label));
-    expect(index("Number plans")).toBeLessThan(index("Mobile data"));
-    expect(index("Mobile data")).toBeLessThan(index("Proxies"));
+    expect(index("Virtual numbers & rentals")).toBeLessThan(index("Mobile data"));
+    expect(index("Mobile data")).toBeLessThan(index("Residential proxies"));
     // Categories with no verdict from the server still appear, after the known ones.
-    expect(index("App verification")).toBeGreaterThan(index("Proxies"));
+    expect(index("SMS OTP verification")).toBeGreaterThan(index("Residential proxies"));
   });
 
   it("explains a category that cannot be ordered and offers a way to ask", () => {
@@ -142,19 +155,14 @@ describe("the hub's arrangement", () => {
     expect(screen.getByText(/No proxy supplier is connected/i)).toBeTruthy();
     const link = screen.getByRole("link", { name: "Ask about it" });
     expect(link.getAttribute("href")).toContain("/dashboard/support#ask=");
-    expect(decodeURIComponent(link.getAttribute("href")!)).toContain("Proxies");
+    expect(decodeURIComponent(link.getAttribute("href")!)).toContain("Residential proxies");
   });
 
-  it("explains an empty data catalogue and offers help without inventing listings or enabling checkout", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ plans: [], checkedAt: "2026-11-12T12:00:00Z", stale: false,
-      checkoutReason: "Purchase and delivery tracking are being connected." })));
+  it("does not request retired mobile inventory even for an old selection", () => {
+    const fetcher = vi.fn();
+    vi.stubGlobal("fetch", fetcher);
     render(<ServiceExplorer initialCountry="ng" initialCategory="data" readiness={readiness} />);
-    expect(screen.getByText(/Purchases are not available from this catalogue yet/)).toBeTruthy();
-    expect(screen.getByText(/Browse published Nigerian data plans and prices/i)).toBeTruthy();
-    expect(screen.getByText(/Checkout and delivery are not connected yet/i)).toBeTruthy();
-    const ask = screen.getByRole("link", { name: "Ask about it" });
-    expect(decodeURIComponent(ask.getAttribute("href")!)).toContain("Mobile data");
-    expect(await screen.findByText(/0 bundles · lowest price first/)).toBeTruthy();
+    expect(fetcher).not.toHaveBeenCalled();
     expect(screen.queryByRole("heading", { name: "MTN 1GB" })).toBeNull();
     expect(screen.queryByRole("button", { name: /buy|purchase|checkout/i })).toBeNull();
   });

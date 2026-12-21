@@ -180,10 +180,11 @@ export async function priceMarketplaceListing(input: {
  * @param discountUsd the `discount` string from the promo validation call
  */
 export function applyPromoDiscount(breakdown: PriceBreakdown, discountUsd: string): PriceBreakdown {
-  const requestedNgn = Math.round((usdCents(discountUsd, "down") * breakdown.fxRate) / 100);
+  if (breakdown.hasProviderPromo) return breakdown;
+  const requestedNgn = Math.floor((usdCents(discountUsd, "down") * breakdown.exactFxRate) / 100);
   if (!Number.isFinite(requestedNgn) || requestedNgn <= 0) return breakdown;
 
-  const newCostNgn = Math.max(0, breakdown.costNgn - requestedNgn);
+  const newCostNgn = Math.max(0, breakdown.exactCostNgn - requestedNgn);
   const step = priceStepFor(newCostNgn);
   const floorNgn = Math.min(
     Math.max(profitFloorNgn(newCostNgn, step), newCostNgn + MIN_PROFIT_NGN),
@@ -202,8 +203,9 @@ export function applyPromoDiscount(breakdown: PriceBreakdown, discountUsd: strin
     hasProviderPromo: true,
     totalNgn,
     unitNgn: Math.ceil(totalNgn / breakdown.quantity),
-    costNgn: newCostNgn,
-    profitNgn: totalNgn - newCostNgn,
+    exactCostNgn: newCostNgn,
+    costNgn: Math.ceil(newCostNgn),
+    profitNgn: totalNgn - Math.ceil(newCostNgn),
     discountNgn: breakdown.discountNgn + applied,
     markupPercent: Math.round(markupPercent(totalNgn, newCostNgn) * 10) / 10,
   };

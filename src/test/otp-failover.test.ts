@@ -1,3 +1,4 @@
+vi.mock("@/lib/services/numbers/otp-route", () => ({ otpRoute: () => "bitcall" }));
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { findPlan } from "@/lib/services/catalog";
 
@@ -316,6 +317,26 @@ describe("Bitcall-only fulfilment", () => {
     })).rejects.toMatchObject({ code: "AMBIGUOUS_PURCHASE" });
     expect(bitcall.buy).toHaveBeenCalledTimes(1);
     expect(log).toHaveBeenCalledWith("Number purchase outcome unknown; not retrying", expect.any(Object));
+  });
+
+  it("delivers the allocated number and early SMS without a second purchase", async () => {
+    bitcall.list.mockResolvedValue(bitcallQuote());
+    bitcall.buy.mockResolvedValue({ ...activation, phoneNumber: null, status: "activating" });
+    bitcall.read.mockResolvedValueOnce({ ...activation, status: "received", code: "012345" });
+    const accepted = vi.fn();
+    const result = await fulfillPlan(plan, { onOtpAccepted: accepted });
+    expect(result).toMatchObject({ referenceCode: activation.phoneNumber, otpCode: "012345", providerRequestId: "act-1" });
+    expect(accepted).toHaveBeenCalledWith("act-1");
+    expect(bitcall.read).toHaveBeenCalledWith("act-1", expect.any(AbortSignal));
+    expect(bitcall.buy).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not deliver a different activation during allocation", async () => {
+    bitcall.list.mockResolvedValue(bitcallQuote());
+    bitcall.buy.mockResolvedValue({ ...activation, phoneNumber: null });
+    bitcall.read.mockResolvedValueOnce({ ...activation, activationId: "someone-else" });
+    await expect(fulfillPlan(plan)).rejects.toMatchObject({ code: "AMBIGUOUS_PURCHASE" });
+    expect(bitcall.buy).toHaveBeenCalledTimes(1);
   });
 
   it.each(["activationId", "phoneNumber"])("does not treat an accepted activation missing %s as delivered", async (missing) => {

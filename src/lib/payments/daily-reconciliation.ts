@@ -1,3 +1,4 @@
+import { SINGLE_NUMBER_WINDOW } from "@/lib/services/refund-policy";
 import type { AnyColumn } from "drizzle-orm";
 import { and, eq, gte, lt, sql } from "drizzle-orm";
 import { db } from "@/db";
@@ -358,4 +359,56 @@ export async function ledgerBreaks(limit = 50) {
      LIMIT ${limit}
   `);
   return rows.rows;
+}
+
+/** Read-only evidence, not authorisation to move funds. Check owner and amount,
+ * not just totals: a debit against another wallet must not look reconciled. */
+export async function transactionExceptions() {
+  if (isPreviewDatabase()) return [];
+  const result = await db.execute<{ reference: string; amount: number; issue: string; priority: number }>(sql`
+    WITH recent AS (
+      SELECT id, user_id, reference, amount, created_at, status, service, duration, expires_at,
+        otp_code IS NOT NULL AS has_code, supplier_refund_observed_at IS NOT NULL AS returned,
+        (refunded_at IS NOT NULL OR status = 'refunded') AS refunded, provider
+      FROM orders ORDER BY created_at DESC, id DESC LIMIT 2000
+    ), deposits AS (
+      SELECT user_id, reference, amount, paid_at FROM payment_topups WHERE status = 'completed'
+      ORDER BY paid_at DESC NULLS LAST, reference LIMIT 2000
+    ), findings AS (
+      SELECT d.reference, d.amount, d.paid_at AS occurred, 1 AS priority,
+        CASE WHEN count(w.id) = 0 THEN 'Completed deposit · no linked entry'
+             WHEN count(w.id) > 1 THEN 'Deposit · duplicate entries'
+             WHEN NOT bool_and(w.user_id = d.user_id AND w.type = 'credit' AND w.amount = d.amount)
+               THEN 'Deposit · wrong wallet, direction or amount' END AS issue
+      FROM deposits d LEFT JOIN wallet_transactions w ON w.reference = d.reference
+      GROUP BY d.reference, d.user_id, d.amount, d.paid_at
+      UNION ALL
+      SELECT o.reference, o.amount, o.created_at, f.priority, f.issue
+      FROM recent o CROSS JOIN LATERAL (
+        SELECT count(*) FILTER (WHERE type = 'debit') AS debits,
+          count(*) FILTER (WHERE type = 'refund') AS refunds,
+          count(*) FILTER (WHERE type = 'debit' AND user_id = o.user_id AND amount = o.amount) AS paid,
+          coalesce(sum(amount) FILTER (WHERE type = 'refund' AND user_id = o.user_id),0) AS restored,
+          count(*) FILTER (WHERE type = 'refund' AND user_id <> o.user_id) AS wrong_wallet
+        FROM wallet_transactions WHERE order_id = o.id
+      ) l CROSS JOIN LATERAL (VALUES
+        (1, CASE WHEN l.debits > 1 THEN 'Multiple linked debits'
+                 WHEN l.debits = 1 AND l.paid = 0 THEN 'Debit · wrong wallet or amount'
+                 WHEN l.debits = 0 AND o.status IN ('active','delivered') THEN 'No linked debit · verify payment source' END),
+        (1, CASE WHEN l.wrong_wallet > 0 THEN 'Refund · wrong wallet'
+                 WHEN l.restored > o.amount THEN 'Refund exceeds order value'
+                 WHEN o.returned AND l.restored < o.amount THEN 'Supplier refund observed · customer credit incomplete'
+                 WHEN o.refunded AND l.paid > 0 AND l.restored < o.amount THEN 'Refund marked · customer credit incomplete' END),
+        (2, CASE WHEN l.paid = 1 AND NOT o.refunded AND l.refunds = 0 AND
+          (o.status IN ('failed','cancelled') OR (o.service = 'numbers' AND o.duration = ${SINGLE_NUMBER_WINDOW}
+           AND NOT o.has_code AND (o.status = 'expired' OR o.expires_at <= now()))) THEN 'Paid · failed or expired without delivery' END),
+        (3, CASE WHEN o.provider = 'fleexa' AND o.service = 'numbers' AND o.duration = ${SINGLE_NUMBER_WINDOW}
+          AND l.restored = o.amount AND o.amount > 0 AND NOT o.returned THEN 'Customer credited · supplier return unverified' END)
+      ) f(priority, issue)
+    ), ranked AS (
+      SELECT *, row_number() OVER (PARTITION BY priority ORDER BY occurred DESC NULLS LAST, reference, issue) AS position
+      FROM findings WHERE issue IS NOT NULL
+    ) SELECT reference, amount, issue, priority FROM ranked WHERE position <= 15 ORDER BY priority, position
+  `);
+  return result.rows;
 }

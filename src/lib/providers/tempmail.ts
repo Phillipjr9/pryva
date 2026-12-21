@@ -141,7 +141,8 @@ async function checkMailTm(
     });
     if (!msgRes.ok) throw new Error("Mail.tm rejected the inbox read request");
     const msgData = (await msgRes.json()) as { "hydra:member"?: unknown[] };
-    const items = Array.isArray(msgData?.["hydra:member"]) ? msgData["hydra:member"] : [];
+    if (!Array.isArray(msgData?.["hydra:member"])) throw new Error("Mail.tm returned an invalid inbox response");
+    const items = msgData["hydra:member"];
     if (items.length === 0) return { messages: [], code: null };
 
     const messages: TempMailMessage[] = [];
@@ -154,7 +155,7 @@ async function checkMailTm(
     }>) {
       if (!item?.id) continue;
       try {
-        const detailRes = await fetch(`https://api.mail.tm/messages/${item.id}`, {
+        const detailRes = await fetch(`https://api.mail.tm/messages/${encodeURIComponent(item.id)}`, {
           headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
           signal: AbortSignal.timeout(10_000),
         });
@@ -218,7 +219,8 @@ async function checkGuerrillaMail(
         mail_date?: string;
       }>;
     };
-    const items = Array.isArray(data?.list) ? data.list : [];
+    if (!Array.isArray(data?.list)) throw new Error("Guerrilla Mail returned an invalid inbox response");
+    const items = data.list;
     // Filter out Guerrilla's initial system greeting email
     const userItems = items.filter(
       (m) => m.mail_from && !m.mail_from.includes("guerrillamail.com") && m.mail_id,
@@ -284,6 +286,10 @@ export async function checkTempMail(
     }
   }
 
+  if (providerInboxId.startsWith("mailtm:")) {
+    throw new TempMailError("This mailbox has no valid provider polling handle.", 502, "INVALID_MAILBOX_HANDLE");
+  }
+
   // 2. Guerrilla Mail handle
   if (providerInboxId.startsWith("guerrilla:")) {
     const parts = providerInboxId.split(":");
@@ -291,6 +297,10 @@ export async function checkTempMail(
     if (sidToken) {
       return checkGuerrillaMail(sidToken);
     }
+  }
+
+  if (providerInboxId.startsWith("guerrilla:")) {
+    throw new TempMailError("This mailbox has no valid provider polling handle.", 502, "INVALID_MAILBOX_HANDLE");
   }
 
   // 3. Generic / legacy 1secmail fallback
