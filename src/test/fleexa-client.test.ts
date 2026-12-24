@@ -370,3 +370,69 @@ it("uses the earliest confirmed rental deadline with Unix seconds or millisecond
   vi.stubGlobal("fetch",async()=>Response.json({data:{rental_id:"rent-1",phone:"+2348000000000",months:"1",expires_at:end,end_date:(end+3600)*1000}}));
   expect((await buyFleexaRental({area:"ng",months:1})).expiresAt).toBe(new Date(end*1000).toISOString());
 });
+
+it("shares concurrent SMS6 country directory reads while keeping each country's app prices separate", async () => {
+  const { fleexaSms6Apps } = await import("@/lib/providers/fleexa");
+  let release!: (response: Response) => void;
+  const directory = new Promise<Response>(resolve => { release = resolve; });
+  const send = vi.fn((url: string) => url.endsWith("/sms6/countries") ? directory : Promise.resolve(Response.json({ data: [
+    { id: "wa", name: "WhatsApp", available: 4, price_ngn: url.endsWith("=1") ? 500 : 900 },
+  ] })));
+  vi.stubGlobal("fetch", send);
+  const nigeria = fleexaSms6Apps("ng");
+  const usa = fleexaSms6Apps("us");
+  await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+  release(Response.json({ data: { "1": { id: "1", code: "ng" }, "2": { id: "2", code: "us" } } }));
+  expect(await nigeria).toMatchObject([{ ref: "sms6:1:wa", costNgn: 500 }]);
+  expect(await usa).toMatchObject([{ ref: "sms6:2:wa", costNgn: 900 }]);
+  expect(send).toHaveBeenCalledTimes(3);
+});
+
+it("never shares a browsing country read with a fresh checkout read", async () => {
+  const { fleexaSms6Apps } = await import("@/lib/providers/fleexa");
+  let release!: (response: Response) => void;
+  const pending = new Promise<Response>(resolve => { release = resolve; });
+  let directoryReads = 0;
+  const send = vi.fn((url: string) => {
+    if (url.endsWith("/sms6/countries")) return ++directoryReads === 1 ? pending : Promise.resolve(Response.json({ data: { "2": { id: "2", code: "us" } } }));
+    return Promise.resolve(Response.json({ data: [{ id: "wa", name: "WhatsApp", available: 4, price_ngn: 900 }] }));
+  });
+  vi.stubGlobal("fetch", send);
+  const browsing = fleexaSms6Apps("ng");
+  await vi.waitFor(() => expect(directoryReads).toBe(1));
+  const checkout = await fleexaSms6Apps("us", { freshCountry: true });
+  expect(checkout).toMatchObject([{ ref: "sms6:2:wa" }]);
+  expect(directoryReads).toBe(2);
+  release(Response.json({ data: { "1": { id: "1", code: "ng" } } }));
+  await browsing;
+});
+
+it("does not request SMS6 app stock if the country read outlives the caller", async () => {
+  const { fleexaSms6Apps } = await import("@/lib/providers/fleexa");
+  let release!: (response: Response) => void;
+  const pending = new Promise<Response>(resolve => { release = resolve; });
+  const send = vi.fn(() => pending);
+  vi.stubGlobal("fetch", send);
+  const controller = new AbortController();
+  const result = fleexaSms6Apps("ng", { signal: controller.signal });
+  await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+  controller.abort();
+  release(Response.json({ data: { "1": { id: "1", code: "ng" } } }));
+  await expect(result).rejects.toThrow();
+  expect(send).toHaveBeenCalledTimes(1);
+});
+
+it("does not retain a failed SMS6 directory read", async () => {
+  const { fleexaSms6Apps } = await import("@/lib/providers/fleexa");
+  let calls = 0;
+  const send = vi.fn(async (url: string) => {
+    if (!url.endsWith("/sms6/countries")) return Response.json({ data: [{ id: "wa", name: "WhatsApp", available: 1, price_ngn: 300 }] });
+    calls++;
+    if (calls === 1) return Response.json({ message: "unavailable" }, { status: 503 });
+    return Response.json({ data: { "1": { id: "1", code: "ng" } } });
+  });
+  vi.stubGlobal("fetch", send);
+  await expect(fleexaSms6Apps("ng")).rejects.toThrow();
+  expect(await fleexaSms6Apps("ng")).toMatchObject([{ ref: "sms6:1:wa" }]);
+  expect(calls).toBe(2);
+});

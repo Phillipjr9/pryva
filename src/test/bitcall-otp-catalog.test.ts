@@ -112,7 +112,7 @@ describe("Bitcall app-specific OTP catalogue", () => {
     expect(JSON.stringify(result)).not.toContain("costNgn");
   });
 
-  it("does not make an unpriced, out-of-stock or unprofitable pool purchasable", async () => {
+  it("does not make an unpriced or out-of-stock pool purchasable", async () => {
     state.read.mockResolvedValue({
       offers: [
         { ...offers[0], ref: "no-cost", costNgn: null },
@@ -121,10 +121,12 @@ describe("Bitcall app-specific OTP catalogue", () => {
       ],
       errorCode: null,
     });
-    for (const ref of ["no-cost", "sold-out", "loss-making"]) {
+    for (const ref of ["no-cost", "sold-out"]) {
       const result = await findOtpCheckoutOffer("ng", otpOfferPublicId("ng", ref, "WhatsApp"));
       expect(result.listing?.purchasable).toBe(false);
     }
+    const repriced = await findOtpCheckoutOffer("ng", otpOfferPublicId("ng", "loss-making", "WhatsApp"));
+    expect(repriced.listing).toMatchObject({ purchasable: true, priceNgn: 2600 });
   });
 
   it("rejects an offer ID that is absent from the current listing", async () => {
@@ -135,9 +137,9 @@ describe("Bitcall app-specific OTP catalogue", () => {
 
 it("explains margin locks separately from missing plans without counting sold-out pools", () => {
   const sample = [offers[0], { ...offers[1], costNgn: 2000 }, { ...offers[2], costNgn: 2000 }];
-  expect(otpPlanDiagnostics("ng", sample)).toContain("Below margin: 1");
+  expect(otpPlanDiagnostics("ng", sample)).toContain("Below margin: 0");
   expect(otpPlanDiagnostics("zz", sample)).toContain("No checkout plan");
-  expect(bitcallOtpItemsForCountry(sample, "ng", "Nigeria").filter(item => item.action)).toHaveLength(1);
+  expect(bitcallOtpItemsForCountry(sample, "ng", "Nigeria").filter(item => item.action)).toHaveLength(2);
 });
 
 it("quotes one selected pool without changing the base country plan", async () => {

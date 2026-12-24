@@ -10,6 +10,7 @@ import { getFreshNgnRate, type NgnQuoteCurrency } from "@/lib/payments/exchange-
 import { logger } from "@/lib/platform/logger";
 import { checkMargin } from "@/lib/services/margin-guard";
 import { priceFromCost } from "@/lib/services/pricing";
+import { EXPLORER_COUNTRIES } from "@/lib/content/explorer-countries";
 import { explorerCountry, type ExplorerItem } from "@/lib/services/service-explorer";
 
 /**
@@ -411,6 +412,16 @@ function coversCountry(plan: EsimListing, code: string, name: string): boolean {
       (code === "ae" && value === "uae")
     );
   });
+}
+
+/** Only explicitly named destinations; a global label without a country list
+ * does not prove coverage in any particular country. Includes unpriced listings
+ * because country coverage and checkout eligibility are separate facts. */
+export function esimReportedCountries(offers: EsimListing[]): string[] {
+  const named = offers.filter(offer => offer.countries.length > 0);
+  return EXPLORER_COUNTRIES.filter(country =>
+    named.some(offer => coversCountry(offer, country.code, country.name)),
+  ).map(country => country.code);
 }
 
 /**

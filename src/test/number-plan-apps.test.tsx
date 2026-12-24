@@ -109,17 +109,17 @@ describe("app-specific offers in Virtual numbers & rentals", () => {
   });
 
   it("loads apps for the selected country and never carries results across a country switch", async () => {
-    vi.stubGlobal("fetch", catalogFetch({ ng: [app("WhatsApp NG", "1")], us: [app("Signal US", "2", "us")], bj: [app("Benin App", "3", "bj", false)] }));
+    vi.stubGlobal("fetch", catalogFetch({ ng: [app("WhatsApp NG", "1")], us: [app("Signal US", "2", "us")], ca: [app("Canada App", "3", "ca", false)] }));
     render(<ServiceExplorer initialCountry="ng" initialCategory="numbers" />);
     expect(await screen.findByRole("button", { name: /WhatsApp NG.*1 option/ })).toBeTruthy();
     fireEvent.change(screen.getByLabelText("Country of service"), { target: { value: "us" } });
     expect(screen.queryByRole("button", { name: /WhatsApp NG.*1 option/ })).toBeNull();
     expect(await screen.findByRole("button", { name: /Signal US.*1 option/ })).toBeTruthy();
-    fireEvent.change(screen.getByRole("combobox", { name: "Country of service" }), { target: { value: "bj" } });
+    fireEvent.change(screen.getByRole("combobox", { name: "Country of service" }), { target: { value: "ca" } });
     expect(screen.queryByRole("button", { name: /Signal US.*1 option/ })).toBeNull();
     const section = await screen.findByRole("region", { name: "Apps for single-use numbers" });
-    const benin = await within(section).findByRole("button", { name: /Benin App.*1 option/ });
-    if (benin.getAttribute("aria-expanded") !== "true") fireEvent.click(benin);
+    const canada = await within(section).findByRole("button", { name: /Canada App.*1 option/ });
+    if (canada.getAttribute("aria-expanded") !== "true") fireEvent.click(canada);
     expect(within(section).getByRole("button", { name: "Purchasing locked" }).hasAttribute("disabled")).toBe(true);
     expect(within(section).queryByRole("link", { name: /Choose service/ })).toBeNull();
   });

@@ -70,7 +70,7 @@ export type PlanIntent = SmsIntent | RentalIntent;
  * storefront and the checkout gate together; anything else is intentionally not
  * offered or sold.
  */
-export const SUPPORTED_VIRTUAL_NUMBER_COUNTRIES = ["ng", "us", "gb", "ca", "de", "gh"] as const;
+export { SUPPORTED_VIRTUAL_NUMBER_COUNTRIES } from "@/lib/content/number-countries";
 
 const FULFILMENT_MAP: Record<string, PlanIntent> = {
   "vn-ng": { kind: "sms", country: "ng" },

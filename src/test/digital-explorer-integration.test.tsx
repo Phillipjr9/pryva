@@ -8,6 +8,21 @@ const response = (data: object, ok = true) => ({ ok, status: ok ? 200 : 503, jso
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe("digital listings in service categories", () => {
+  it("uses supplier-reported eSIM destinations and keeps them when switching countries", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+      const params = new URL(url, "https://pryva.test").searchParams;
+      if (url.includes("digital-catalog")) return response({ ok: true, items: [], nextCursor: null });
+      return response({ ok: true, country: params.get("country"), live: true, partial: false,
+        reportedCountries: ["ng", "fr"], items: [] });
+    }));
+    render(<ServiceExplorer initialCountry="ng" initialCategory="esim" topCategories={[]} />);
+    const select = screen.getByRole("combobox", { name: "Country of service" });
+    await waitFor(() => expect(within(select).getByRole("option", { name: /France/ })).toBeTruthy());
+    expect(within(select).queryByRole("option", { name: /Germany/ })).toBeNull();
+    fireEvent.change(select, { target: { value: "fr" } });
+    expect(within(select).getByRole("option", { name: /France/ })).toBeTruthy();
+    await waitFor(() => expect(screen.getByText(/France selected/)).toBeTruthy());
+  });
   it("integrates eSIM products with existing cards, without claiming country coverage or enabling checkout", async () => {
     const fetchMock = vi.fn(async (url: string) => {
       if (url.includes("digital-catalog")) return response({ ok: true, items: [{ id: id("a"), name: "Travel plan", stock: "reported" }], nextCursor: null });

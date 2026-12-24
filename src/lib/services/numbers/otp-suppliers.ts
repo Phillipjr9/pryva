@@ -206,10 +206,10 @@ function withBudget<T>(work: (signal: AbortSignal) => Promise<T>, ms: number): P
 
 /** Reads one supplier's catalogue. Throws when it cannot be read. */
 async function fetchOffers(
-  supplier: OtpSupplierId, country: string, regionName: string, signal?: AbortSignal, refresh = false,
+  supplier: OtpSupplierId, country: string, regionName: string, signal?: AbortSignal, refresh = false, freshCountry = false,
 ): Promise<{ offers: OtpOffer[]; partial: boolean }> {
   return supplier === "fleexa"
-    ? { offers: await fleexaOffers(country, regionName), partial: false }
+    ? { offers: await fleexaOffers(country, regionName, freshCountry, signal), partial: false }
     : bitcallOffers(country, regionName, signal, refresh);
 }
 
@@ -227,10 +227,10 @@ function mergeOtpOffer(existing: OtpOffer, next: OtpOffer): OtpOffer {
   };
 }
 
-async function fleexaOffers(country: string, regionName: string): Promise<OtpOffer[]> {
+async function fleexaOffers(country: string, regionName: string, freshCountry: boolean, signal?: AbortSignal): Promise<OtpOffer[]> {
   if (!isFleexaConfigured()) return [];
   if (otpRoute() === "fleexa") {
-    const rows = await fleexaSms6Apps(country);
+    const rows = await fleexaSms6Apps(country, { freshCountry, signal });
     return rows.flatMap(({ ref, name, costNgn, stock }) => {
       const app = readableApp(name);
       return app ? [{ supplier: "fleexa" as const, country, ref, app, costNgn, stock }] : [];
@@ -487,6 +487,7 @@ async function readLocalOtpOffersForSupplier(
   regionName: string,
   budgetMs: number = CATALOGUE_BUDGET_MS,
   refresh = false,
+  freshCountry = false,
 ): Promise<OtpOfferRead> {
   const key = `${supplier}:${country}`;
   const cached = catalogueCache.get(key);
@@ -505,7 +506,7 @@ async function readLocalOtpOffersForSupplier(
 
   const load = async (): Promise<OtpOfferRead> => {
     try {
-      const result = await withBudget((signal) => fetchOffers(supplier, country, regionName, signal, refresh), budgetMs);
+      const result = await withBudget((signal) => fetchOffers(supplier, country, regionName, signal, refresh, freshCountry), budgetMs);
       const offers = rankWithinSupplier(result.offers);
       const at = Date.now();
       // An older request, or one started before cache invalidation, must not
@@ -550,7 +551,7 @@ export async function readOtpOffersForSupplier(
   refresh: boolean | "checkout" = false,
 ): Promise<OtpOfferRead> {
   if (!otpSupplierConfigured(supplier)) return { offers: [], errorCode: "NOT_CONFIGURED" };
-  if (refresh === "checkout") return readLocalOtpOffersForSupplier(supplier, country, regionName, budgetMs, true);
+  if (refresh === "checkout") return readLocalOtpOffersForSupplier(supplier, country, regionName, budgetMs, true, true);
   if (!persistentDatabaseConfigured()) return readLocalOtpOffersForSupplier(supplier, country, regionName, budgetMs, refresh);
 
   // Cross-instance shared catalogue: one supplier walk per country per

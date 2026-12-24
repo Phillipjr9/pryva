@@ -46,7 +46,7 @@ export function otpPlanDiagnostics(country: string, offers: OtpOffer[]) {
     if (!check.ok && check.code === "UNPROFITABLE" && !canSell(plan, offer)) blocked++;
   }
   const floor = configuredFloor().toLocaleString("en-NG", { style: "percent", maximumFractionDigits: 4 });
-  return `${process.env.OTP_MARKUP_PERCENT?.trim() ? "Dynamic pricing · Country floor" : "Country retail"}: ₦${plan.price.toLocaleString("en-NG")} · Minimum margin: ${floor} · Below margin: ${blocked}.`;
+  return `Dynamic pricing · Country floor: ₦${plan.price.toLocaleString("en-NG")} · Minimum margin: ${floor} · Below margin: ${blocked}.`;
 }
 
 /**

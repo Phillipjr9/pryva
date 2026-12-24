@@ -12,10 +12,14 @@ type Props = {
   onChange: (code: string) => void;
   name?: string;
   compact?: boolean;
+  countryCodes?: readonly string[];
+  missingLabel?: string;
 };
 
-export function CountrySelector({ id, value, onChange, name, compact }: Props) {
+export function CountrySelector({ id, value, onChange, name, compact, countryCodes, missingLabel = "not offered for this service" }: Props) {
   const selected = explorerCountry(value);
+  const options = countryCodes ? EXPLORER_COUNTRIES.filter(country => countryCodes.includes(country.code)) : EXPLORER_COUNTRIES;
+  const quick = QUICK_COUNTRIES.filter(code => options.some(country => country.code === code));
   return (
     <div>
       <label htmlFor={id} className="mb-2 block text-meta font-semibold text-ink-2">
@@ -31,12 +35,13 @@ export function CountrySelector({ id, value, onChange, name, compact }: Props) {
           className="min-h-12 w-full rounded-xl bg-transparent py-3 pl-3.5 pr-3 text-[0.875rem] font-medium text-ink outline-none"
         >
           <option value="">Select a country</option>
-          {EXPLORER_COUNTRIES.map((country) => <option key={country.code} value={country.code}>{country.name}{country.dial ? ` (${country.dial})` : ""}</option>)}
+          {selected && !options.some(country => country.code === selected.code) && <option value={selected.code} disabled>{selected.name} ({missingLabel})</option>}
+          {options.map((country) => <option key={country.code} value={country.code}>{country.name}{country.dial ? ` (${country.dial})` : ""}</option>)}
         </select>
       </div>
       {!compact && <div className="mt-3 flex flex-wrap items-center gap-1.5" role="group" aria-label="Quick country choices">
         <span className="mr-1 text-micro text-ink-3">Quick select:</span>
-        {QUICK_COUNTRIES.map((code) => {
+        {quick.map((code) => {
           const country = explorerCountry(code)!;
           const active = value === code;
           return (

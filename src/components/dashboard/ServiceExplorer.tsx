@@ -13,6 +13,7 @@ import { useLiveServiceExplorer, type LiveState } from "@/components/dashboard/u
 import { useDigitalExplorer } from "@/components/dashboard/useDigitalExplorer";
 import { QuickShortcuts, type QuickShortcut } from "@/components/QuickShortcuts";
 import { CountrySelector } from "@/components/dashboard/CountrySelector";
+import { SUPPORTED_VIRTUAL_NUMBER_COUNTRIES } from "@/lib/content/number-countries";
 
 import { formatNaira } from "@/lib/services/catalog";
 import { formatUnitCount } from "@/lib/services/service-units";
@@ -367,9 +368,18 @@ export function ServiceExplorer({
   const shop = category !== "all" && topCategories !== undefined;
   const showDigital = enableDigitalCatalogue && !phone && !["social", "email", "tools", "proxies"].includes(category);
   const disconnected = category === "verification" && !demo && readiness.some(entry => entry.id === category && entry.state === "unavailable");
-  const loadFeeds = countryReady && category !== "data" && !directory && !disconnected;
+  const supportedPhoneCountry = !phone || (SUPPORTED_VIRTUAL_NUMBER_COUNTRIES as readonly string[]).includes(country);
+  const loadFeeds = countryReady && supportedPhoneCountry && category !== "data" && !directory && !disconnected;
   const [liveRevision, setLiveRevision] = useState(0);
+  const [esimCountries, setEsimCountries] = useState<string[] | null>(null);
   const liveState = useLiveServiceExplorer(country, liveRevision, category === "esim" && allEsimDestinations, category, loadFeeds, liveQuery);
+  useEffect(() => {
+    const reported = liveState?.esimFeed?.reportedCountries;
+    if (!reported) return;
+    let active = true;
+    void Promise.resolve().then(() => { if (active) setEsimCountries(reported); });
+    return () => { active = false; };
+  }, [liveState?.esimFeed?.reportedCountries]);
   const [stockOnly, setStockOnly] = useState(true);
   const selectedCountry = explorerCountry(country);
   const selectedCategory = EXPLORER_CATEGORIES.find((entry) => entry.id === category);
@@ -478,10 +488,17 @@ export function ServiceExplorer({
   }, [countryReady]);
 
   useEffect(() => {
-    if (!countryReady) return;
+    if (!countryReady || supportedPhoneCountry) return;
+    let active = true;
+    void Promise.resolve().then(() => { if (active) setCountry("ng"); });
+    return () => { active = false; };
+  }, [countryReady, supportedPhoneCountry]);
+
+  useEffect(() => {
+    if (!countryReady || !supportedPhoneCountry) return;
     try { window.localStorage.setItem(SERVICE_COUNTRY_STORAGE_KEY, country); }
     catch { /* Remembering a preference is optional, not a reason to crash. */ }
-  }, [country, countryReady]);
+  }, [country, countryReady, supportedPhoneCountry]);
 
   // Handle browser back/forward when a history entry from another page is restored.
   useEffect(() => {
@@ -665,7 +682,10 @@ export function ServiceExplorer({
 
           <section aria-labelledby="services-title" aria-busy={verificationPending || numberAppsPending || undefined} className="min-w-0 rounded-[1.5rem] sm:border sm:border-line sm:bg-[#fffdfa] sm:p-6">
             {(phone || (shop && category === "esim")) && <div className="grid items-end gap-3 sm:grid-cols-2">
-              <CountrySelector compact id="service-country" value={country} onChange={chooseCountry} />
+              <div>
+                <CountrySelector compact id="service-country" value={country} onChange={chooseCountry} countryCodes={phone ? SUPPORTED_VIRTUAL_NUMBER_COUNTRIES : category === "esim" ? (esimCountries ?? []) : undefined} missingLabel={category === "esim" ? "coverage unconfirmed" : undefined} />
+                {category === "esim" && <p className="mt-1 text-micro text-ink-3">{esimCountries === null ? (!liveState || liveState.loading ? "Checking reported destinations…" : "Destinations could not be confirmed. Try again or browse all plans.") : liveState?.partial ? "Reported destinations may be incomplete. Global plans may have unconfirmed coverage." : "Countries named in the eSIM catalogue. Coverage and availability can change; global plans may have unconfirmed destinations."}</p>}
+              </div>
               <label className="text-meta font-semibold text-ink-2">{category === "verification" ? "App" : "Search"}
                 <input type="search" maxLength={128} value={search} onChange={event => { setQuickSelection(null); setSearch(event.target.value); setVisible(PAGE_SIZE); }} onKeyDown={event => { if (event.key === "Enter" && !event.nativeEvent.isComposing) { setQuickSelection(null); setSubmittedSearch(search.trim()); setVisible(PAGE_SIZE); } }} aria-label="Search services" placeholder={category === "verification" ? "Search apps" : category === "esim" ? "Search data plans" : "Search plans or apps"} className="mt-2 block min-h-12 w-full rounded-xl border border-line bg-white px-3 font-normal" />
               </label>
