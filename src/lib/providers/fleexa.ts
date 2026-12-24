@@ -115,18 +115,20 @@ function classifyRefusal(payload: unknown, status: number): never {
 
 async function fleexaFetch(
   path: string,
-  init: { method?: "GET" | "POST"; body?: Record<string, unknown>; idempotencyKey?: string; timeoutMs?: number } = {},
+  init: { method?: "GET" | "POST"; body?: Record<string, unknown>; idempotencyKey?: string; timeoutMs?: number; signal?: AbortSignal } = {},
 ): Promise<Record<string, unknown>> {
   // Purchase and cancellation are enabled. The request/response field names
   // are still parsed defensively (see the pickString alias lists) because the
   // written contract has not been confirmed against a live key: smoke-test a
   // single cheap purchase before taking customer money.
+  init.signal?.throwIfAborted();
   const key = fleexaApiKey();
   if (!key) throw new FleexaError("FLEEXA_API_KEY is not configured", 503, "NO_API_KEY");
   const base = baseUrl();
   const budget = await supplierBudget("fleexa:shared-key-budget");
   if (budget.unavailable) throw new FleexaError("Provider rate limit is unavailable", 503, "RATE_LIMIT_UNAVAILABLE");
   if (!budget.allowed) throw new FleexaError("Provider rate limit reached", 429, "RATE_LIMITED");
+  init.signal?.throwIfAborted();
 
   let response: Response;
   try {
@@ -140,7 +142,7 @@ async function fleexaFetch(
         ...(init.idempotencyKey ? { "Idempotency-Key": init.idempotencyKey } : {}),
       },
       body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
-      signal: AbortSignal.timeout(init.timeoutMs ?? REQUEST_TIMEOUT_MS),
+      signal: init.signal ? AbortSignal.any([init.signal, AbortSignal.timeout(init.timeoutMs ?? REQUEST_TIMEOUT_MS)]) : AbortSignal.timeout(init.timeoutMs ?? REQUEST_TIMEOUT_MS),
       cache: "no-store",
     });
   } catch (error) {
@@ -1015,16 +1017,33 @@ export async function checkFleexaOtp6Nigeria(): Promise<string> {
     ". Catalogue only; checkout not tested.";
 }
 
+// Concurrent browsing requests share only the in-flight read, not a cached
+// response. Scope it to the credentials, and never use it to authorize a buy.
+const sms6CountryReads = new Map<string, Promise<Record<string, unknown>>>();
+function readSms6Countries(fresh: boolean): Promise<Record<string, unknown>> {
+  const identity = fleexaApiKey();
+  if (fresh || !identity) return fleexaFetch("/sms6/countries");
+  const pending = sms6CountryReads.get(identity);
+  if (pending) return pending;
+  const read = fleexaFetch("/sms6/countries").finally(() => {
+    if (sms6CountryReads.get(identity) === read) sms6CountryReads.delete(identity);
+  });
+  sms6CountryReads.set(identity, read);
+  return read;
+}
+
 /** SMS6 uses provider country IDs, not ISO or telephone prefixes. */
-export async function fleexaSms6Apps(iso: string) {
-  const result = await fleexaFetch("/sms6/countries");
+export async function fleexaSms6Apps(iso: string, options: { freshCountry?: boolean; signal?: AbortSignal } = {}) {
+  options.signal?.throwIfAborted();
+  const result = await readSms6Countries(options.freshCountry === true);
+  options.signal?.throwIfAborted();
   const countries = Object.entries(asRecord(result.data)).filter(([id, value]) => {
     const row = asRecord(value);
     return /^\d+$/.test(id) && String(row.id) === id && String(row.code).toLowerCase() === iso.toLowerCase();
   });
   if (countries.length !== 1) throw new FleexaError("Destination unavailable", 503, "SERVICE_UNAVAILABLE");
   const countryId = countries[0][0];
-  const apps = await fleexaFetch(`/sms6/apps?countryId=${countryId}`);
+  const apps = await fleexaFetch(`/sms6/apps?countryId=${countryId}`, { signal: options.signal });
   if (!Array.isArray(apps.data)) throw new FleexaError("Invalid catalogue", 502, "SERVICE_RESPONSE_INVALID");
   const seen = new Set<string>();
   return apps.data.flatMap(item => {
