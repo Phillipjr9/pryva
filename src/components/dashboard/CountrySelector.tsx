@@ -13,9 +13,10 @@ type Props = {
   name?: string;
   compact?: boolean;
   countryCodes?: readonly string[];
+  missingLabel?: string;
 };
 
-export function CountrySelector({ id, value, onChange, name, compact, countryCodes }: Props) {
+export function CountrySelector({ id, value, onChange, name, compact, countryCodes, missingLabel = "not offered for this service" }: Props) {
   const selected = explorerCountry(value);
   const options = countryCodes ? EXPLORER_COUNTRIES.filter(country => countryCodes.includes(country.code)) : EXPLORER_COUNTRIES;
   const quick = QUICK_COUNTRIES.filter(code => options.some(country => country.code === code));
@@ -34,7 +35,7 @@ export function CountrySelector({ id, value, onChange, name, compact, countryCod
           className="min-h-12 w-full rounded-xl bg-transparent py-3 pl-3.5 pr-3 text-[0.875rem] font-medium text-ink outline-none"
         >
           <option value="">Select a country</option>
-          {selected && !options.some(country => country.code === selected.code) && <option value={selected.code} disabled>{selected.name} (not offered for this service)</option>}
+          {selected && !options.some(country => country.code === selected.code) && <option value={selected.code} disabled>{selected.name} ({missingLabel})</option>}
           {options.map((country) => <option key={country.code} value={country.code}>{country.name}{country.dial ? ` (${country.dial})` : ""}</option>)}
         </select>
       </div>

@@ -371,7 +371,15 @@ export function ServiceExplorer({
   const supportedPhoneCountry = !phone || (SUPPORTED_VIRTUAL_NUMBER_COUNTRIES as readonly string[]).includes(country);
   const loadFeeds = countryReady && supportedPhoneCountry && category !== "data" && !directory && !disconnected;
   const [liveRevision, setLiveRevision] = useState(0);
+  const [esimCountries, setEsimCountries] = useState<string[] | null>(null);
   const liveState = useLiveServiceExplorer(country, liveRevision, category === "esim" && allEsimDestinations, category, loadFeeds, liveQuery);
+  useEffect(() => {
+    const reported = liveState?.esimFeed?.reportedCountries;
+    if (!reported) return;
+    let active = true;
+    void Promise.resolve().then(() => { if (active) setEsimCountries(reported); });
+    return () => { active = false; };
+  }, [liveState?.esimFeed?.reportedCountries]);
   const [stockOnly, setStockOnly] = useState(true);
   const selectedCountry = explorerCountry(country);
   const selectedCategory = EXPLORER_CATEGORIES.find((entry) => entry.id === category);
@@ -674,7 +682,10 @@ export function ServiceExplorer({
 
           <section aria-labelledby="services-title" aria-busy={verificationPending || numberAppsPending || undefined} className="min-w-0 rounded-[1.5rem] sm:border sm:border-line sm:bg-[#fffdfa] sm:p-6">
             {(phone || (shop && category === "esim")) && <div className="grid items-end gap-3 sm:grid-cols-2">
-              <CountrySelector compact id="service-country" value={country} onChange={chooseCountry} countryCodes={phone ? SUPPORTED_VIRTUAL_NUMBER_COUNTRIES : undefined} />
+              <div>
+                <CountrySelector compact id="service-country" value={country} onChange={chooseCountry} countryCodes={phone ? SUPPORTED_VIRTUAL_NUMBER_COUNTRIES : category === "esim" ? (esimCountries ?? []) : undefined} missingLabel={category === "esim" ? "coverage unconfirmed" : undefined} />
+                {category === "esim" && <p className="mt-1 text-micro text-ink-3">{esimCountries === null ? (!liveState || liveState.loading ? "Checking reported destinations…" : "Destinations could not be confirmed. Try again or browse all plans.") : liveState?.partial ? "Reported destinations may be incomplete. Global plans may have unconfirmed coverage." : "Countries named in the eSIM catalogue. Coverage and availability can change; global plans may have unconfirmed destinations."}</p>}
+              </div>
               <label className="text-meta font-semibold text-ink-2">{category === "verification" ? "App" : "Search"}
                 <input type="search" maxLength={128} value={search} onChange={event => { setQuickSelection(null); setSearch(event.target.value); setVisible(PAGE_SIZE); }} onKeyDown={event => { if (event.key === "Enter" && !event.nativeEvent.isComposing) { setQuickSelection(null); setSubmittedSearch(search.trim()); setVisible(PAGE_SIZE); } }} aria-label="Search services" placeholder={category === "verification" ? "Search apps" : category === "esim" ? "Search data plans" : "Search plans or apps"} className="mt-2 block min-h-12 w-full rounded-xl border border-line bg-white px-3 font-normal" />
               </label>

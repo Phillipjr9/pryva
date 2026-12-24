@@ -42,7 +42,7 @@ vi.mock("@/lib/services/numbers/otp-catalog", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/services/numbers/otp-catalog")>();
   return { ...actual, bitcallOtpItemsForCountry: state.otpItems };
 });
-vi.mock("@/lib/services/esim/esim-catalog", () => ({ readEsimCatalog: state.esimSnapshot, esimItemsForCountry: state.esimItems, esimItemsForAllDestinations: state.esimAllItems, ESIM_CATALOGUE_LIMIT: 1000 }));
+vi.mock("@/lib/services/esim/esim-catalog", () => ({ readEsimCatalog: state.esimSnapshot, esimItemsForCountry: state.esimItems, esimItemsForAllDestinations: state.esimAllItems, esimReportedCountries: () => ["ng", "us"], ESIM_CATALOGUE_LIMIT: 1000 }));
 
 import { ProviderError } from "@/lib/providers/types";
 
@@ -100,7 +100,7 @@ describe("supplier catalog endpoint", () => {
     const listings = Array.from({ length: 1001 }, (_, index) => ({ id: `plan-${index}` }));
     state.esimSnapshot.mockResolvedValue({ partial: false, fetchedAt: "2026-01-03T00:00:00Z", listings });
     const response = await GET(new NextRequest("https://pryva.test/api/services/catalog?country=us&feed=esim&allDestinations=1"));
-    expect(await response.json()).toMatchObject({ live: true, partial: true, truncated: true, items: [ESIM] });
+    expect(await response.json()).toMatchObject({ live: true, partial: true, truncated: true, reportedCountries: ["ng", "us"], items: [ESIM] });
     expect(state.esimAllItems).toHaveBeenCalledWith(listings);
     expect(state.esimItems).not.toHaveBeenCalled();
     expect(state.snapshot).not.toHaveBeenCalled();

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { catalogueItems, ESIM_CATALOGUE_LIMIT, type EsimOffer } from "@/lib/services/esim/esim-catalog";
+import { catalogueItems, esimReportedCountries, ESIM_CATALOGUE_LIMIT, type EsimOffer } from "@/lib/services/esim/esim-catalog";
 import { EsimCatalogue } from "@/app/dashboard/esim/EsimCatalogue";
 import { classifyEsimUsage } from "@/lib/services/esim/capabilities";
 
@@ -48,6 +48,18 @@ describe("eSIM usage classification", () => {
     [true, null, "not-specified"],
   ] as const)("classifies voice=%s and SMS=%s as %s", (voice, sms, expected) => {
     expect(classifyEsimUsage(voice, sms)).toBe(expected);
+  });
+});
+
+describe("reported eSIM countries", () => {
+  it("uses explicit country coverage across the whole catalogue, including unpriced plans", () => {
+    const countries = esimReportedCountries([
+      offer({ countries: ["USA", "United Kingdom", "ng"] }),
+      { ...offer({ countries: ["France"] }), priceNgn: null, purchasable: false },
+      offer({ countries: [], coverage: "not-country-specific" }),
+    ]);
+    expect(countries).toEqual(expect.arrayContaining(["us", "gb", "ng", "fr"]));
+    expect(countries).not.toContain("de");
   });
 });
 

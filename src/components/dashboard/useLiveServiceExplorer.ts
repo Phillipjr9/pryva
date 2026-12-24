@@ -11,6 +11,7 @@ type Reason = "environment" | "unconfigured" | "funding" | "sign-in" | "throttle
 export type LiveState = {
   country: string; items: ExplorerItem[]; live: boolean; partial: boolean;
   failed: boolean; reason: Reason; fetchedAt: string | null; loading: boolean;
+  reportedCountries?: string[];
   nextOffset?: number;
   retryAt?: number;
 };
@@ -138,7 +139,10 @@ export function useLiveServiceExplorer(country: string, revision: number, allEsi
               const malformedPartial = data.partial !== undefined && typeof data.partial !== "boolean";
               const parsed = live && !invalidState ? readLiveExplorerItems(data.items, FEED_CATEGORIES[feed], country) : { items: [], incomplete: false };
               const partial = data.partial === true || parsed.incomplete || invalidState || malformedPartial;
-              value = { country, nextOffset: data.nextOffset ?? undefined, items: parsed.items, live: live && !invalidState, partial,
+              const reportedCountries = feed === "esim" && Array.isArray(data.reportedCountries) &&
+                data.reportedCountries.every((code: unknown) => typeof code === "string" && /^[a-z]{2}$/.test(code))
+                ? [...new Set<string>(data.reportedCountries as string[])] : undefined;
+              value = { country, reportedCountries, nextOffset: data.nextOffset ?? undefined, items: parsed.items, live: live && !invalidState, partial,
                 failed: invalidState || (parsed.incomplete && parsed.items.length === 0 && data.items.length > 0),
                 reason: parsed.incomplete || invalidState || malformedPartial ? "error" : partial && !declaredReason ? "error" : declaredReason,
                 fetchedAt: typeof data.fetchedAt === "string" && Number.isFinite(Date.parse(data.fetchedAt)) ? data.fetchedAt : null,
@@ -181,6 +185,7 @@ export function useLiveServiceExplorer(country: string, revision: number, allEsi
   const retryBlocked = useRetryCooldown(retryAt);
   const canRetry = retryableEntries.length > 0 && !retryBlocked;
   const verificationFeed = scopedFeeds.find(([feed]) => feed === "verification")?.[1] ?? null;
+  const esimFeed = scopedFeeds.find(([feed]) => feed === "esim")?.[1] ?? null;
   const socialFeed = scopedFeeds.find(([feed]) => feed === "social")?.[1] ?? null;
   const numbersFeed = scopedFeeds.find(([feed]) => feed === "numbers")?.[1] ?? null;
   const verificationRetryBlocked = useRetryCooldown(verificationFeed && retryable(verificationFeed) ? verificationFeed.retryAt ?? 0 : 0);
@@ -200,6 +205,6 @@ export function useLiveServiceExplorer(country: string, revision: number, allEsi
   });
   return { ...state.value, pages, live, reason: feedReason(entries, live, relevant.length > 0 && entries.length === relevant.length),
     partial: gaps.length > 0, failed: entries.some((entry) => entry.failed),
-    loading: relevant.some(isPending), retryBlocked, canRetry, verificationFeed, verificationLoading, verificationRetryBlocked, socialFeed, socialLoading, numbersFeed, numbersLoading, affectedFeeds,
+    loading: relevant.some(isPending), retryBlocked, canRetry, esimFeed, verificationFeed, verificationLoading, verificationRetryBlocked, socialFeed, socialLoading, numbersFeed, numbersLoading, affectedFeeds,
     fetchedAt: entries.flatMap((entry) => entry.fetchedAt ? [entry.fetchedAt] : []).sort()[0] ?? null };
 }

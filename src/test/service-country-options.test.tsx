@@ -16,10 +16,11 @@ describe("service country choices", () => {
     expect(html).toContain("France (not offered for this service)");
     expect(html).toContain('disabled=""');
   });
-  it("applies the phone country filter without restricting eSIM destinations", () => {
+  it("applies the phone filter and waits for reported eSIM destinations", () => {
     const phone = renderToStaticMarkup(<ServiceExplorer initialCountry="ng" initialCategory="verification" />);
     const esim = renderToStaticMarkup(<ServiceExplorer initialCountry="ng" initialCategory="esim" topCategories={[]} />);
     expect(phone).not.toContain('value="fr"');
-    expect(esim).toContain('value="fr"');
+    expect(esim).not.toContain('value="fr"');
+    expect(esim).toContain("coverage unconfirmed");
   });
 });

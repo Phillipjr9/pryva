@@ -9,7 +9,7 @@ import { readSupplierSnapshot, supplierItemsForCountry } from "@/lib/services/nu
 import { isSmmPanelConfigured } from "@/lib/providers/smm-panel";
 import { boostItems, readBoostSnapshot } from "@/lib/services/boosts/smm-catalog";
 import { isBitcallConfigured } from "@/lib/providers/bitcall";
-import { esimItemsForAllDestinations, esimItemsForCountry, ESIM_CATALOGUE_LIMIT, readEsimCatalog } from "@/lib/services/esim/esim-catalog";
+import { esimItemsForAllDestinations, esimItemsForCountry, esimReportedCountries, ESIM_CATALOGUE_LIMIT, readEsimCatalog } from "@/lib/services/esim/esim-catalog";
 import { explorerCountry, filterExplorerItems, type ExplorerItem } from "@/lib/services/service-explorer";
 import { catalogRateLimiter } from "@/lib/platform/rate-limit";
 import { retryAfterReset } from "@/lib/platform/retry-after";
@@ -258,6 +258,7 @@ export async function GET(request: NextRequest) {
         truncated,
         unreadable,
         fetchedAt: esim.snapshot?.fetchedAt ?? null,
+        ...(esim.snapshot ? { reportedCountries: esimReportedCountries(esim.snapshot.listings) } : {}),
         ...page(items),
       },
       { headers: { "Cache-Control": "private, no-store" } },
@@ -289,7 +290,8 @@ export async function GET(request: NextRequest) {
     .pop() ?? null;
 
   return NextResponse.json(
-    { ok: true, country: country.code, live: true, reason: fundingGap ? "funding" : partial ? "partial" : null, partial, fetchedAt, ...page(items) },
+    { ok: true, country: country.code, live: true, reason: fundingGap ? "funding" : partial ? "partial" : null, partial, fetchedAt,
+      ...(requestedFeed === "esim" && esim?.snapshot ? { reportedCountries: esimReportedCountries(esim.snapshot.listings) } : {}), ...page(items) },
     { headers: { "Cache-Control": "private, no-store", ...(otpRetryAfter !== null ? { "Retry-After": String(otpRetryAfter) } : {}) } },
   );
 }
