@@ -291,7 +291,7 @@ export default async function DashboardOverviewPage() {
             {serviceTiles.slice(0, 4).map(renderServiceTile)}
           </div>
           <details className="mt-3 rounded-xl border border-line bg-cream/30 p-3">
-            <summary className="tap cursor-pointer text-meta font-semibold text-lav-700">More services</summary>
+            <summary className="cursor-pointer text-meta font-semibold text-lav-700">More services</summary>
             <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-2 sm:gap-2.5 lg:grid-cols-1">
               {serviceTiles.slice(4).map(renderServiceTile)}
             </div>

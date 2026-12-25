@@ -235,8 +235,10 @@
    * Small text links keep their size but answer to a 44px tap: the transparent
    * box extends the hit area without moving anything around it.
    */
-  .tap { position: relative; z-index: 1; }
-  .tap::after {
+  .tap,
+  summary:not(.admin-app summary) { position: relative; z-index: 1; }
+  .tap::after,
+  summary:not(.admin-app summary)::after {
     content: "";
     position: absolute;
     inset: calc((100% - 2.75rem) / 2) -0.5rem;
