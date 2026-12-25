@@ -34,7 +34,7 @@ export function HomeReviews() {
           ))}
         </ul>
       ) : <p className="mt-3 text-ink-2">{reviews ? "No reviews published yet." : "Reviews come from customers with delivered orders."}</p>}
-      <a className="mt-5 inline-block font-semibold text-lav-700 underline" href="/login?next=%2Fdashboard%2Freviews">Review your order</a>
+      <a className="tap mt-5 inline-block font-semibold text-lav-700 underline" href="/login?next=%2Fdashboard%2Freviews">Review your order</a>
     </section>
   );
 }

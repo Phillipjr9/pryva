@@ -13,7 +13,7 @@ export default function AuthLayout({ children }: { children: ReactNode }) {
         <BrandLockup size="sm" priority />
         <Link
           href="/"
-          className="text-[0.8125rem] font-medium text-ink-2 transition-colors hover:text-lav-700"
+          className="tap text-[0.8125rem] font-medium text-ink-2 transition-colors hover:text-lav-700"
         >
           Back to site
         </Link>

@@ -41,7 +41,7 @@ export default async function DashboardAccountsPage() {
 
         Accounts are delivered exactly as described. Some platforms restrict account transfers — you
         accept that risk when you buy.
-        <Link href="/terms" className="ml-1 shrink-0 font-semibold underline underline-offset-2">
+        <Link href="/terms" className="tap ml-1 shrink-0 font-semibold underline underline-offset-2">
           Terms
         </Link>
       </p>
@@ -53,7 +53,7 @@ export default async function DashboardAccountsPage() {
       <p className="text-meta text-ink-3">
         Wallet balance: <strong className="text-ink">{user.walletBalance.toLocaleString("en-NG", { style: "currency", currency: "NGN", minimumFractionDigits: 0 })}</strong>{" "}
         ·{" "}
-        <Link href="/dashboard/wallet" className="inline-flex items-center gap-1 font-semibold text-lav-700 hover:underline">
+        <Link href="/dashboard/wallet" className="tap inline-flex items-center gap-1 font-semibold text-lav-700 hover:underline">
           Top up
         </Link>
       </p>

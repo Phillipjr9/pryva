@@ -426,14 +426,14 @@ export function AuthForm({
         {mode === "signup" ? (
           <>
             Already have an account?{" "}
-            <Link href="/login" className="font-semibold text-lav-700 hover:underline">
+            <Link href="/login" className="tap font-semibold text-lav-700 hover:underline">
               Sign in
             </Link>
           </>
         ) : (
           <>
             New to Pryva?{" "}
-            <Link href="/signup" className="font-semibold text-lav-700 hover:underline">
+            <Link href="/signup" className="tap font-semibold text-lav-700 hover:underline">
               Create an account
             </Link>
           </>

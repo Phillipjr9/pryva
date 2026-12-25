@@ -153,10 +153,10 @@ export default function AccountProvenancePage() {
         <aside className="h-fit rounded-2xl border border-line bg-white p-5 lg:sticky lg:top-24">
           <h2 className="text-[0.875rem] font-semibold text-ink">On this page</h2>
           <nav aria-label="Policy sections" className="mt-3">
-            <ol className="space-y-2.5">
+            <ol className="md:space-y-2.5">
               {sections.map((section) => (
                 <li key={section.id}>
-                  <a href={`#${section.id}`} className="text-[0.8125rem] leading-relaxed text-ink-2 hover:text-lav-700">
+                  <a href={`#${section.id}`} className="tap-row flex items-center text-[0.8125rem] leading-relaxed text-ink-2 md:inline hover:text-lav-700">
                     {section.title}
                   </a>
                 </li>

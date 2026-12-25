@@ -56,7 +56,7 @@ export function SavedServices({ hidden = [], userId, current, onChoose }: {
   if (!selected && !favourites.length && !visits.length && !notice) return null;
   function shortcut(id: ServiceId) {
     const label = SERVICES.find(entry => entry.id === id)?.label;
-    const style = "rounded-full border border-lav-200 bg-lav-50 px-3 py-2 text-meta font-medium text-lav-800 hover:border-lav-400";
+    const style = "tap-row inline-flex items-center rounded-full border border-lav-200 bg-lav-50 px-3 py-2 text-meta font-medium text-lav-800 hover:border-lav-400";
     return onChoose ? <button key={id} type="button" className={style} onClick={() => onChoose(id)}>{label}</button>
       : <Link key={id} prefetch={false} className={style} href={`/dashboard/services?category=${id}`}>{label}</Link>;
   }

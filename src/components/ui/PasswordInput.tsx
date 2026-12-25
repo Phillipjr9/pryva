@@ -32,7 +32,7 @@ export function PasswordInput({ className = "field", id, textOnly = false, ...pr
         type={revealed ? "text" : "password"}
         // `field` sets padding with a shorthand inside @layer components, so the
         // utility wins and keeps typed text out from under the button.
-        className={`${className} ${textOnly ? "pr-20" : "pr-11"}`}
+        className={`${className} ${textOnly ? "pr-20" : "pr-12"}`}
       />
       <button
         type="button"
@@ -44,7 +44,7 @@ export function PasswordInput({ className = "field", id, textOnly = false, ...pr
         // Inset rather than flush to the edge: the app has two field styles
         // (.field at 0.9rem radius, and the reset form's own rounded-xl), and an
         // inset transparent button matches both without guessing a radius.
-        className={`absolute inset-y-1 right-1 grid place-items-center rounded-lg text-ink-3 transition-colors hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lav-500 ${textOnly ? "px-3 text-meta font-semibold" : "w-9"}`}
+        className={`absolute inset-y-1 right-1 grid place-items-center rounded-lg text-ink-3 transition-colors hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lav-500 ${textOnly ? "px-3 text-meta font-semibold" : "w-11"}`}
       >
         {textOnly ? (revealed ? "Hide" : "Show") : revealed ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
       </button>

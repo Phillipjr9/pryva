@@ -43,7 +43,7 @@ export default async function StatusPage() {
     <div className="min-h-screen bg-[#f8f7f4] pb-20 pt-12 sm:pt-20">
       <div className="shell max-w-5xl">
         <div className="mb-9 flex items-center gap-2 text-[0.7rem] font-bold uppercase tracking-[0.18em] text-ink-3">
-          <Link href="/" className="hover:text-ink">PryvaLogs</Link><span aria-hidden="true">/</span><span className="text-ink">Service status</span>
+          <Link href="/" className="tap hover:text-ink">PryvaLogs</Link><span aria-hidden="true">/</span><span className="text-ink">Service status</span>
         </div>
         <div className="grid gap-7 md:grid-cols-[1fr_280px] md:items-end">
           <div>

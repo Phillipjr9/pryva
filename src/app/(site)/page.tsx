@@ -802,7 +802,7 @@ export default function HomePage() {
                     <span aria-hidden="true">·</span>
                     <Link
                       href="/refund-policy"
-                      className="underline decoration-white/30 underline-offset-4 hover:text-white"
+                      className="tap underline decoration-white/30 underline-offset-4 hover:text-white"
                     >
                       Refund policy
                     </Link>

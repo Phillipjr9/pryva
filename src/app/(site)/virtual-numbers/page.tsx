@@ -185,7 +185,7 @@ export default async function VirtualNumbersPage() {
           <div className="mt-8 text-center">
             <Link
               href="/pricing"
-              className="text-[0.9375rem] font-semibold text-lav-600 hover:text-lav-700"
+              className="tap text-[0.9375rem] font-semibold text-lav-700 hover:text-lav-800"
             >
               View all pricing options →
             </Link>

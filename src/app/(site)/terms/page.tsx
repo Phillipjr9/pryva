@@ -396,16 +396,16 @@ export default function TermsPage() {
     <div className="min-h-screen bg-cream">
       <header className="border-b border-line bg-white">
         <div className="shell flex h-16 items-center justify-between">
-          <Link href="/" className="text-[0.9375rem] font-semibold tracking-tight text-ink">
+          <Link href="/" className="tap text-[0.9375rem] font-semibold tracking-tight text-ink">
             PryvaLogs
           </Link>
           <div className="flex items-center gap-3">
-            <Link href="/login" className="text-[0.875rem] font-medium text-ink-2 hover:text-ink">
+            <Link href="/login" className="tap text-[0.875rem] font-medium text-ink-2 hover:text-ink">
               Sign in
             </Link>
             <Link
               href="/signup"
-              className="rounded-xl bg-lav-700 px-4 py-2 text-[0.875rem] font-semibold text-white hover:bg-lav-800"
+              className="tap-row inline-flex items-center rounded-xl bg-lav-700 px-4 py-2 text-[0.875rem] font-semibold text-white hover:bg-lav-800"
             >
               Get Started
             </Link>
@@ -430,10 +430,10 @@ export default function TermsPage() {
           <div className="mt-8 grid gap-10 lg:grid-cols-[16rem_1fr] lg:items-start">
             <nav aria-label="Contents" className="lg:sticky lg:top-24">
               <p className="text-meta font-semibold uppercase tracking-wide text-ink-3">On this page</p>
-              <ol className="mt-3 space-y-1.5 text-[0.875rem]">
+              <ol className="mt-3 text-[0.875rem] md:space-y-1.5">
                 {clauses.map((clause) => (
                   <li key={clause.id}>
-                    <a href={`#${clause.id}`} className="text-ink-2 transition hover:text-ink">
+                    <a href={`#${clause.id}`} className="tap-row flex items-center text-ink-2 transition hover:text-ink md:inline">
                       {clause.title}
                     </a>
                   </li>

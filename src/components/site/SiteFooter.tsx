@@ -130,7 +130,7 @@ export function SiteFooter() {
                   rel="noopener noreferrer"
                   aria-label={socialLabel(link)}
                   title={socialLabel(link)}
-                  className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-line bg-white/80 transition-colors hover:border-lav-300"
+                  className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-line bg-white/80 transition-colors hover:border-lav-300"
                 >
                   <BrandIcon brand={link.mark} size={18} variant="bare" decorative />
                 </a>
@@ -163,12 +163,12 @@ export function SiteFooter() {
                 <p className="text-meta font-semibold uppercase tracking-[0.18em] text-ink-3">
                   {column.title}
                 </p>
-                <ul className="mt-4 space-y-2.5">
+                <ul className="mt-2 grid grid-cols-2 gap-x-4 sm:grid-cols-1 md:mt-4 md:block md:space-y-2.5">
                   {column.links.filter(link => !excluded.includes(link.href)).map((link) => (
                     <li key={link.href}>
                       <Link
                         href={link.href}
-                        className="text-[0.875rem] text-ink-2 transition-colors hover:text-lav-700"
+                        className="tap-row flex items-center text-[0.875rem] text-ink-2 transition-colors hover:text-lav-700 md:inline"
                       >
                         {link.label}
                       </Link>
