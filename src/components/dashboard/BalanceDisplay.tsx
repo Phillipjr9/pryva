@@ -19,7 +19,7 @@ export function BalanceDisplay({ amount }: { amount: string }) {
   const hidden = useBalanceMasked();
   const Icon = hidden ? Eye : EyeOff;
   return <span className="flex flex-wrap items-center gap-x-2">
-    <span className="min-w-0">{hidden ? "••••••" : amount}</span>
+    <span key={hidden ? "hidden" : "shown"} className="dash-swap min-w-0">{hidden ? "••••••" : amount}</span>
     <button type="button" aria-label={hidden ? "Show balance" : "Hide balance"}
       className="grid size-11 place-items-center rounded-full text-white/90 hover:bg-white/10 focus-visible:ring-2 focus-visible:ring-white"
       onClick={() => {

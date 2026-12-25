@@ -87,7 +87,8 @@ export default async function DashboardOverviewPage() {
       <Link prefetch={false}
         key={item.label}
         href={item.href}
-        className="group flex min-w-0 items-start rounded-xl border border-line bg-white p-3 text-left transition-all hover:border-lav-300 hover:shadow-xs"
+        data-spotlight
+        className="dash-lift group flex min-w-0 items-start rounded-xl border border-line bg-white p-3 text-left transition-all hover:border-lav-300 hover:shadow-xs"
       >
         <span className="min-w-0 flex-1">
           <span className="flex min-w-0 items-center gap-1.5">
@@ -245,9 +246,10 @@ export default async function DashboardOverviewPage() {
           </div>
           {!hidden.includes("verification") && <Link prefetch={false}
             href={otpShortcut.href}
-            className="group mt-3 flex min-h-[76px] min-w-0 items-center gap-3 rounded-2xl border border-lav-200 bg-gradient-to-br from-lav-50 to-white p-3 transition-colors hover:border-lav-400 hover:bg-lav-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-lav-500 sm:p-3.5"
+            data-spotlight
+            className="dash-lift group mt-3 flex min-h-[76px] min-w-0 items-center gap-3 rounded-2xl border border-lav-200 bg-gradient-to-br from-lav-50 to-white p-3 transition-colors hover:border-lav-400 hover:bg-lav-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-lav-500 sm:p-3.5"
           >
-            <ServiceGlyph service="app-verification" size="sm" decorative />
+            <span className="icon-pop inline-flex shrink-0"><ServiceGlyph service="app-verification" size="sm" decorative /></span>
             <span className="min-w-0 flex-1">
               <span className="block break-words text-[0.8125rem] sm:text-sm font-semibold leading-snug text-ink group-hover:text-lav-700">{otpShortcut.label}</span>
               <span className="mt-0.5 block text-micro leading-snug text-ink-3">Get a one-time code to verify your account.</span>
@@ -259,9 +261,10 @@ export default async function DashboardOverviewPage() {
           </Link>}
           {!hidden.includes("accounts") && <Link prefetch={false}
             href={accountShortcut.href}
-            className="group mt-3 flex min-h-[76px] min-w-0 items-center gap-3 rounded-2xl border border-line bg-white p-3 transition-colors hover:border-lav-400 hover:bg-lav-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-lav-500 sm:p-3.5"
+            data-spotlight
+            className="dash-lift group mt-3 flex min-h-[76px] min-w-0 items-center gap-3 rounded-2xl border border-line bg-white p-3 transition-colors hover:border-lav-400 hover:bg-lav-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-lav-500 sm:p-3.5"
           >
-            <ServiceGlyph service="accounts" size="sm" decorative />
+            <span className="icon-pop inline-flex shrink-0"><ServiceGlyph service="accounts" size="sm" decorative /></span>
             <span className="min-w-0 flex-1">
               <span className="block break-words text-[0.8125rem] sm:text-sm font-semibold leading-snug text-ink group-hover:text-lav-700">{accountShortcut.label}</span>
               <span className="mt-0.5 block text-micro leading-snug text-ink-3">Buy social or email accounts · separate from the free inbox</span>
@@ -290,7 +293,7 @@ export default async function DashboardOverviewPage() {
           <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-2 sm:gap-2.5 lg:grid-cols-1">
             {serviceTiles.slice(0, 4).map(renderServiceTile)}
           </div>
-          <details className="mt-3 rounded-xl border border-line bg-cream/30 p-3">
+          <details className="dash-more mt-3 rounded-xl border border-line bg-cream/30 p-3">
             <summary className="cursor-pointer text-meta font-semibold text-lav-700">More services</summary>
             <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-2 sm:gap-2.5 lg:grid-cols-1">
               {serviceTiles.slice(4).map(renderServiceTile)}
@@ -313,7 +316,7 @@ export default async function DashboardOverviewPage() {
               No orders yet. <Link href="/dashboard/services" className="font-semibold text-lav-700 underline">Explore the marketplace</Link>
             </p>
           ) : (
-            <div className="mt-2 divide-y divide-line/80">
+            <div className="dash-rows mt-2 divide-y divide-line/80">
               {recentOrders.map((order) => (
                 <Link prefetch={false}
                   key={order.id}
@@ -366,7 +369,7 @@ export default async function DashboardOverviewPage() {
           {recentTx.length === 0 ? (
             <p className="mt-3 text-[0.8125rem] text-ink-3">No transactions yet.</p>
           ) : (
-            <div className="mt-2 divide-y divide-line/80">
+            <div className="dash-rows mt-2 divide-y divide-line/80">
               {recentTx.map((tx) => (
                 <div key={tx.id} className="flex items-start justify-between gap-2 py-2.5">
                   <div className="min-w-0 flex-[1_1_10rem]">

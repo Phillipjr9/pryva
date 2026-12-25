@@ -240,7 +240,7 @@ export function CommandPalette({ hidden = [], isOpen, onClose }: CommandPaletteP
 
   return (
     <div
-      className="fixed inset-0 z-[100] flex items-start justify-center bg-black/50 p-4 pt-[16dvh] backdrop-blur-sm sm:pt-[20dvh]"
+      className="dash-fade fixed inset-0 z-[100] flex items-start justify-center bg-black/50 p-4 pt-[16dvh] backdrop-blur-sm sm:pt-[20dvh]"
       onClick={(event) => {
         if (event.target === event.currentTarget) onClose();
       }}
@@ -251,7 +251,7 @@ export function CommandPalette({ hidden = [], isOpen, onClose }: CommandPaletteP
         aria-modal="true"
         aria-label="Dashboard search and commands"
         tabIndex={-1}
-        className="flex max-h-[calc(84dvh-1rem)] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-line bg-white shadow-[var(--shadow-float)] sm:max-h-[calc(80dvh-1rem)]"
+        className="dash-palette flex max-h-[calc(84dvh-1rem)] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-line bg-white shadow-[var(--shadow-float)] sm:max-h-[calc(80dvh-1rem)]"
       >
         <div className="flex shrink-0 items-center gap-3 border-b border-line px-4 py-2">
           <input

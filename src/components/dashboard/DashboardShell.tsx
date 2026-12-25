@@ -7,6 +7,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import dynamic from "next/dynamic";
 import { CommandPaletteTrigger } from "@/components/command/CommandPaletteTrigger";
 import { NotificationBell } from "@/components/notifications/NotificationBell";
+import { DashboardMotion } from "@/components/dashboard/DashboardMotion";
 import { NavIcon, type NavArt } from "@/components/dashboard/NavIcon";
 import { BrandLockup } from "@/components/brand/BrandLockup";
 import { Menu } from "@/components/icons";
@@ -255,11 +256,13 @@ export function DashboardShell({
             {badge}
           </span>
         ) : (
-          active && <span className="ml-auto h-1.5 w-1.5 rounded-full bg-lav-500" />
+          active && <span className="dash-pop ml-auto h-1.5 w-1.5 rounded-full bg-lav-500" />
         )}
       </Link>
     );
   }
+
+  const activeTab = mobileTabs.findIndex((tab) => isRouteActive(pathname, tab.href));
 
   const sidebar = (mobile: boolean) => (
     <div className="flex h-full flex-col">
@@ -296,7 +299,7 @@ export function DashboardShell({
             </p>
             {(group.label === "Buy" ? group.items.slice(0, primaryBuyCount) : group.items).map(renderNavItem)}
             {group.label === "Buy" && (
-              <details key={pathname + (selectedCategory ?? "")} open={group.items.slice(primaryBuyCount).some(isItemActive)} className="group/more">
+              <details key={pathname + (selectedCategory ?? "")} open={group.items.slice(primaryBuyCount).some(isItemActive)} className="dash-more group/more">
                 <summary className="cursor-pointer rounded-xl px-3 py-2 text-[0.8125rem] font-semibold text-lav-700 hover:bg-white focus-visible:outline-2 focus-visible:outline-lav-500">More services</summary>
                 <div className="grid gap-0.5">{group.items.slice(primaryBuyCount).map(renderNavItem)}</div>
               </details>
@@ -320,7 +323,8 @@ export function DashboardShell({
   );
 
   return (
-    <div className="relative min-h-screen bg-cream">
+    <div className="dash-shell relative min-h-screen bg-cream">
+      <DashboardMotion />
       <div className="pointer-events-none fixed inset-0 -z-10 overflow-clip">
         <div className="absolute left-1/3 top-[-14rem] h-[30rem] w-[40rem] rounded-full bg-lav-200/25 blur-[130px]" />
       </div>
@@ -356,7 +360,7 @@ export function DashboardShell({
               <Link prefetch={false}
                 href="/dashboard/services"
                 aria-label="Open marketplace"
-                className="btn btn-primary hidden h-9 shrink-0 !px-3.5 !py-0 !text-[0.8125rem] lg:inline-flex"
+                className="btn btn-primary btn-shine hidden h-9 shrink-0 !px-3.5 !py-0 !text-[0.8125rem] lg:inline-flex"
               >
                 <span className="whitespace-nowrap">Marketplace</span>
               </Link>
@@ -390,7 +394,7 @@ export function DashboardShell({
         <div className="fixed inset-0 z-[60] lg:hidden">
           <div
             aria-hidden="true"
-            className="absolute inset-0 bg-ink/30 backdrop-blur-sm"
+            className="dash-fade absolute inset-0 bg-ink/30 backdrop-blur-sm"
             onClick={() => setOpen(false)}
           />
           <div
@@ -400,7 +404,7 @@ export function DashboardShell({
             aria-modal="true"
             aria-label="Dashboard menu"
             tabIndex={-1}
-            className="absolute inset-y-0 left-0 w-[86%] max-w-[300px] overflow-y-auto rounded-r-[1.5rem] border-r border-line bg-[#fffdfa] p-4 shadow-[var(--shadow-float)]"
+            className="dash-drawer absolute inset-y-0 left-0 w-[86%] max-w-[300px] overflow-y-auto rounded-r-[1.5rem] border-r border-line bg-[#fffdfa] p-4 shadow-[var(--shadow-float)]"
           >
             {sidebar(true)}
           </div>
@@ -414,7 +418,15 @@ export function DashboardShell({
         data-dashboard-bottom-nav
         className="fixed inset-x-0 bottom-0 z-50 border-t border-line bg-[#fffdfa]/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden"
       >
-        <div className="mx-auto flex max-w-md items-stretch justify-between px-1.5">
+        <div className="relative mx-auto flex max-w-md items-stretch justify-between px-1.5">
+          {/* One pill glides between the five equal tabs. */}
+          <span
+            aria-hidden="true"
+            className="dash-tab-pill pointer-events-none absolute left-1.5 top-2 grid place-items-center"
+            style={{ transform: `translateX(${Math.max(0, activeTab) * 100}%)`, opacity: activeTab < 0 ? 0 : 1 }}
+          >
+            <span className="h-7 w-9 rounded-full bg-lav-100" />
+          </span>
           {mobileTabs.map((tab) => {
             const active = isRouteActive(pathname, tab.href);
             return (
@@ -427,9 +439,7 @@ export function DashboardShell({
                 }`}
               >
                 <span
-                  className={`grid h-7 w-9 place-items-center rounded-full ${
-                    active ? "bg-lav-100" : ""
-                  }`}
+                  className="relative grid h-7 w-9 place-items-center rounded-full"
                 >
                   <NavIcon name={tab.nav} size="sm" />
                 </span>

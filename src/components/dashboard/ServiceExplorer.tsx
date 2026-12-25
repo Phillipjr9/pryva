@@ -87,7 +87,7 @@ export function ServiceCard({ item, countryName, demo = false }: { item: Explore
     : action ? "See details" : "Price unavailable";
 
   return (
-    <article className="offer-card flex min-w-0 flex-col gap-3 rounded-2xl border border-line bg-white p-3 shadow-xs [overflow-wrap:anywhere] sm:p-4">
+    <article data-spotlight className="offer-card dash-hover flex min-w-0 flex-col gap-3 rounded-2xl border border-line bg-white p-3 shadow-xs [overflow-wrap:anywhere] sm:p-4">
       <div className="min-w-0 flex-1 break-words">
         <div className="flex flex-wrap items-center justify-between gap-1 text-micro font-medium">
           <span className="text-lav-700">{kind}</span>

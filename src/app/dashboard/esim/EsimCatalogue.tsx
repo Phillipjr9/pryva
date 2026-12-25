@@ -128,7 +128,7 @@ export function EsimCatalogue({ items, truncated }: { items: EsimCatalogueItem[]
       ) : (
         <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
           {shown.map((item) => (
-            <li key={item.id} className="flex min-w-0 flex-col justify-between rounded-2xl border border-line bg-white p-3.5 [overflow-wrap:anywhere] sm:p-4">
+            <li key={item.id} data-spotlight className="dash-hover flex min-w-0 flex-col justify-between rounded-2xl border border-line bg-white p-3.5 [overflow-wrap:anywhere] sm:p-4">
               <div>
                 <p className="text-micro font-semibold uppercase tracking-[0.12em] text-lav-700">{item.region}</p>
                 <p className="mt-1 text-[0.875rem] font-semibold text-ink">{item.name}</p>

@@ -19,8 +19,11 @@ export function BalanceHero({
       aria-labelledby="balance-heading"
       className={`${styles.card} relative isolate overflow-hidden rounded-[1.75rem] border border-ink bg-ink p-4 text-white sm:p-6`}
     >
-      {/* A quiet reflection and bevel give the surface depth without motion. */}
+      {/* A quiet reflection and bevel give the surface depth. Light crosses the
+          card once on arrival; the balance itself never counts up, because every
+          intermediate number would be a wrong balance. */}
       <div aria-hidden="true" className={styles.sheen} />
+      <div aria-hidden="true" className={styles.glint} />
       <div aria-hidden="true" className={styles.edge} />
 
       <div className="relative">
@@ -43,7 +46,7 @@ export function BalanceHero({
           <div className="flex w-full flex-wrap gap-2 sm:w-auto">
             <Link
               href="/dashboard/wallet"
-              className="btn min-w-max flex-1 whitespace-nowrap bg-white !px-4 !py-2.5 !text-[0.8125rem] font-semibold text-ink shadow-sm hover:bg-white/90 sm:flex-none"
+              className="btn btn-shine min-w-max flex-1 whitespace-nowrap bg-white !px-4 !py-2.5 !text-[0.8125rem] font-semibold text-ink shadow-sm hover:bg-white/90 sm:flex-none"
             >
                Top up
             </Link>

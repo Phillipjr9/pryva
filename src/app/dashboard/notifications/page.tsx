@@ -62,7 +62,7 @@ There are no notifications stored for this account.
         </div>
       ) : (
         <div className="rounded-[1.5rem] border border-line bg-[#fffdfa] overflow-hidden">
-          <div className="divide-y divide-line">
+          <div className="dash-rows divide-y divide-line">
             {userNotifications.map((notification) => (
               <div
                 key={notification.id}

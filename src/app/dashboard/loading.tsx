@@ -9,7 +9,7 @@ import { SkeletonBlock, SkeletonCard, SkeletonPage } from "@/components/dashboar
 export default function DashboardLoading() {
   return (
     <SkeletonPage>
-      <div className="animate-pulse rounded-[1.75rem] border border-ink bg-ink p-5 sm:p-6">
+      <div className="rounded-[1.75rem] border border-ink bg-ink p-5 sm:p-6">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <SkeletonBlock className="h-3 w-32 rounded-full bg-white/15" />

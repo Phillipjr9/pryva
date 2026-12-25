@@ -18,7 +18,7 @@ export function LoyaltyProgress({ progress }: { progress: LoyaltyProgressData | 
         <span className="rounded-full bg-white px-3 py-1 text-meta font-semibold text-ink-2">{progress.eligibleOrders} eligible {progress.eligibleOrders === 1 ? "order" : "orders"}</span>
       </div>
       <div role="progressbar" aria-label="Progress to next loyalty level" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(percentage)} className="mt-3 h-2 overflow-hidden rounded-full bg-lav-100">
-        <div className="h-full rounded-full bg-lav-600" style={{ width: `${percentage}%` }} />
+        <div className="dash-grow h-full rounded-full bg-lav-600" style={{ width: `${percentage}%` }} />
       </div>
       <p className="mt-2 text-meta text-ink-2">{progress.next ? `${progress.remaining} more eligible ${progress.remaining === 1 ? "order" : "orders"} to Level ${progress.next.level}.` : "You have reached the highest level."}</p>
       <p className="mt-1 text-meta leading-relaxed text-ink-3">Only eligible completed purchases of at least ₦500 after launch count. Bulk units count individually when eligible; refunded purchases are removed. Discounts are not available yet.</p>
