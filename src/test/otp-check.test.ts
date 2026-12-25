@@ -50,3 +50,36 @@ it("distinguishes missing pool currency from FX and stock failures", async () =>
   expect(report).toContain("Sold out: 1");
   expect(report).toContain("Missing currency: 1 · Conversion unavailable: 1");
 });
+
+it("checks only readable US WhatsApp offers without revealing supplier identifiers", async () => {
+  const { checkUsWhatsappOtp } = await import("@/lib/admin/otp-check");
+  mocks.read.mockResolvedValueOnce({ offers: [
+    { supplier: "bitcall", country: "us", app: "WhatsApp", ref: "private-ref", stock: 5, costNgn: 900 },
+    { supplier: "bitcall", country: "us", app: "Telegram", ref: "other-secret", stock: 7, costNgn: 900 },
+  ] });
+  mocks.paused.mockResolvedValueOnce(false);
+  mocks.items.mockReturnValueOnce([{ action: { href: "private" } }]);
+  const result = await checkUsWhatsappOtp();
+  expect(result).toContain("1 readable offer · 1 selectable");
+  expect(result).toContain("final checkout and delivery were not tested");
+  expect(result).not.toContain("private-ref");
+  expect(result).not.toContain("other-secret");
+  expect(mocks.read).toHaveBeenCalledWith("bitcall", "us", "United States", 12000, "checkout");
+});
+
+it("does not claim US WhatsApp availability from incomplete or empty catalogues", async () => {
+  const { checkUsWhatsappOtp } = await import("@/lib/admin/otp-check");
+  mocks.read.mockResolvedValueOnce({ offers: [], partial: true }).mockResolvedValueOnce({ offers: [] });
+  expect(await checkUsWhatsappOtp()).toContain("could not be confirmed");
+  expect(await checkUsWhatsappOtp()).toContain("does not prove the supplier has no stock");
+});
+
+it("reports an unavailable sales control without claiming a selectable offer", async () => {
+  const { checkUsWhatsappOtp } = await import("@/lib/admin/otp-check");
+  mocks.read.mockResolvedValueOnce({ offers: [{ supplier: "bitcall", country: "us", app: "WhatsApp", ref: "id", stock: 4, costNgn: 500 }] });
+  mocks.paused.mockResolvedValueOnce(true);
+  mocks.items.mockReturnValueOnce([{ action: null }]);
+  const result = await checkUsWhatsappOtp();
+  expect(result).toContain("0 selectable");
+  expect(result).toContain("Sales are paused or sales controls are unavailable");
+});

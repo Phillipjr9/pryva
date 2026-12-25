@@ -1,3 +1,4 @@
+import { displayOrderDuration } from "@/lib/services/refund-policy";
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/db";
 import { orders } from "@/db/schema";
@@ -59,7 +60,7 @@ export async function GET(request: NextRequest) {
         productName: o.productName,
         planLabel: o.planLabel,
         region: o.region,
-        duration: o.duration,
+        duration: displayOrderDuration(o.duration),
         amount: o.amount,
         status: o.status,
         referenceCode: o.referenceCode,

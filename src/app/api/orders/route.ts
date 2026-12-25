@@ -1,3 +1,4 @@
+import { SINGLE_NUMBER_WINDOW } from "@/lib/services/refund-policy";
 import { accountReadRateLimiter, rateLimitRefusal } from "@/lib/platform/rate-limit";
 import { otpRoute } from "@/lib/services/numbers/otp-route";
 import { salesPaused, pausedResponse, numberLane } from "@/lib/services/sales-controls";
@@ -139,7 +140,7 @@ async function placeClaimedNumberOrder(
       return Response.json({ ok: false, error: "The live service could not be confirmed. No order was created or charged.", safeToRetry: true }, { status: 503 });
     }
     const { listing, errorCode } = resolved;
-    if (errorCode || !listing || !listing.purchasable || listing.priceNgn !== (expectedPriceNgn === undefined && !process.env.OTP_MARKUP_PERCENT?.trim() ? plan.price : expectedPriceNgn) || !Number.isSafeInteger(listing.priceNgn) || listing.priceNgn < plan.price) {
+    if (errorCode || !listing || !listing.purchasable || listing.priceNgn !== expectedPriceNgn || !Number.isSafeInteger(listing.priceNgn) || listing.priceNgn < plan.price) {
       return Response.json({
         ok: false,
         error: errorCode ? "The live service could not be confirmed. No order was created or charged." : "That app offer is no longer available at this price. No order was created or charged.",
@@ -165,7 +166,7 @@ async function placeClaimedNumberOrder(
     productName: productName,
     planLabel,
     region: plan.region,
-    duration: plan.duration,
+    duration: intent.kind === "sms" ? SINGLE_NUMBER_WINDOW : plan.duration,
     amount: plan.price,
     status: "review",
     provider: intent.kind === "sms" ? ORDER_PROVIDERS[otpRoute()] : ORDER_PROVIDERS.fleexa,

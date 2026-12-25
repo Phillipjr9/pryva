@@ -28,3 +28,23 @@ describe("gift-card form accessibility", () => {
     expect(screen.getByLabelText("Gift Card Code").tagName).toBe("INPUT");
   });
 });
+
+it("stops loading after an uncertain purchase timeout and keeps the recovery key", async () => {
+  const { waitFor } = await import("@testing-library/react");
+  const timeout = vi.spyOn(AbortSignal, "timeout");
+  const fetchMock = vi.spyOn(globalThis, "fetch").mockRejectedValue(new DOMException("Timed out", "TimeoutError"));
+  localStorage.clear();
+  try {
+    render(<GiftCardsManager user={user} brandSalesEnabled={false} />);
+    fireEvent.click(screen.getByRole("button", { name: /Create Gift Card for/ }));
+    await waitFor(() => expect(screen.getByText(/Could not confirm the purchase/)).toBeTruthy());
+    expect(timeout).toHaveBeenCalledWith(30_000);
+    expect(localStorage.getItem("pryva.gift.pending.v1.buyer")).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Create Gift Card for/ })).not.toHaveProperty("disabled", true);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  } finally {
+    timeout.mockRestore();
+    fetchMock.mockRestore();
+    localStorage.clear();
+  }
+});

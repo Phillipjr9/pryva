@@ -1,3 +1,4 @@
+import { displayOrderDuration } from "@/lib/services/refund-policy";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -103,7 +104,7 @@ export default async function OrderReceiptPage({ params }: { params: Promise<{ i
           service: order.service,
           planLabel: order.planLabel,
           region: order.region,
-          duration: order.duration,
+          duration: displayOrderDuration(order.duration),
           amount: order.amount,
           status: order.status,
           createdAt: formatDateNigerian(order.createdAt, { includeTime: true }),

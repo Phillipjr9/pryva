@@ -54,3 +54,23 @@ export async function checkNigeriaOtp() {
   if (paused) return `${summary} Sales paused or controls unavailable.`;
   return [summary, ...diagnostics].join("\n");
 }
+
+/** Fresh, read-only app-specific diagnostic; no purchase, reservation or refund. */
+export async function checkUsWhatsappOtp() {
+  const read = await readOtpOffersForSupplier(otpRoute(), "us", "United States", 12000, "checkout");
+  if (read.degraded === "funding") return "US WhatsApp: supplier funding issue reported. Availability unconfirmed.";
+  if (read.errorCode === "RATE_LIMITED" || read.errorCode === "LOCAL_RATE_BUDGET") return "US WhatsApp: catalogue rate limited. Retry later.";
+  if (read.errorCode || read.stale || read.partial || read.degraded) return "US WhatsApp: live catalogue could not be confirmed. Retry later.";
+  const offers = read.offers.filter(offer => offer.supplier === otpRoute() && offer.country.toLowerCase() === "us" && offer.app?.trim().toLowerCase() === "whatsapp");
+  if (!offers.length) return "US WhatsApp: no readable matching offers returned. This does not prove the supplier has no stock.";
+  const paused = await salesPaused("otp");
+  const items = bitcallOtpItemsForCountry(offers, "us", "United States", !paused);
+  const selectable = items.filter(item => !!item.action).length;
+  const soldOut = offers.filter(offer => offer.stock === 0).length;
+  const priced = offers.filter(offer => offer.costNgn !== null && Number.isSafeInteger(offer.costNgn) && offer.costNgn > 0).length;
+  return [
+    `US WhatsApp: ${offers.length} readable offer${offers.length === 1 ? "" : "s"} · ${selectable} selectable · ${soldOut} reported sold out.`,
+    `${priced} with a usable supplier price. ${paused ? "Sales are paused or sales controls are unavailable." : "Sales controls permit catalogue selection."}`,
+    "Unreadable supplier rows may be omitted. Supplier balance, final checkout and delivery were not tested; availability and prices may change.",
+  ].join("\n");
+}

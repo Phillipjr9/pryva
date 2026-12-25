@@ -1,3 +1,4 @@
+import { SINGLE_NUMBER_WINDOW } from "@/lib/services/refund-policy";
 import { hiddenResponse, storefrontHidden } from "@/lib/services/storefront";
 import { salesPaused, pausedResponse, numberLane } from "@/lib/services/sales-controls";
 import { createHash, randomUUID } from "node:crypto";
@@ -84,7 +85,7 @@ export async function POST(request: Request) {
         const plan = findPlan(unit.productSlug)!;
         const intent = fulfilmentIntent(plan.slug)!;
         const orderId = randomUUID(), reference = makeReference("PRY");
-        await tx.insert(orders).values({ id: orderId, reference, userId: user.id, requestId: randomUUID(), requestIntent: `bulk:${id}`, service: "numbers", productSlug: plan.slug, productName: plan.name, planLabel: plan.planLabel, region: plan.region, duration: plan.duration, amount: unit.amount, status: "processing", provider: intent.kind === "sms" ? ORDER_PROVIDERS.bitcall : ORDER_PROVIDERS.fleexa, reconciliationNote: "Bulk unit reserved; provider not yet contacted." });
+        await tx.insert(orders).values({ id: orderId, reference, userId: user.id, requestId: randomUUID(), requestIntent: `bulk:${id}`, service: "numbers", productSlug: plan.slug, productName: plan.name, planLabel: plan.planLabel, region: plan.region, duration: intent.kind === "sms" ? SINGLE_NUMBER_WINDOW : plan.duration, amount: unit.amount, status: "processing", provider: intent.kind === "sms" ? ORDER_PROVIDERS.bitcall : ORDER_PROVIDERS.fleexa, reconciliationNote: "Bulk unit reserved; provider not yet contacted." });
         await debitWalletInTx(tx, { userId: user.id, amount: unit.amount, type: "debit", description: `Bulk purchase: ${plan.name}`, orderId, reference });
         rows.push({ orderId, planSlug: plan.slug, amount: unit.amount });
       }

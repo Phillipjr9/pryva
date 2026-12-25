@@ -1,6 +1,6 @@
 import "server-only";
 
-import { and, eq, gte, inArray, isNotNull, isNull } from "drizzle-orm";
+import { and, eq, gt, gte, inArray, isNotNull, isNull, or } from "drizzle-orm";
 import { db } from "@/db";
 import { orders } from "@/db/schema";
 import { getBitcallOtpActivation } from "@/lib/providers/bitcall";
@@ -86,7 +86,8 @@ export async function sweepPendingNumberCodes(
   limit = 25,
   deadline = Infinity,
 ): Promise<{ checked: number; delivered: number; pending: number; failed: number }> {
-  const cutoff = new Date(Date.now() - deliveryWindowMs("numbers"));
+  const now = new Date();
+  const cutoff = new Date(now.getTime() - deliveryWindowMs("numbers"));
   const candidates = await db
     .select()
     .from(orders)
@@ -99,7 +100,9 @@ export async function sweepPendingNumberCodes(
         isNull(orders.refundedAt),
         isNotNull(orders.providerRequestId),
         inArray(orders.provider, [...NUMBER_PROVIDERS]),
-        gte(orders.createdAt, cutoff),
+        // A provider or fallback expiry supersedes the legacy five-minute
+        // cutoff. Older orders without an expiry retain their existing bound.
+        or(gt(orders.expiresAt, now), and(isNull(orders.expiresAt), gte(orders.createdAt, cutoff))),
       ),
     )
     .orderBy(orders.createdAt, orders.id)
