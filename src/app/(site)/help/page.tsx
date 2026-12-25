@@ -98,10 +98,10 @@ export default function HelpPage() {
                     <p className="text-[0.875rem] text-ink-2">{category.description}</p>
                   </div>
                 </div>
-                <ul className="space-y-3">
+                <ul className="sm:space-y-3">
                   {category.links.map((link) => (
                     <li key={link.href}>
-                      <Link href={link.href} className="flex items-center gap-2 text-[0.875rem] text-ink-2 hover:text-lav-600">
+                      <Link href={link.href} className="tap-row flex items-center gap-2 text-[0.875rem] text-ink-2 hover:text-lav-600">
                         <ArrowRight className="h-3 w-3" />
                         {link.label}
                       </Link>

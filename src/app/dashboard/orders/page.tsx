@@ -101,10 +101,10 @@ export default async function OrdersPage({
             Track purchases, check delivery and find your order references.
           </p>
         </div>
-        <Link href="/dashboard/orders/rentals" prefetch={false} className="btn btn-ghost">Current rentals</Link>
-        <Link href="/dashboard/services" className="btn btn-primary !px-4 !py-2.5 !text-[0.8125rem] sm:!text-[0.8125rem]">
-           New order
-        </Link>
+        <div className="flex flex-wrap gap-2">
+          <Link href="/dashboard/orders/rentals" prefetch={false} className="btn btn-ghost !px-4 !py-2.5 !text-[0.8125rem]">Current rentals</Link>
+          <Link href="/dashboard/services" className="btn btn-primary !px-4 !py-2.5 !text-[0.8125rem]">New order</Link>
+        </div>
       </div>
 
       {totals.all > 0 && (
@@ -230,7 +230,7 @@ export default async function OrdersPage({
                       <Link
                         href={`/dashboard/orders/${order.id}/receipt`}
                         aria-label={`Receipt for ${order.productName}, ${order.reference}`}
-                        className="mb-3 ml-4 inline-flex items-center gap-1.5 text-meta font-semibold text-ink-3 hover:text-lav-700 md:absolute md:right-14 md:top-1/2 md:mb-0 md:ml-0 md:-translate-y-1/2"
+                        className="tap mb-3 ml-4 inline-flex items-center gap-1.5 text-meta font-semibold text-ink-3 hover:text-lav-700 md:absolute md:right-14 md:top-1/2 md:mb-0 md:ml-0 md:-translate-y-1/2"
                       >
 
                         Receipt

@@ -33,13 +33,18 @@ describe("brand presentation", () => {
   it("ships the mark, the favicon and the apple touch icon", () => {
     for (const file of [
       "public/images/brand/pryva-mark.png",
-      "public/icon.png",
       "src/app/icon.png",
       "public/apple-icon.png",
     ]) {
       expect(existsSync(file), `${file} is missing`).toBe(true);
       expect(statSync(file).size).toBeGreaterThan(2000);
     }
+  });
+
+  it("serves one small favicon", () => {
+    // A copy in public/ takes over the /icon.png route; the old one was 169 KB.
+    expect(existsSync("public/icon.png")).toBe(false);
+    expect(statSync("src/app/icon.png").size).toBeLessThan(15_000);
   });
 
   it("renders the mark and the name in the lockup", () => {

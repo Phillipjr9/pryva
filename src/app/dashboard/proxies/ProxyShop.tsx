@@ -15,6 +15,8 @@ const money = new Intl.NumberFormat("en-NG", { style: "currency", currency: "NGN
 
 export function ProxyShop({ manageOnly = false, wallet }: { manageOnly?: boolean; wallet?: { userId: string; balance: number } } = {}) {
   const [catalogue, setCatalogue] = useState<Catalogue | null>(null);
+  const [catalogueError, setCatalogueError] = useState("");
+  const [attempt, setAttempt] = useState(0);
   const [purchaseReference, setPurchaseReference] = useState<string>();
   const [slots, setSlots] = useState<Slot[]>([]);
   const [planId, setPlanId] = useState("");
@@ -90,10 +92,13 @@ export function ProxyShop({ manageOnly = false, wallet }: { manageOnly?: boolean
       const country = data.countries.find((entry) => entry.code === "NG") ?? data.countries[0];
       setCountryCode(country?.code ?? "");
       setState(country?.states.includes("Random") ? "Random" : country?.states[0] ?? "");
-    }).catch((reason: unknown) => { if (active) setError(reason instanceof Error ? reason.message : "Could not load proxy plans."); });
+    }).catch((reason: unknown) => { if (active) setCatalogueError(reason instanceof Error ? reason.message : "Could not load proxy plans."); });
+    return () => { active = false; };
+  }, [wallet?.userId, manageOnly, attempt]);
+  useEffect(() => {
     const controller = new AbortController();
     const initialLoad = setTimeout(() => void loadSlots(0, controller.signal), 0);
-    return () => { active = false; clearTimeout(initialLoad); controller.abort(); };
+    return () => { clearTimeout(initialLoad); controller.abort(); };
   }, [wallet?.userId, manageOnly]);
 
   async function purchase() {
@@ -145,7 +150,11 @@ export function ProxyShop({ manageOnly = false, wallet }: { manageOnly?: boolean
     <section className="rounded-2xl border border-line bg-white p-5 sm:p-7">
       {error && <p role="alert" className="mt-4 rounded-xl bg-rose-50 p-3 text-meta text-rose-800">{error}</p>}
       {message && <p role="status" className="mt-4 rounded-xl bg-emerald-50 p-3 text-meta text-emerald-800">{message}</p>}
-      {!catalogue ? <p role="status" className="mt-5">Loading current plans…</p> : <div className="mt-6 grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2">
+      {!catalogue && catalogueError ? <div role="alert" className="rounded-xl bg-cream p-4">
+        <p className="font-semibold text-ink">Plans could not be loaded</p>
+        <p className="mt-1 text-meta text-ink-2">{catalogueError} You have not been charged.</p>
+        <button type="button" className="btn btn-ghost mt-3" onClick={() => { setCatalogueError(""); setAttempt((count) => count + 1); }}>Try again</button>
+      </div> : !catalogue ? <p role="status">Loading current plans…</p> : <div className="mt-6 grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2">
         <label className="text-meta font-medium">Plan<select className="mt-1 block w-full rounded-xl border border-line bg-white p-3" value={planId} onChange={(event) => setPlanId(event.target.value)}>{!planId && <option value="">Choose a plan</option>}{catalogue.plans.map((plan) => <option key={plan.id} value={plan.id}>{plan.label} · {plan.quantity} IP{plan.quantity === 1 ? "" : "s"} · {money.format(plan.priceNgn)}</option>)}</select></label>
         <label className="text-meta font-medium">Country<select className="mt-1 block w-full rounded-xl border border-line bg-white p-3" value={countryCode} onChange={(event) => { const nextCode = event.target.value; const nextCountry = catalogue.countries.find((entry) => entry.code === nextCode); setCountryCode(nextCode); setState(nextCountry?.states.includes("Random") ? "Random" : nextCountry?.states[0] ?? ""); }}>{!countryCode && <option value="">Choose a country</option>}{catalogue.countries.map((country) => <option key={country.code} value={country.code}>{country.name} ({country.code})</option>)}</select></label>
         <label className="text-meta font-medium">State / region<select className="mt-1 block w-full rounded-xl border border-line bg-white p-3" value={state} onChange={(event) => setState(event.target.value)}>{states.map((option) => <option key={option} value={option}>{option}</option>)}</select></label>

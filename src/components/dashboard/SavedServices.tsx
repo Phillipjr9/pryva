@@ -61,13 +61,13 @@ export function SavedServices({ hidden = [], userId, current, onChoose }: {
       : <Link key={id} prefetch={false} className={style} href={`/dashboard/services?category=${id}`}>{label}</Link>;
   }
   return <section aria-label="Service shortcuts" className="mt-3 space-y-3 border-t border-line pt-3">
-    {selected && <button type="button" className="text-meta font-semibold text-lav-700" aria-pressed={saved.includes(selected)} onClick={() => toggle(selected)}>
+    {selected && <button type="button" className="tap text-meta font-semibold text-lav-700" aria-pressed={saved.includes(selected)} onClick={() => toggle(selected)}>
       {saved.includes(selected) ? "★ Remove from favourites" : "☆ Add to favourites"}
     </button>}
     {favourites.length > 0 && <div className="flex flex-wrap items-center gap-2"><strong className="text-meta">Favourites</strong>{favourites.map(shortcut)}</div>}
     {visits.length > 0 && <div className="flex flex-wrap items-center gap-2">
       <strong className="text-meta">Recently viewed</strong>{visits.map(shortcut)}
-      <button type="button" className="text-meta text-ink-3 underline" onClick={() => {
+      <button type="button" className="tap text-meta text-ink-3 underline" onClick={() => {
         setRecent([]);
         try { sessionStorage.removeItem(recentKey); } catch { setNotice("Could not clear browser storage."); }
       }}>Clear recent</button>

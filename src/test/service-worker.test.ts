@@ -154,7 +154,7 @@ describe("service worker", () => {
     const worker = createWorker();
     await worker.fireInstall();
 
-    const store = worker.stores.get("pryva-v1-static")!;
+    const store = worker.stores.get("pryva-v2-static")!;
     expect([...store.keys()]).toEqual([
       "https://pryvalogs.com/offline",
       "https://pryvalogs.com/icons/icon-192.png",
@@ -190,7 +190,7 @@ describe("service worker", () => {
     const live = await worker.dispatch(navigate("/dashboard"));
     expect(await live!.text()).toContain("wallet");
 
-    const store = worker.stores.get("pryva-v1-static")!;
+    const store = worker.stores.get("pryva-v2-static")!;
     expect(store.has("https://pryvalogs.com/dashboard")).toBe(false);
 
     worker.network.delete("/dashboard");
@@ -220,7 +220,7 @@ describe("service worker", () => {
     const response = await worker.dispatch(get("/_next/static/broken.js"));
     expect(response!.status).toBe(500);
 
-    const store = worker.stores.get("pryva-v1-static")!;
+    const store = worker.stores.get("pryva-v2-static")!;
     expect(store.has("https://pryvalogs.com/_next/static/broken.js")).toBe(false);
   });
 
@@ -231,7 +231,7 @@ describe("service worker", () => {
 
     await worker.fireActivate();
 
-    expect([...worker.stores.keys()]).toEqual(["pryva-v1-static"]);
+    expect([...worker.stores.keys()]).toEqual(["pryva-v2-static"]);
   });
 });
 

@@ -21,7 +21,7 @@ export async function POST(request: NextRequest) {
 
   if (!twoFactorAvailable()) {
     return NextResponse.json(
-      { error: "Two-factor authentication is not configured on this deployment." },
+      { error: "Two-factor authentication is not available right now." },
       { status: 503 },
     );
   }

@@ -232,6 +232,22 @@
   }
 
   /*
+   * Small text links keep their size but answer to a 44px tap: the transparent
+   * box extends the hit area without moving anything around it.
+   */
+  .tap { position: relative; z-index: 1; }
+  .tap::after {
+    content: "";
+    position: absolute;
+    inset: calc((100% - 2.75rem) / 2) -0.5rem;
+  }
+
+  @media (max-width: 767px) {
+    .btn:not(.admin-app .btn) { min-height: 2.75rem; }
+    .tap-row { min-height: 2.75rem; }
+  }
+
+  /*
    * A solid token colour, not a gradient. The previous 3-stop gradient ran from
    * #8b6fd1 to #c0a8ee, and white text on its lightest stop measures 2.2:1 —
    * below the 4.5:1 WCAG AA floor for body-size button labels. `lav-700` gives

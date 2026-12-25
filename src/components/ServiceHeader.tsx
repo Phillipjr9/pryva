@@ -11,7 +11,7 @@ export function ServiceHeader({ title, icon, href = "/dashboard/services", back 
 }) {
   return (
     <header className="min-w-0">
-      <Link href={href} prefetch={false} className="mb-3 inline-flex items-center gap-2 text-meta font-semibold text-lav-700 hover:underline">
+      <Link href={href} prefetch={false} className="tap mb-3 inline-flex items-center gap-2 text-meta font-semibold text-lav-700 hover:underline">
         <span aria-hidden="true">←</span> {back}
       </Link>
       <h1 className="flex items-center gap-2.5 text-[1.5rem] font-medium tracking-tight text-ink sm:text-[1.7rem]">{icon}{title}</h1>

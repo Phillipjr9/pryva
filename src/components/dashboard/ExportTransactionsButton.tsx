@@ -65,7 +65,7 @@ export function ExportTransactionsButton() {
         disabled={exporting}
         aria-expanded={open}
         aria-haspopup="menu"
-        className="inline-flex items-center gap-1.5 rounded-full border border-line bg-white px-3 py-1.5 text-meta font-semibold text-ink-2 transition-colors hover:border-lav-300 hover:text-ink disabled:opacity-50"
+        className="tap-row inline-flex items-center gap-1.5 rounded-full border border-line bg-white px-3 py-1.5 text-meta font-semibold text-ink-2 transition-colors hover:border-lav-300 hover:text-ink disabled:opacity-50"
       >
 
         {exporting ? "Exporting…" : "Export"}

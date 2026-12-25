@@ -51,7 +51,7 @@ const faqCategories = [
     questions: [
       {
         q: "How do I activate my eSIM?",
-        a: "Buy one from your dashboard: Services → eSIM lists the plans the network is offering right now, with coverage, data allowance, validity and the naira price. You are charged only when the profile is issued, and it installs from an activation code — the same code and QR we email you. If no plans are listed, the network is not connected yet and nothing can be charged for one.",
+        a: "Buy one from your dashboard: Services → eSIM lists the plans the network is offering right now, with coverage, data allowance, validity and the naira price. You are charged only when the profile is issued, and it installs from an activation code — the same code and QR we email you. If no plans are listed, eSIMs are not available to order and nothing can be charged for one.",
       },
       {
         q: "Which phones support eSIM?",

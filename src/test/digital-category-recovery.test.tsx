@@ -28,7 +28,7 @@ describe("product type recovery", () => {
   it("does not offer a pointless retry when the catalogue is not connected", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ code: "unconfigured" }, { status: 503, headers: { "Retry-After": "60" } })));
     render(<DigitalCategoryPicker category="all" onSelect={() => undefined} />);
-    expect((await screen.findByRole("alert")).textContent).toContain("not connected yet");
+    expect((await screen.findByRole("alert")).textContent).toContain("not available yet");
     expect(screen.queryByRole("button", { name: "Retry types" })).toBeNull();
   });
 });

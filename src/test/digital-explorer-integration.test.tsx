@@ -202,7 +202,7 @@ describe("digital listings in service categories", () => {
     });
     vi.stubGlobal("fetch", fetchMock);
     render(<ServiceExplorer initialCountry="ng" initialCategory="subscriptions" enableDigitalCatalogue />);
-    expect(await screen.findByText(/Digital catalogue is not connected yet/)).toBeTruthy();
+    expect(await screen.findByText(/digital catalogue is not available yet/)).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Retry catalogue" })).toBeNull();
     expect(fetchMock.mock.calls.filter(([url]) => new URL(String(url), "https://example.test").pathname === "/api/services/digital-catalog")).toHaveLength(2);
   });

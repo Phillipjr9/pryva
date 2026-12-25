@@ -71,7 +71,7 @@ export function BalanceHero({
 
           <Link
             href="/dashboard/wallet"
-            className="inline-flex items-center gap-1 text-meta font-semibold text-white/80 hover:text-white"
+            className="tap inline-flex items-center gap-1 text-meta font-semibold text-white/80 hover:text-white"
           >
             <span className="hidden sm:inline">Full wallet and statement</span><span className="sm:hidden">Statement →</span>
           </Link>

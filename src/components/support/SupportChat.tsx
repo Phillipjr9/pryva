@@ -381,7 +381,7 @@ export function SupportChat({
                     key={example}
                     type="button"
                     onClick={() => setDraft(example)}
-                    className="rounded-full border border-line bg-white px-2.5 py-1 text-micro text-ink-2 hover:border-lav-300 hover:text-lav-800"
+                    className="tap-row rounded-full border border-line bg-white px-2.5 py-1 text-micro text-ink-2 hover:border-lav-300 hover:text-lav-800"
                   >
                     {example}
                   </button>

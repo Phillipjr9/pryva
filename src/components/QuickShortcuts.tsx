@@ -38,7 +38,7 @@ export function QuickShortcuts({
         type="button"
         aria-pressed={selected === option.key}
         onClick={() => onSelect(option.key)}
-        className={`min-h-10 max-w-full rounded-full border px-3 py-1.5 text-left text-meta font-medium [overflow-wrap:anywhere] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lav-600 ${selected === option.key ? "border-lav-600 bg-lav-700 text-white" : "border-line bg-white text-lav-700 hover:border-lav-300"}`}
+        className={`min-h-11 sm:min-h-10 max-w-full rounded-full border px-3 py-1.5 text-left text-meta font-medium [overflow-wrap:anywhere] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lav-600 ${selected === option.key ? "border-lav-600 bg-lav-700 text-white" : "border-line bg-white text-lav-700 hover:border-lav-300"}`}
       >{option.label}</button>)}
     </div>
     {(remaining > 0 || visible > 12 || selected || alwaysShowClear) && <div className="mt-2 flex flex-wrap gap-x-4 gap-y-2 text-meta font-semibold text-lav-700">

@@ -14,7 +14,7 @@ export async function GET() {
   const user = await getCurrentUser();
   if (!user) return NextResponse.json({ error: "Please sign in." }, { status: 401 });
   if (financialActionsUnavailable()) return NextResponse.json({ error: "Proxy plans are unavailable in this environment." }, { status: 503 });
-  if (!isFleexaConfigured()) return NextResponse.json({ error: "The proxy supplier is not connected." }, { status: 503 });
+  if (!isFleexaConfigured()) return NextResponse.json({ error: "Proxy plans are not available right now." }, { status: 503 });
   try {
     const catalogue = await getFleexaProxyCatalogue();
     return NextResponse.json({

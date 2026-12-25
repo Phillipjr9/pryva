@@ -61,13 +61,13 @@ export async function POST(request: NextRequest) {
     // "the feature is off".
     if (financialActionsUnavailable()) {
       return NextResponse.json(
-        { error: "Temporary inboxes are unavailable on this deployment.", code: "PREVIEW" },
+        { error: "Temporary inboxes are unavailable in this preview.", code: "PREVIEW" },
         { status: 503 },
       );
     }
     if (!isInboxConfigured()) {
       return NextResponse.json(
-        { error: "Temporary inboxes are not configured on this server.", code: "NOT_CONFIGURED" },
+        { error: "Temporary inboxes are not available right now.", code: "NOT_CONFIGURED" },
         { status: 503 },
       );
     }

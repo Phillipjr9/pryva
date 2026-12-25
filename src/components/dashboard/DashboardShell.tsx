@@ -363,7 +363,7 @@ export function DashboardShell({
               <button
                 type="button"
                 onClick={() => setOpen(true)}
-                className="grid h-10 w-10 shrink-0 place-items-center rounded-full border border-line bg-white/70 text-ink lg:hidden"
+                className="grid h-11 w-11 shrink-0 place-items-center rounded-full border border-line bg-white/70 text-ink lg:hidden"
                 aria-label="Open menu"
                 aria-expanded={open}
                 aria-controls={open ? "dashboard-mobile-menu" : undefined}

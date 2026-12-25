@@ -54,8 +54,8 @@ export default function ESIMPage() {
             <h1 className="service-hero-title">{service.tagline}</h1>
             <p className="mt-6 text-[1.125rem] leading-relaxed text-ink-2">
               {live
-                ? "eSIM ordering is configured. Check the dashboard for current plans, prices and availability."
-                : "eSIM ordering is not connected yet. Current plans and prices will appear when ordering is available."}
+                ? "eSIM plans are open for orders. Check the dashboard for current plans, prices and availability."
+                : "eSIM ordering is not available yet. Current plans and prices will appear when ordering is available."}
             </p>
             <div className="mt-8 flex flex-wrap gap-3 sm:gap-4">
               <Link href={live ? "/dashboard/services?category=esim" : "/signup"} className="inline-flex items-center gap-2 rounded-xl bg-lav-700 px-6 py-3 text-[0.9375rem] font-semibold text-white hover:bg-lav-800">{live ? "Browse eSIM plans" : "Create an account"} <ArrowRight className="h-4 w-4" /></Link>
@@ -83,7 +83,7 @@ export default function ESIMPage() {
             <p className="text-[0.9375rem] leading-relaxed text-ink-2">
               {live
                 ? "Browse current plans for your destination, including their data allowance, validity and price. Availability can change."
-                : "Ordering is currently unavailable. Coverage, plans and prices cannot be confirmed on this deployment."}
+                : "Ordering is currently unavailable. Coverage, plans and prices will be listed when ordering opens."}
             </p>
             {live && <Link href="/dashboard/services?category=esim" className="mt-4 inline-flex items-center gap-2 rounded-xl bg-lav-700 px-5 py-2.5 text-[0.875rem] font-semibold text-white hover:bg-lav-800">See current eSIM plans <ArrowRight className="h-4 w-4" /></Link>}
           </div>

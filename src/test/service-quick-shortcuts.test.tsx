@@ -156,7 +156,7 @@ describe("quick app and product discovery", () => {
     expect(screen.getByText(/Loading app listings for Nigeria/)).toBeTruthy();
     expect(screen.queryByRole("group", { name: "Quick app and product shortcuts" })).toBeNull();
     await act(async () => finish(Response.json({ ok: true, country: "ng", live: false, reason: "unconfigured", items: [otp("Not connected", 1)] })));
-    expect(await screen.findByText(/App listings are not connected yet/)).toBeTruthy();
+    expect(await screen.findByText(/App listings are not available yet/)).toBeTruthy();
     expect(screen.queryByRole("group", { name: "Quick app and product shortcuts" })).toBeNull();
     cleanup();
 

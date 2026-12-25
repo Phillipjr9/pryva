@@ -69,7 +69,7 @@ export async function POST(request: NextRequest) {
     // path that re-requests one.
     if (!resendConfigured()) {
       return NextResponse.json(
-        { error: "Email delivery is not configured on this server, so the link cannot be sent." },
+        { error: "We cannot send emails right now, so the link was not sent." },
         { status: 503 },
       );
     }

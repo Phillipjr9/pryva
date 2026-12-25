@@ -38,16 +38,16 @@ export function MarketplaceHome({ hidden = [], userId, initialCountry, ranked, r
   return <div className="grid gap-4" aria-busy={pending}>
     <div className="flex items-center justify-between gap-3">
       <h1 className="text-[1.6rem] font-semibold text-ink">Marketplace</h1>
-      <Link prefetch={false} href="/dashboard/orders" className="text-meta font-semibold text-lav-700">My orders</Link>
+      <Link prefetch={false} href="/dashboard/orders" className="tap text-meta font-semibold text-lav-700">My orders</Link>
     </div>
     <section className="rounded-[1.5rem] border border-line bg-[#fffdfa] p-4 sm:p-6">
       <h2 className="font-semibold text-ink">Choose a service</h2>
-      {customerReadinessSummary(readiness) && <p className="mt-1 text-meta text-ink-3">{customerReadinessSummary(readiness)} Labels describe setup, not current stock.</p>}
+      {customerReadinessSummary(readiness) && <p className="mt-1 text-meta text-ink-3">{customerReadinessSummary(readiness)} Stock is checked on each listing.</p>}
       <CategorySelect hidden={hidden} category="all" readiness={readiness} chooseCategory={choose} />
       <SavedServices hidden={hidden} userId={userId} current="all" onChoose={choose} />
       {pending && <p role="status">Loading listings…</p>}
       <ServiceDirectory hidden={hidden} ranked={ranked} readiness={readiness} choose={choose} browse={() => choose("all")} />
-      {!hidden.includes("email") && <Link prefetch={false} href="/dashboard/inbox" className="mt-3 inline-block text-meta text-lav-700 underline">Open the free temporary inbox</Link>}
+      {!hidden.includes("email") && <Link prefetch={false} href="/dashboard/inbox" className="tap mt-3 inline-block text-meta text-lav-700 underline">Open the free temporary inbox</Link>}
     </section>
     <section className="rounded-[1.5rem] border border-lav-200 bg-lav-50 p-4">
       <h2 className="mb-2 font-semibold">Country for relevant offers</h2>

@@ -50,7 +50,7 @@ export function CountrySelector({ id, value, onChange, name, compact, countryCod
               type="button"
               aria-pressed={active}
               onClick={() => onChange(code)}
-              className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-1 text-micro font-semibold transition-colors ${active ? "border-lav-400 bg-lav-100 text-lav-800" : "border-line bg-white/75 text-ink-2 hover:border-lav-300"}`}
+              className={`tap-row inline-flex items-center gap-1.5 rounded-full border px-3 py-1 sm:px-2 text-micro font-semibold transition-colors ${active ? "border-lav-400 bg-lav-100 text-lav-800" : "border-line bg-white/75 text-ink-2 hover:border-lav-300"}`}
             >
               <CountryFlag code={country.code} size={18} decorative />
               {country.name === "United States" ? "US" : country.name === "United Kingdom" ? "UK" : country.name}
