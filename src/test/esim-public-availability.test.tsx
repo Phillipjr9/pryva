@@ -4,6 +4,12 @@ import EsimPage from "@/app/(site)/esim/page";
 import StatusPage from "@/app/(site)/status/page";
 import { serviceMap } from "@/lib/services/catalog";
 
+// Sales switches live in the database; these tests cover configuration only.
+vi.mock("@/lib/services/sales-controls", async (original) => ({
+  ...(await original<typeof import("@/lib/services/sales-controls")>()),
+  applySalesControls: async (entries: unknown) => entries,
+}));
+
 afterEach(() => vi.unstubAllEnvs());
 
 function connected() {
@@ -36,10 +42,12 @@ describe("eSIM availability shown to customers", () => {
     expect(serviceMap.esim.description).not.toMatch(/not available/i);
   });
 
-  it("reports the configured path, not a false count of sellable examples", () => {
+  it("reports the configured path, not a false count of sellable examples", async () => {
     connected();
-    const html = renderToStaticMarkup(<StatusPage />);
-    expect(html).toContain("eSIM plans are open for orders.");
+    const html = renderToStaticMarkup(await StatusPage());
+    const row = html.split("Travel eSIM</h3>")[1]?.split("<h3")[0];
+    expect(row).toContain("Open for orders");
+    expect(row).toContain("check each listing before ordering");
     expect(html).not.toContain("example plans are not orderable");
     expect(html).not.toContain("6 of 6 plans in this category can be ordered");
   });

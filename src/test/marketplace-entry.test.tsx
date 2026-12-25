@@ -32,9 +32,9 @@ describe("marketplace entry", () => {
     const selectedFlag = () => select.parentElement!.querySelector("img")!;
     expect(selectedFlag().getAttribute("src")).toBe("/images/flags/ng.svg");
     expect(screen.queryByRole("group", { name: "Quick country choices" })).toBeNull();
-    fireEvent.change(select, { target: { value: "bj" } });
-    expect(selectedFlag().getAttribute("src")).toBe("/images/flags/bj.svg");
-    expect(select).toHaveProperty("value", "bj");
+    fireEvent.change(select, { target: { value: "de" } });
+    expect(selectedFlag().getAttribute("src")).toBe("/images/flags/de.svg");
+    expect(select).toHaveProperty("value", "de");
   });
 });
 

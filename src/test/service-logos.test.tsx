@@ -257,7 +257,6 @@ describe("service logos", () => {
       ["src/app/(site)/proxies/page.tsx", 'service="proxies"'],
       ["src/app/(site)/virtual-numbers/page.tsx", 'service="numbers"'],
       ["src/app/(site)/accounts/page.tsx", 'service="accounts"'],
-      ["src/app/(site)/gift-cards/page.tsx", 'service="gift-cards"'],
       ["src/app/dashboard/inbox/page.tsx", 'service="email-otp"'],
       ["src/app/dashboard/accounts/page.tsx", 'service="accounts"'],
       ["src/app/dashboard/bulk-orders/page.tsx", 'service="bulk"'],

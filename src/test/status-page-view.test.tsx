@@ -14,7 +14,7 @@ describe("status page evidence", () => {
     const html = renderToStaticMarkup(await StatusPage());
     expect(html).toContain("Ordering paused");
     expect(html).toContain("New orders are temporarily on hold.");
-    expect(html).toContain("Live uptime, incidents and supplier stock are not monitored here");
+    expect(html).toContain("Live uptime, incidents and stock levels are not monitored here");
     expect(html).not.toContain("All systems operational");
     expect(html).not.toContain("Pryva gift cards");
   });
