@@ -22,10 +22,10 @@ export function HomeMotion() {
         const max = document.documentElement.scrollHeight - window.innerHeight;
         const progress = max > 0 ? Math.min(1, window.scrollY / max) : 0;
         if (bar.current) bar.current.style.transform = `scaleX(${progress})`;
-        document.documentElement.style.setProperty("--scroll-y", `${window.scrollY}`);
       });
     };
-    onScroll();
+    // Nothing to draw at the top of the page, so don't measure during start-up.
+    if (window.scrollY > 0) onScroll();
     window.addEventListener("scroll", onScroll, { passive: true });
 
     const cleanups: Array<() => void> = [];
