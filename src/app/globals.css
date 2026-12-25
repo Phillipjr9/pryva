@@ -361,11 +361,14 @@
 
   .reveal {
     transition: opacity 900ms cubic-bezier(0.16, 1, 0.3, 1),
-      transform 900ms cubic-bezier(0.16, 1, 0.3, 1),
-      filter 900ms cubic-bezier(0.16, 1, 0.3, 1);
+      transform 900ms cubic-bezier(0.16, 1, 0.3, 1);
   }
 
+  .reveal-blur { transition-property: opacity, transform, filter; }
+
+  /* Hide off-screen blocks at once; only the entrance needs to animate. */
   .reveal.reveal-pending {
+    transition-property: none;
     opacity: 0;
     transform: translateY(22px);
   }
@@ -374,7 +377,7 @@
   .reveal-scale.reveal-pending { transform: scale(0.94) translateY(16px); }
   .reveal-left.reveal-pending { transform: translateX(-28px); }
   .reveal-right.reveal-pending { transform: translateX(28px); }
-  .reveal.is-visible { filter: none; }
+  .reveal-blur.is-visible { filter: none; }
 
   /* --- homepage motion layer --- */
   .hero-word {
@@ -395,10 +398,11 @@
   }
   @keyframes hero-underline { to { background-size: 100% 0.14em; } }
 
-  .aurora {
-    animation: aurora 18s ease-in-out infinite alternate;
+  /* The glows hold still on phones, where the drift is barely visible. */
+  @media (min-width: 640px) {
+    .aurora { animation: aurora 18s ease-in-out infinite alternate; }
+    .aurora-slow { animation-duration: 26s; animation-direction: alternate-reverse; }
   }
-  .aurora-slow { animation-duration: 26s; animation-direction: alternate-reverse; }
   @keyframes aurora {
     0% { transform: translate3d(0, 0, 0) scale(1); }
     50% { transform: translate3d(6%, 8%, 0) scale(1.12); }
@@ -475,10 +479,11 @@
   .step-num { transition: color 300ms, transform 500ms cubic-bezier(0.34, 1.56, 0.64, 1); display: inline-block; }
   .step-card:hover .step-num { color: var(--color-lav-600); transform: translateY(-2px) scale(1.06); }
 
-  .float-a { animation: floaty 7s ease-in-out infinite; }
-  .float-b { animation: floaty 9s 1.2s ease-in-out infinite; }
+  /* Endless loops wait until their section has been scrolled to. */
+  .is-visible .float-a { animation: floaty 7s ease-in-out infinite; }
+  .is-visible .float-b { animation: floaty 9s 1.2s ease-in-out infinite; }
 
-  .cta-orb { animation: aurora 16s ease-in-out infinite alternate; }
+  .is-visible .cta-orb { animation: aurora 16s ease-in-out infinite alternate; }
 
   .reveal.is-visible {
     opacity: 1;
