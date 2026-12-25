@@ -27,7 +27,7 @@ export function RecentTransactions({ rows }: {
       <p role="status" className="mt-3 text-meta text-ink-3">
         {visible.length ? `Showing ${visible.length} of ${rows.length} recent entries` : "No matching entries in recent transactions."}
       </p>
-      <div className="mt-1 max-h-[28rem] min-w-0 divide-y divide-line/80 overflow-y-auto pr-1">
+      <div className="dash-rows mt-1 max-h-[28rem] min-w-0 divide-y divide-line/80 overflow-y-auto pr-1">
         {visible.map(row => row.content)}
       </div>
     </>

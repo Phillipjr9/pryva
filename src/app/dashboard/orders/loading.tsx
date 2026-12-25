@@ -9,7 +9,7 @@ export default function OrdersLoading() {
           <SkeletonBlock key={index} className="h-8 w-24 rounded-full" />
         ))}
       </div>
-      <div className="animate-pulse rounded-[1.5rem] border border-line bg-[#fffdfa] p-4">
+      <div className="rounded-[1.5rem] border border-line bg-[#fffdfa] p-4">
         <div className="grid gap-3">
           {[0, 1, 2, 3, 4].map((index) => (
             <div key={index} className="flex items-center justify-between gap-4">

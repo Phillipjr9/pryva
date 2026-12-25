@@ -24,9 +24,9 @@ export function ServiceDirectory({ hidden = [], ranked, readiness, choose, brows
       {ids.map(id => {
         const service = serviceById(id);
         const state = readiness.find(entry => entry.id === id)?.state;
-        const style = "flex min-w-0 flex-col items-start gap-2 rounded-2xl border border-line bg-white p-3 text-left transition-colors hover:border-lav-400 hover:bg-lav-50 focus-visible:ring-2 focus-visible:ring-lav-500 sm:p-4";
+        const style = "dash-lift group flex min-w-0 flex-col items-start gap-2 rounded-2xl border border-line bg-white p-3 text-left transition-colors hover:border-lav-400 hover:bg-lav-50 focus-visible:ring-2 focus-visible:ring-lav-500 sm:p-4";
         const content = <>
-          <ServiceGlyph service={icons[id]} size="sm" decorative />
+          <span className="icon-pop inline-flex"><ServiceGlyph service={icons[id]} size="sm" decorative /></span>
           <span className="text-sm font-semibold text-ink">{id === "topups" && hidden.includes("stars") ? "Digital top-ups" : service.label}</span>
           {id === "verification" && <span aria-hidden="true" className="text-meta text-ink-2">Receive an SMS code</span>}
           {id === "accounts" && <span aria-hidden="true" className="text-meta text-ink-2">Buy a social or email account</span>}
@@ -34,8 +34,8 @@ export function ServiceDirectory({ hidden = [], ranked, readiness, choose, brows
           {state && state !== "buy" && <span className="mt-auto text-micro text-ink-3">{SERVICE_STATE_LABEL[state]}</span>}
         </>;
         const href = shops[id];
-        return href ? <Link key={id} prefetch={false} href={href} className={style}>{content}</Link>
-          : <button type="button" key={id} onClick={() => choose(id)} className={style}>{content}</button>;
+        return href ? <Link key={id} prefetch={false} href={href} data-spotlight className={style}>{content}</Link>
+          : <button type="button" key={id} onClick={() => choose(id)} data-spotlight className={style}>{content}</button>;
       })}
     </div>;
   }

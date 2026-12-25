@@ -144,7 +144,7 @@ export default async function OrdersPage({
               aria-label="Search orders"
               className="field"
             />
-            <button type="submit" className="btn btn-ghost">Search</button>
+            <button type="submit" className="btn btn-ghost shrink-0 whitespace-nowrap">Search</button>
           </form>
         </div>
       )}
@@ -176,7 +176,7 @@ export default async function OrdersPage({
                   <span>Status</span>
                   <span />
                 </div>
-                <div className="divide-y divide-line/80">
+                <div className="dash-rows divide-y divide-line/80">
                   {/* `relative` anchor for the desktop receipt link below. */}
                   {group.items.map((order) => {
                     const live = hasLiveOrderCode(order, now);

@@ -1,4 +1,5 @@
 import { storefrontHidden } from "@/lib/services/storefront";
+import "./motion.css";
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -71,7 +72,7 @@ export default async function DashboardLayout({ children }: { children: ReactNod
           This deployment has no persistent database. Purchases and payments are unavailable, and any data entered here will not persist.
         </div>
       )}
-      {children}
+      <div className="dash-page">{children}</div>
     </DashboardShell>
   );
 }

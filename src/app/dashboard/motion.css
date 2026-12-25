@@ -1,0 +1,121 @@
+/*
+ * Dashboard motion.
+ *
+ * The storefront can take its time; this is a tool people open many times a
+ * day, so everything here is short, happens once, and never delays a click.
+ * Only transform, opacity and filter move (plus the height of a disclosure).
+ *
+ * Entrances fill `backwards`, never `both`: a finished animation that still
+ * holds a transform would trap `position: fixed` dialogs inside their card.
+ */
+
+/* A page's blocks arrive in reading order. The first one -- the heading or the
+   balance -- only moves, so what people came to read is legible at once. */
+.dash-page > :not([data-skeleton]) > * {
+  animation: dash-rise 420ms cubic-bezier(0.23, 1, 0.32, 1) backwards;
+}
+.dash-page > :not([data-skeleton]) > :first-child { animation-name: dash-settle; }
+.dash-page > * > :nth-child(2) { animation-delay: 50ms; }
+.dash-page > * > :nth-child(3) { animation-delay: 100ms; }
+.dash-page > * > :nth-child(4) { animation-delay: 150ms; }
+.dash-page > * > :nth-child(n + 5) { animation-delay: 200ms; }
+
+/* Rows follow their card. Capped, so a long list never keeps anyone waiting. */
+.dash-rows > * { animation: dash-row 320ms 120ms cubic-bezier(0.23, 1, 0.32, 1) backwards; }
+.dash-rows > :nth-child(2) { animation-delay: 155ms; }
+.dash-rows > :nth-child(3) { animation-delay: 190ms; }
+.dash-rows > :nth-child(4) { animation-delay: 225ms; }
+.dash-rows > :nth-child(n + 5) { animation-delay: 260ms; }
+
+@keyframes dash-rise { from { opacity: 0; transform: translateY(12px); } }
+@keyframes dash-settle { from { transform: translateY(6px); } }
+@keyframes dash-row { from { opacity: 0; transform: translateY(6px); } }
+
+/* Pressable tiles, and cards that hold their own buttons. */
+.dash-lift,
+.dash-hover {
+  transition: translate 250ms cubic-bezier(0.23, 1, 0.32, 1),
+    scale 160ms cubic-bezier(0.23, 1, 0.32, 1),
+    box-shadow 250ms ease, border-color 200ms ease, background-color 200ms ease;
+}
+@media (hover: hover) and (pointer: fine) {
+  .dash-lift:hover { translate: 0 -2px; box-shadow: var(--shadow-card); }
+  .dash-hover:hover { border-color: var(--color-lav-300); box-shadow: var(--shadow-card); }
+}
+.dash-lift:active { scale: 0.985; }
+
+.dash-shell .btn {
+  transition: transform 200ms ease, scale 120ms cubic-bezier(0.23, 1, 0.32, 1),
+    box-shadow 200ms ease, background-color 200ms ease, color 200ms ease, border-color 200ms ease;
+}
+.dash-shell .btn:active:not(:disabled) { scale: 0.97; }
+
+/* Shell */
+.dash-tab-pill {
+  width: calc((100% - 0.75rem) / 5);
+  transition: transform 380ms cubic-bezier(0.34, 1.2, 0.64, 1), opacity 200ms ease;
+}
+.dash-pop { animation: dash-pop 320ms cubic-bezier(0.34, 1.56, 0.64, 1) backwards; }
+.dash-fade { animation: dash-fade 180ms cubic-bezier(0.215, 0.61, 0.355, 1) backwards; }
+.dash-drawer { animation: dash-drawer 340ms cubic-bezier(0.215, 0.61, 0.355, 1) backwards; }
+.dash-palette { animation: dash-palette 180ms cubic-bezier(0.215, 0.61, 0.355, 1) backwards; }
+.dash-swap { animation: dash-swap 200ms cubic-bezier(0.23, 1, 0.32, 1) backwards; }
+
+@keyframes dash-pop { from { transform: scale(0); } }
+@keyframes dash-fade { from { opacity: 0; } }
+@keyframes dash-drawer { from { transform: translateX(-100%); } }
+@keyframes dash-palette { from { transform: scale(0.98); } }
+@keyframes dash-swap { from { opacity: 0; filter: blur(4px); } }
+
+/* "More services" unfolds where the browser can animate to `auto`; elsewhere it
+   opens at once, as it always did. */
+@supports (interpolate-size: allow-keywords) {
+  .dash-more { interpolate-size: allow-keywords; }
+  .dash-more::details-content {
+    block-size: 0;
+    opacity: 0;
+    overflow: clip;
+    overflow-clip-margin: 6px;
+    transition: block-size 320ms cubic-bezier(0.215, 0.61, 0.355, 1), opacity 240ms ease,
+      content-visibility 320ms allow-discrete;
+  }
+  .dash-more[open]::details-content { block-size: auto; opacity: 1; }
+}
+
+.dash-grow {
+  transform-origin: left;
+  animation: dash-grow 800ms 300ms cubic-bezier(0.23, 1, 0.32, 1) backwards;
+}
+@keyframes dash-grow { from { transform: scaleX(0); } }
+
+/* Loading blocks: light travels across them instead of the whole page pulsing. */
+.dash-shimmer { position: relative; overflow: hidden; }
+.dash-shimmer::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.55), transparent);
+  transform: translateX(-100%);
+  animation: dash-shimmer 1.5s ease-in-out infinite;
+}
+.bg-ink .dash-shimmer::after { background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.14), transparent); }
+@keyframes dash-shimmer { to { transform: translateX(100%); } }
+
+/* Delays are not covered by the global rule, and a delayed `backwards` fill
+   would leave blocks blank before they appear. */
+@media (prefers-reduced-motion: reduce) {
+  .dash-page > :not([data-skeleton]) > *,
+  .dash-page > :not([data-skeleton]) > :first-child,
+  .dash-swap,
+  .dash-fade,
+  .dash-rows > *,
+  .dash-pop,
+  .dash-drawer,
+  .dash-palette,
+  .dash-grow,
+  .dash-shimmer::after { animation: none; }
+  .dash-lift:hover { translate: none; }
+  .dash-lift:active,
+  .dash-shell .btn:active:not(:disabled) { scale: none; }
+  .dash-shell .group:hover .icon-pop { transform: none; }
+}

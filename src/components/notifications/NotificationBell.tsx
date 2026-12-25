@@ -266,7 +266,7 @@ export function NotificationBell({ initialUnread, pollInterval = POLL_DEFAULT, c
           ref={popoverRef}
           role="region"
           aria-label="Notifications"
-          className={`absolute z-50 mt-2 flex max-h-[min(34rem,calc(100dvh-8rem))] flex-col overflow-hidden rounded-xl border border-line bg-white shadow-xl ${
+          className={`dash-fade absolute z-50 mt-2 flex max-h-[min(34rem,calc(100dvh-8rem))] flex-col overflow-hidden rounded-xl border border-line bg-white shadow-xl ${
             alignToHeader
               ? "right-3 top-full w-[min(20rem,calc(100%-1.5rem))] sm:right-0 sm:top-auto sm:w-80"
               : "right-0 w-80 max-w-[calc(100vw-2rem)]"
