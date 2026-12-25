@@ -6,7 +6,9 @@ export function Reveal({
   children,
   className = "",
   delay = 0,
+  variant = "up",
 }: {
+  variant?: "up" | "blur" | "scale" | "left" | "right";
   children: ReactNode;
   className?: string;
   delay?: number;
@@ -46,7 +48,7 @@ export function Reveal({
   return (
     <div
       ref={ref}
-      className={`reveal ${className}`.trim()}
+      className={`reveal reveal-${variant} ${className}`.trim()}
       style={{ transitionDelay: `${delay}ms` }}
     >
       {children}
