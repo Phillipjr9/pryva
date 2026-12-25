@@ -176,18 +176,18 @@ const serviceDefinitions: Service[] = [
   },
   {
     slug: "data", name: "Data Plans", shortName: "Data", href: "/dashboard/data",
-    eyebrow: "Data plans", tagline: "Mobile data ordering is not connected yet.",
-    description: "Mobile data plans and current prices will appear when a delivery service is connected.",
+    eyebrow: "Data plans", tagline: "Mobile data is not available to order yet.",
+    description: "Mobile data plans and current prices will appear when ordering opens.",
     intro: "Mobile data plans are not currently available to order. No wallet charge will be made.",
     unit: "per plan", icon: "phone",
     highlights: [
-      { title: "Not available yet", body: "A data delivery service is not connected, so no plans can be ordered." },
+      { title: "Not available yet", body: "Mobile data plans cannot be ordered yet." },
       { title: "No charge", body: "The unavailable data service cannot debit your wallet." },
       { title: "Support", body: "Contact support if you have a question about an existing order." },
     ],
     included: ["Service status", "Support for existing orders"], goodFor: ["Checking service status"],
     faqs: [
-      { q: "Can I buy a data plan now?", a: "No. Current plans and prices will be shown when delivery is connected." },
+      { q: "Can I buy a data plan now?", a: "No. Current plans and prices will be shown when ordering opens." },
       { q: "Will I be charged?", a: "No. Mobile data orders are not currently available." },
     ],
   },

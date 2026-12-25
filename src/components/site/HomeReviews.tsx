@@ -20,7 +20,7 @@ export function HomeReviews() {
     <section id="reviews" className="shell pb-16 sm:pb-24">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <h2 className="text-3xl font-semibold tracking-tight text-ink">Customer reviews</h2>
-        <a href="/reviews" className="font-semibold text-lav-700">See all reviews →</a>
+        <a href="/reviews" className="tap font-semibold text-lav-700">See all reviews →</a>
       </div>
       {reviews?.length ? (
         <ul className="mt-6 grid gap-4 md:grid-cols-3">
@@ -34,7 +34,7 @@ export function HomeReviews() {
           ))}
         </ul>
       ) : <p className="mt-3 text-ink-2">{reviews ? "No reviews published yet." : "Reviews come from customers with delivered orders."}</p>}
-      <a className="mt-5 inline-block font-semibold text-lav-700 underline" href="/login?next=%2Fdashboard%2Freviews">Review your order</a>
+      <a className="tap mt-5 inline-block font-semibold text-lav-700 underline" href="/login?next=%2Fdashboard%2Freviews">Review your order</a>
     </section>
   );
 }

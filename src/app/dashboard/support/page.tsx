@@ -145,16 +145,16 @@ export default async function SupportPage() {
           <div className="rounded-[1.5rem] border border-line bg-[#fffdfa] p-5">
             <p className="text-[0.875rem] font-semibold text-ink">Might answer it faster</p>
             <div className="mt-2.5 grid gap-1.5 text-meta">
-              <Link href="/faq" className="flex items-center justify-between rounded-lg bg-white px-3 py-2 text-ink-2 hover:text-lav-700">
+              <Link href="/faq" className="tap-row flex items-center justify-between rounded-lg bg-white px-3 py-2 text-ink-2 hover:text-lav-700">
                 Read the FAQ
               </Link>
-              <Link href="/dashboard/orders" className="flex items-center justify-between rounded-lg bg-white px-3 py-2 text-ink-2 hover:text-lav-700">
+              <Link href="/dashboard/orders" className="tap-row flex items-center justify-between rounded-lg bg-white px-3 py-2 text-ink-2 hover:text-lav-700">
                 Find an order code
               </Link>
-              <Link href="/refund-policy" className="flex items-center justify-between rounded-lg bg-white px-3 py-2 text-ink-2 hover:text-lav-700">
+              <Link href="/refund-policy" className="tap-row flex items-center justify-between rounded-lg bg-white px-3 py-2 text-ink-2 hover:text-lav-700">
                 Refund policy
               </Link>
-              <Link href="/contact" className="flex items-center justify-between rounded-lg bg-white px-3 py-2 text-ink-2 hover:text-lav-700">
+              <Link href="/contact" className="tap-row flex items-center justify-between rounded-lg bg-white px-3 py-2 text-ink-2 hover:text-lav-700">
                 General enquiry
               </Link>
             </div>

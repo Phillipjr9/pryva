@@ -24,7 +24,9 @@ const nextConfig: NextConfig = {
     "**.replit.dev",
   ],
   images: {
-    unoptimized: true,
+    // Embedded development previews cannot always reach the image optimiser, so
+    // only production builds resize and convert photos.
+    unoptimized: process.env.NODE_ENV !== "production",
     remotePatterns: [
       { protocol: "https", hostname: "images.pexels.com", pathname: "/**" },
     ],

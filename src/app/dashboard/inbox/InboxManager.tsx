@@ -279,13 +279,13 @@ export function InboxManager({ manageOnly = false }: { manageOnly?: boolean } = 
       <EmptyState
         title={
           disabledReason === "preview"
-            ? "Temporary inboxes are not available on this deployment"
-            : "Temporary inboxes are not switched on yet"
+            ? "Temporary inboxes are not available in this preview"
+            : "Temporary inboxes are not available yet"
         }
         body={
           disabledReason === "preview"
-            ? "This preview has no mailbox provider behind it. Availability on the live site depends on its configuration."
-            : "The mailbox provider is not configured on this server, so there is nothing to create an inbox from."
+            ? "Inboxes cannot be created in this preview."
+            : "You cannot create an inbox right now. Please check back later or contact support."
         }
       />
     );

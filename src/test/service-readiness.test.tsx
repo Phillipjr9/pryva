@@ -58,7 +58,7 @@ describe("service readiness", () => {
     const readiness = readServiceReadiness();
     const numbers = readiness.find((entry) => entry.id === "numbers")!;
     expect(numbers.state).toBe("unavailable");
-    expect(numbers.detail).toMatch(/not connected/i);
+    expect(numbers.detail).toMatch(/not available to order/i);
 
     config.fleexa = true;
     const rentals = readServiceReadiness().find((entry) => entry.id === "numbers")!;
@@ -86,7 +86,7 @@ describe("service readiness", () => {
       expect(laneConfigured(id)).toBe(false);
     }
     expect(states.get("data")?.detail).toMatch(/published Nigerian data plans and prices/i);
-    expect(states.get("data")?.detail).toMatch(/checkout and delivery are not connected/i);
+    expect(states.get("data")?.detail).toMatch(/cannot order them yet/i);
   });
 
   it("does not advertise purchases or inboxes from a Vercel preview with live configuration", () => {
@@ -113,7 +113,7 @@ describe("service readiness", () => {
       { state: "unavailable" },
     ]);
     expect(summary).toContain("2 ordering enabled");
-    expect(summary).toContain("1 not connected");
+    expect(summary).toContain("1 not available yet");
     expect(summary).not.toContain("ordered");
     expect(readinessSummary([])).toBe("");
   });

@@ -196,7 +196,7 @@ function NumberAppOffers({
         {groups.length > 0 && <p>{groups.length} {groups.length === 1 ? "service" : "services"} · {offers} {offers === 1 ? "offer" : "offers"}{unconfirmed ? " shown" : ""}</p>}
         {pending ? <p>Loading app listings for {countryName}…</p>
           : feed?.reason === "sign-in" ? <p>Your session has expired. <Link href="/login?next=%2Fdashboard%2Fservices" className="font-semibold underline">Sign in again</Link> to load apps.</p>
-          : feed?.reason === "unconfigured" ? <p>App listings are not connected yet.</p>
+          : feed?.reason === "unconfigured" ? <p>App listings are not available yet.</p>
           : feed?.reason === "environment" ? <p>App listings are unavailable in this environment.</p>
           : feed?.reason === "funding" ? <p>App listings are paused while we restock.</p>
           : feed?.reason === "throttled" ? <p>App listings were requested too quickly. Please wait before retrying.</p>
@@ -265,7 +265,7 @@ function liveUnavailableCopy(reason: LiveState["reason"]) {
     rest: "Stock and coverage below come from the catalogue, so check each listing before ordering.",
   };
   if (reason === "unconfigured") return {
-    lead: "Live availability isn\'t connected yet.",
+    lead: "Live stock isn\'t shown yet.",
     rest: "Stock and coverage below come from the catalogue, so check each listing before ordering.",
   };
   if (reason === "throttled") return {
@@ -599,13 +599,13 @@ export function ServiceExplorer({
           <h1 className="mt-1 text-[1.375rem] font-semibold leading-tight text-ink sm:text-[1.9rem]">{category === "topups" && hidden.includes("stars") ? "Digital top-ups" : selectedCategory?.label ?? "Marketplace"}</h1>
           <p className="mt-1 text-meta text-ink-2">{phone ? category === "verification" ? "Receive one SMS code for the app you choose." : "Choose a number plan or rental duration." : selectedCategory?.description ?? "Choose a service to see available offers."}</p>
         </div>
-        <Link prefetch={false} href="/dashboard/orders" className="inline-flex items-center gap-1 text-meta font-semibold text-lav-700 hover:underline">My orders </Link>
+        <Link prefetch={false} href="/dashboard/orders" className="tap inline-flex items-center gap-1 text-meta font-semibold text-lav-700 hover:underline">My orders </Link>
       </div>
 
       {rejectedNotice}
 
       {phone || shop ? (
-        <button type="button" className="w-fit text-meta font-semibold text-lav-700" onClick={() => chooseCategory("all")}>← All services</button>
+        <button type="button" className="tap w-fit text-meta font-semibold text-lav-700" onClick={() => chooseCategory("all")}>← All services</button>
       ) : (
       <section aria-labelledby="categories-title" className="rounded-[1.5rem] border border-line bg-[#fffdfa] p-4 sm:p-6">
         <div className="grid items-start gap-3 md:grid-cols-2">
@@ -738,7 +738,7 @@ export function ServiceExplorer({
               {digital.loading && <p>Loading more service offers…</p>}
               {digital.error && <p>
                 {digital.reason === "environment" ? "The digital catalogue is unavailable in this environment."
-                  : digital.reason === "unconfigured" ? "Digital catalogue is not connected yet."
+                  : digital.reason === "unconfigured" ? "The digital catalogue is not available yet."
                   : digital.reason === "sign-in" ? <>Your session has expired. <Link href="/login?next=%2Fdashboard%2Fservices" className="font-semibold underline">Sign in again</Link> to load digital listings.</>
                   : digital.reason === "throttled" ? "Digital listings were requested too quickly. Wait a little before trying again."
                   : "Some listings could not be loaded from the digital catalogue."}{" "}
@@ -757,8 +757,8 @@ export function ServiceExplorer({
                   </select>
                 </label>
                 <div className="mt-4 hidden flex-wrap sm:flex gap-1.5 border-t border-line pt-4" role="group" aria-label="Service types">
-                  <button type="button" onClick={() => chooseType("all")} aria-pressed={tag === "all"} className={`rounded-lg px-2.5 py-1.5 text-micro font-semibold ${tag === "all" ? "bg-lav-100 text-lav-800" : "text-ink-3 hover:bg-cream"}`}>All types</button>
-                  {tags.map((type) => <button key={type} type="button" onClick={() => chooseType(type)} aria-pressed={tag === type} className={`rounded-lg px-2.5 py-1.5 text-micro font-semibold ${tag === type ? "bg-lav-100 text-lav-800" : "text-ink-3 hover:bg-cream"}`}>{type}</button>)}
+                  <button type="button" onClick={() => chooseType("all")} aria-pressed={tag === "all"} className={`tap-row rounded-lg px-2.5 py-1.5 text-micro font-semibold ${tag === "all" ? "bg-lav-100 text-lav-800" : "text-ink-3 hover:bg-cream"}`}>All types</button>
+                  {tags.map((type) => <button key={type} type="button" onClick={() => chooseType(type)} aria-pressed={tag === type} className={`tap-row rounded-lg px-2.5 py-1.5 text-micro font-semibold ${tag === type ? "bg-lav-100 text-lav-800" : "text-ink-3 hover:bg-cream"}`}>{type}</button>)}
                 </div>
               </>
             )}

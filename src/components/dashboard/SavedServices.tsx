@@ -56,18 +56,18 @@ export function SavedServices({ hidden = [], userId, current, onChoose }: {
   if (!selected && !favourites.length && !visits.length && !notice) return null;
   function shortcut(id: ServiceId) {
     const label = SERVICES.find(entry => entry.id === id)?.label;
-    const style = "rounded-full border border-lav-200 bg-lav-50 px-3 py-2 text-meta font-medium text-lav-800 hover:border-lav-400";
+    const style = "tap-row inline-flex items-center rounded-full border border-lav-200 bg-lav-50 px-3 py-2 text-meta font-medium text-lav-800 hover:border-lav-400";
     return onChoose ? <button key={id} type="button" className={style} onClick={() => onChoose(id)}>{label}</button>
       : <Link key={id} prefetch={false} className={style} href={`/dashboard/services?category=${id}`}>{label}</Link>;
   }
   return <section aria-label="Service shortcuts" className="mt-3 space-y-3 border-t border-line pt-3">
-    {selected && <button type="button" className="text-meta font-semibold text-lav-700" aria-pressed={saved.includes(selected)} onClick={() => toggle(selected)}>
+    {selected && <button type="button" className="tap text-meta font-semibold text-lav-700" aria-pressed={saved.includes(selected)} onClick={() => toggle(selected)}>
       {saved.includes(selected) ? "★ Remove from favourites" : "☆ Add to favourites"}
     </button>}
     {favourites.length > 0 && <div className="flex flex-wrap items-center gap-2"><strong className="text-meta">Favourites</strong>{favourites.map(shortcut)}</div>}
     {visits.length > 0 && <div className="flex flex-wrap items-center gap-2">
       <strong className="text-meta">Recently viewed</strong>{visits.map(shortcut)}
-      <button type="button" className="text-meta text-ink-3 underline" onClick={() => {
+      <button type="button" className="tap text-meta text-ink-3 underline" onClick={() => {
         setRecent([]);
         try { sessionStorage.removeItem(recentKey); } catch { setNotice("Could not clear browser storage."); }
       }}>Clear recent</button>

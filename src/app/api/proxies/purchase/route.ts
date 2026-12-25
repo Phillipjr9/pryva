@@ -33,7 +33,7 @@ async function orderReceipt(userId: string, requestId: string, expectedIntent: s
 export async function POST(request: Request) {
   const begun = await beginPurchase<Record<string, unknown>>(request, {
     bucket: "proxy-purchase", maxBodyBytes: 2048,
-    supplierGate: { open: isFleexaConfigured, message: "Proxy ordering is not connected." },
+    supplierGate: { open: isFleexaConfigured, message: "Proxy plans are not available to order right now." },
   });
   if (!begun.ok) return begun.response;
   const { user, body } = begun;

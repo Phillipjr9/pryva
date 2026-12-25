@@ -93,7 +93,7 @@ export function ReferralProgram({ code, link, earned, invited, pending, percent,
           <button
             type="button"
             onClick={() => void copy(link, "link")}
-            className="inline-flex items-center justify-center gap-2 rounded-xl bg-ink px-4 py-2.5 text-[0.8125rem] font-semibold text-white hover:bg-ink-2"
+            className="tap-row inline-flex items-center justify-center gap-2 rounded-xl bg-ink px-4 py-2.5 text-[0.8125rem] font-semibold text-white hover:bg-ink-2"
           >
 
             {copied === "link" ? "Copied" : "Copy link"}
@@ -108,7 +108,7 @@ export function ReferralProgram({ code, link, earned, invited, pending, percent,
           <button
             type="button"
             onClick={() => void copy(code, "code")}
-            className="inline-flex items-center gap-1 rounded-lg border border-line bg-white px-2 py-1 text-ink-2 hover:bg-lav-50"
+            className="tap-row inline-flex items-center gap-1 rounded-lg border border-line bg-white px-3 py-1 text-ink-2 hover:bg-lav-50"
           >
 
             {copied === "code" ? "Copied" : "Copy"}

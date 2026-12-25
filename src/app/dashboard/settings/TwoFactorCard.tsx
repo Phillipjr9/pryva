@@ -140,8 +140,8 @@ export function TwoFactorCard({
 
       {!available && (
         <p className="mt-1 text-[0.8125rem] leading-relaxed text-ink-2">
-          Not available on this deployment: the server has no encryption key configured for
-          authenticator secrets, so turning it on would store them in a form we will not accept.
+          Two-factor authentication is not available right now. Contact support if you need it on
+          your account.
         </p>
       )}
 

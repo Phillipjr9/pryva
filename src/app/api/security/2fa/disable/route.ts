@@ -27,7 +27,7 @@ export async function POST(request: NextRequest) {
     // closed and route the customer through support rather than removing it on a
     // password alone.
     return NextResponse.json(
-      { error: "Two-factor authentication is not configured on this deployment. Contact support." },
+      { error: "Two-factor authentication is not available right now. Contact support." },
       { status: 503 },
     );
   }

@@ -95,7 +95,7 @@ export function BrandLockup({
     <Link prefetch={prefetch}
       href={href}
       aria-label="PryvaLogs home"
-      className="inline-flex shrink-0 items-center rounded-xl outline-none transition-opacity hover:opacity-85 focus-visible:ring-2 focus-visible:ring-lav-400"
+      className="tap inline-flex shrink-0 items-center rounded-xl outline-none transition-opacity hover:opacity-85 focus-visible:ring-2 focus-visible:ring-lav-400"
     >
       {content}
     </Link>

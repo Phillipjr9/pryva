@@ -77,7 +77,7 @@ export default async function WalletPage({
           <h1 className="mt-1 text-[1.5rem] font-semibold tracking-tight text-ink sm:text-[1.7rem]">Wallet</h1>
           <p className="mt-1 text-[0.8125rem] leading-relaxed text-ink-2">Fund your account, track your activity and manage withdrawals.</p>
         </div>
-        <a href="#activity" className="text-meta font-semibold text-lav-700 underline underline-offset-4">View activity ↓</a>
+        <a href="#activity" className="tap text-meta font-semibold text-lav-700 underline underline-offset-4">View activity ↓</a>
       </header>
 
       {paystackTestMode && <p role="note" className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-[0.8125rem] leading-relaxed text-amber-900"><strong>Payment test mode.</strong> A test key cannot take real payments. Production checkout is disabled with this key; use an isolated staging database for testing.</p>}

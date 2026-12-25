@@ -16,7 +16,7 @@ describe("unavailable services", () => {
     vi.stubEnv("VERCEL_ENV", "preview");
     const html = renderToStaticMarkup(await StatusPage());
     expect(html).toContain("Live uptime, incidents and supplier stock are not monitored here");
-    expect(html).toContain("Configuration, not live health");
+    expect(html).toContain("Open for orders, not live uptime");
     expect(html).not.toContain("Gift cards");
   });
 

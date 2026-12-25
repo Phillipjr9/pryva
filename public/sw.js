@@ -21,7 +21,7 @@
  * feature. The app has to be online to move money.
  */
 
-const VERSION = "pryva-v1";
+const VERSION = "pryva-v2";
 const STATIC_CACHE = `${VERSION}-static`;
 const OFFLINE_URL = "/offline";
 const PRECACHE = [OFFLINE_URL, "/icons/icon-192.png", "/icons/icon-512.png"];

@@ -17,7 +17,7 @@ describe("eSIM availability shown to customers", () => {
     vi.stubEnv("BITCALL_KEY_ID", "");
     vi.stubEnv("BITCALL_API_SECRET", "");
     const html = renderToStaticMarkup(<EsimPage />);
-    expect(html).toContain("eSIM ordering is not connected yet.");
+    expect(html).toContain("eSIM ordering is not available yet.");
     expect(html).not.toContain("Example only");
     expect(html).not.toContain("Nigeria Lite");
     expect(html).not.toContain("/signup?plan=esim-");
@@ -26,7 +26,7 @@ describe("eSIM availability shown to customers", () => {
   it("points to the live catalog without claiming example cards are purchasable", () => {
     connected();
     const html = renderToStaticMarkup(<EsimPage />);
-    expect(html).toContain("eSIM ordering is configured.");
+    expect(html).toContain("eSIM plans are open for orders.");
     expect(html).toContain("/dashboard/services?category=esim");
     expect(html).toContain("Can I choose a phone number with my eSIM?");
     expect(html).toContain("you cannot select a specific phone number");
@@ -39,7 +39,7 @@ describe("eSIM availability shown to customers", () => {
   it("reports the configured path, not a false count of sellable examples", () => {
     connected();
     const html = renderToStaticMarkup(<StatusPage />);
-    expect(html).toContain("eSIM ordering is configured.");
+    expect(html).toContain("eSIM plans are open for orders.");
     expect(html).not.toContain("example plans are not orderable");
     expect(html).not.toContain("6 of 6 plans in this category can be ordered");
   });
@@ -49,7 +49,7 @@ describe("eSIM availability shown to customers", () => {
     vi.stubEnv("DATABASE_URL", "");
     vi.stubEnv("PGHOST", "");
     const html = renderToStaticMarkup(<EsimPage />);
-    expect(html).toContain("eSIM ordering is not connected yet.");
-    expect(html).not.toContain("eSIM ordering is configured.");
+    expect(html).toContain("eSIM ordering is not available yet.");
+    expect(html).not.toContain("eSIM plans are open for orders.");
   });
 });

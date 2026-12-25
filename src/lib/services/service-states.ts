@@ -16,7 +16,7 @@ export const SERVICE_STATE_LABEL: Record<ServiceState, string> = {
   preview: "Catalogue only",
   free: "Free tool",
   paused: "Ordering paused",
-  unavailable: "Not connected",
+  unavailable: "Not available yet",
 };
 
 /** Where the state comes from, for the hub's summary line and the audit doc. */
@@ -26,7 +26,7 @@ export const SERVICE_STATE_NOTE: Record<ServiceState, string> = {
   preview: "listings can be browsed; checkout is not open",
   free: "no payment involved",
   paused: "new orders are temporarily on hold",
-  unavailable: "no supplier integration exists yet",
+  unavailable: "this service has not opened yet",
 };
 
 /**
@@ -86,7 +86,7 @@ export function readinessSummary(entries: Array<{ state: ServiceState }>, hideEn
     .map((state) => ({ state, count: counts.get(state) ?? 0 }))
     .filter(({ count }) => count > 0)
     .map(({ state, count }) => `${count} ${SERVICE_STATE_LABEL[state].toLowerCase()}`);
-  return parts.length ? `This deployment: ${parts.join(" · ")}.` : "";
+  return parts.length ? `Right now: ${parts.join(" · ")}.` : "";
 }
 
 /** Customer views omit enabled-ordering counts but retain important availability warnings. */

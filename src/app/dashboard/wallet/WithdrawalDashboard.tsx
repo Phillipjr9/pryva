@@ -510,7 +510,7 @@ export function WithdrawalDashboard({ balance, userId, testMode = false }: { bal
             type="button"
             onClick={() => setActiveTab(tab.key)}
             aria-pressed={activeTab === tab.key}
-            className={`shrink-0 rounded-full border px-3.5 py-1.5 text-meta font-semibold transition-colors ${
+            className={`tap-row shrink-0 rounded-full border px-3.5 py-1.5 text-meta font-semibold transition-colors ${
               activeTab === tab.key
                 ? "border-ink bg-ink text-white"
                 : "border-line bg-white/70 text-ink-2 hover:border-lav-200"

@@ -21,7 +21,7 @@ export function CommandPaletteTrigger({ onClick }: { onClick: () => void }) {
       type="button"
       onClick={onClick}
       aria-label="Search the dashboard"
-      className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-line bg-white/70 text-meta font-semibold text-ink-2 transition-colors hover:bg-white lg:h-auto lg:min-h-9 lg:w-auto lg:px-3 lg:py-2"
+      className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-line bg-white/70 text-meta font-semibold text-ink-2 transition-colors hover:bg-white lg:h-auto lg:min-h-9 lg:w-auto lg:px-3 lg:py-2"
     >
       <Search className="h-5 w-5 lg:hidden" aria-hidden="true" />
       <span className="hidden lg:inline">Search</span>

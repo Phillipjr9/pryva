@@ -303,7 +303,7 @@ export default function HomePage() {
             <Reveal delay={160}>
               <Link
                 href="/pricing"
-                className="inline-flex items-center gap-2 rounded-full border border-line bg-white/70 px-4 py-2.5 text-[0.8125rem] font-semibold text-ink transition-colors hover:border-lav-300"
+                className="tap-row inline-flex items-center gap-2 rounded-full border border-line bg-white/70 px-4 py-2.5 text-[0.8125rem] font-semibold text-ink transition-colors hover:border-lav-300"
               >
                 Compare all pricing
                 <ArrowRight className="h-3.5 w-3.5" />
@@ -802,7 +802,7 @@ export default function HomePage() {
                     <span aria-hidden="true">·</span>
                     <Link
                       href="/refund-policy"
-                      className="underline decoration-white/30 underline-offset-4 hover:text-white"
+                      className="tap underline decoration-white/30 underline-offset-4 hover:text-white"
                     >
                       Refund policy
                     </Link>

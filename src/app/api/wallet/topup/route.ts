@@ -24,7 +24,7 @@ export async function POST(request: NextRequest) {
     if (!isJsonRequest(request)) return NextResponse.json({ error: "Expected JSON" }, { status: 415 });
 
     if (financialActionsUnavailable() || !paystackKeyUsable(process.env.PAYSTACK_SECRET_KEY)) {
-      return NextResponse.json({ error: "Wallet top-ups are not configured." }, { status: 503 });
+      return NextResponse.json({ error: "Wallet top-ups are not available right now." }, { status: 503 });
     }
     const limit = await purchaseRateLimiter(`topup-init:${user.id}`);
     if (limit.unavailable) return NextResponse.json({ error: "Wallet top-ups are temporarily unavailable." }, { status: 503 });

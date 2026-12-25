@@ -116,7 +116,7 @@ export function HeaderNav({ user }: { user: NavUser }) {
           <button
             type="button"
             onClick={() => setOpen(true)}
-            className="ml-auto grid h-10 w-10 place-items-center rounded-full border border-line bg-white/70 text-ink lg:hidden"
+            className="ml-auto grid h-11 w-11 place-items-center rounded-full border border-line bg-white/70 text-ink lg:hidden"
             aria-label="Open menu"
             aria-expanded={open}
           >
@@ -132,7 +132,7 @@ export function HeaderNav({ user }: { user: NavUser }) {
             <button
               type="button"
               onClick={() => setOpen(false)}
-              className="grid h-10 w-10 place-items-center rounded-full border border-line bg-white text-ink"
+              className="grid h-11 w-11 place-items-center rounded-full border border-line bg-white text-ink"
               aria-label="Close menu"
             >
               <Close className="h-5 w-5" />

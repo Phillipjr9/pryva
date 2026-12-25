@@ -207,7 +207,7 @@ export function PlanPurchase({ groups, signedIn, userId, walletBalance, nextPath
                   key={group.label}
                   type="button"
                   onClick={() => changeTab(index)}
-                  className={`rounded-full px-3 py-1.5 text-meta font-semibold transition-all sm:px-4 sm:py-2 sm:text-[0.8125rem] ${
+                  className={`tap-row rounded-full px-3 py-1.5 text-meta font-semibold transition-all sm:px-4 sm:py-2 sm:text-[0.8125rem] ${
                     tab === index
                       ? "bg-ink text-white shadow-sm"
                       : "text-ink-2 hover:bg-lav-50 hover:text-lav-700"

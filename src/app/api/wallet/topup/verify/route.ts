@@ -25,7 +25,7 @@ export async function POST(request: NextRequest) {
   if (!isSameOriginMutation(request)) return NextResponse.json({ error: "Invalid origin." }, { status: 403 });
   if (!isJsonRequest(request)) return NextResponse.json({ error: "Expected JSON." }, { status: 415 });
   if (financialActionsUnavailable() || !isPaystackConfigured()) {
-    return NextResponse.json({ error: "Payments are not configured yet." }, { status: 503 });
+    return NextResponse.json({ error: "Payments are not available right now." }, { status: 503 });
   }
   const limit = await purchaseRateLimiter(`topup-verify:${user.id}`);
   if (limit.unavailable) return NextResponse.json({ error: "Payment verification is temporarily unavailable." }, { status: 503 });
@@ -49,7 +49,7 @@ export async function POST(request: NextRequest) {
 
     switch (result.outcome) {
       case "not_configured":
-        return NextResponse.json({ error: "Payments are not configured yet." }, { status: 503 });
+        return NextResponse.json({ error: "Payments are not available right now." }, { status: 503 });
       case "not_found":
         return NextResponse.json({ error: "Payment reference not found for this account." }, { status: 404 });
       case "wrong_customer":

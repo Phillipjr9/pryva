@@ -56,7 +56,7 @@ describe("dashboard notification popover", () => {
     render(<NotificationBell textOnly compactOnMobile alignToHeader viewAllHref="/dashboard/notifications" />);
     const bell = await screen.findByRole("button", { name: "1 unread notifications" });
     await waitFor(() => expect(bell.hasAttribute("disabled")).toBe(false));
-    expect(bell.className).toContain("h-10 w-10");
+    expect(bell.className).toContain("h-11 w-11");
     expect(bell.querySelector("svg")?.getAttribute("class")).toContain("lg:hidden");
     expect(bell.textContent).toContain("Alerts");
     fireEvent.click(bell);

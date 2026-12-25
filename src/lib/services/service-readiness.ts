@@ -16,7 +16,7 @@ import { orderByReadiness, type ServiceReadinessEntry, type ServiceState } from 
  * `DETAIL` is a `Record<ServiceId, …>`, so adding a service without deciding what
  * to tell a customer about it is a compile error rather than a card that renders
  * with no state. That is how the old fallback loop failed: it silently labelled
- * anything missing "Not connected".
+ * anything missing as unavailable.
  */
 
 type Context = {
@@ -30,19 +30,19 @@ const DETAIL: Record<ServiceId, Copy> = {
   verification: ({ supplier }) =>
     supplier(otpRoute())
       ? "Browse live app-specific number offers by destination. Each offer is checked again before purchase."
-      : "Live app-specific offers are not connected, so verification orders cannot be placed.",
+      : "SMS verification is not available to order yet.",
   social: ({ preview, supplier }) =>
     supplier("smm")
       ? "Ordering is set up; check each boost for current price and availability."
       : preview
         ? "Ordering is unavailable in this environment."
-        : "The boosting panel is not connected, so nothing here can be ordered or charged.",
+        : "Social boosts are not available to order yet.",
   numbers: ({ preview, supplier }) =>
     preview
       ? "Ordering is unavailable in this environment."
       : supplier(otpRoute())
         ? "Single-use OTP numbers are checked against live offers before purchase. Rentals remain on a separate catalogue."
-        : "Single-use OTP ordering is not connected, so those plans cannot be bought.",
+        : "Single-use numbers are not available to order yet.",
   esim: ({ preview, supplier }) =>
     preview
       ? "eSIM ordering is unavailable in this environment."
@@ -53,23 +53,23 @@ const DETAIL: Record<ServiceId, Copy> = {
     ? "Proxy ordering is unavailable in this environment."
     : supplier("fleexa")
       ? "Live proxy plans and destinations are checked again before purchase; credentials are issued when each slot is extracted."
-      : "The proxy supplier is not connected, so proxy orders cannot be placed.",
+      : "Residential proxies are not available to order yet.",
   email: ({ preview }) =>
     preview
       ? "The temporary inbox is unavailable in this environment."
-      : "The temporary inbox is free and needs no order. Paid inbox durations are not mapped yet.",
+      : "The temporary inbox is free and needs no order.",
   accounts: ({ preview, supplier }) =>
     supplier("marketplace")
       ? "Ordering is set up; listings and availability are checked when browsing and at checkout."
       : preview
         ? "Ordering is unavailable in this environment."
-        : "Marketplace ordering is not connected, so there are no available listings to buy.",
+        : "Social and digital accounts are not available to order yet.",
   subscriptions: () => "Browse subscription listings; ordering depends on the individual product and may be paused.",
   games: () => "Browse games and game currency; ordering depends on the individual product and may be paused.",
   topups: () => "Browse account top-ups; ordering depends on the individual product and may be paused.",
   "gift-cards": () => "Browse digital vouchers; ordering depends on the individual product and may be paused.",
   prepaid: () => "Browse prepaid products and cards; these products are not currently available to order.",
-  data: () => "Browse published Nigerian data plans and prices when available. Checkout and delivery are not connected yet.",
+  data: () => "Browse published Nigerian data plans and prices when available. You cannot order them yet.",
   tools: ({ preview, supplier }) =>
     supplier("fleexa")
       ? "Bulk orders buy the same units as a single order. Eligible schedules run nightly."
@@ -106,7 +106,7 @@ export function readServiceReadiness(): ServiceReadinessEntry[] {
     if (id === "data" || id === "subscriptions") return { id, label, state: "preview", detail };
     if (id === "verification" || id === "numbers" && otpRoute() === "fleexa") return { id, label, state: context.supplier(otpRoute()) ? "buy" : "unavailable", detail };
     if (id === "numbers" && !context.supplier("bitcall") && context.supplier("fleexa")) {
-      return { id, label, state: "buy", detail: "Eligible rental plans can be ordered. Single-use numbers are not connected." };
+      return { id, label, state: "buy", detail: "Eligible rental plans can be ordered. Single-use numbers are not available yet." };
     }
     return { id, label, state: stateFor(sale, context), detail };
   });

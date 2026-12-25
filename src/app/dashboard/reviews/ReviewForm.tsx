@@ -115,8 +115,8 @@ export function ReviewForm({ orders }: { orders: ReviewableOrder[] }) {
               onClick={() => setRating(value)}
               className={
                 rating >= value
-                  ? "grid h-9 w-9 place-items-center rounded-lg border border-amber-300 bg-amber-50 text-amber-600"
-                  : "grid h-9 w-9 place-items-center rounded-lg border border-line bg-white text-ink-3"
+                  ? "grid h-11 w-11 sm:h-9 sm:w-9 place-items-center rounded-lg border border-amber-300 bg-amber-50 text-amber-600"
+                  : "grid h-11 w-11 sm:h-9 sm:w-9 place-items-center rounded-lg border border-line bg-white text-ink-3"
               }
             >
               ★

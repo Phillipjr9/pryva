@@ -32,7 +32,7 @@ export function AccountPlatforms({ query, onSearch }: { query: string; onSearch:
     </div>
     <div className="mb-2 flex flex-wrap gap-1 border-b border-line" role="group" aria-label="Account search groups">
       {groups.map(item => <button type="button" key={item.title} aria-pressed={group === item}
-        onClick={() => setGroup(item)} className={`min-h-10 border-b-2 px-1.5 text-xs font-semibold ${group === item ? "border-lav-600 text-lav-700" : "border-transparent text-ink-2"}`}>
+        onClick={() => setGroup(item)} className={`min-h-11 sm:min-h-10 border-b-2 px-1.5 text-xs font-semibold ${group === item ? "border-lav-600 text-lav-700" : "border-transparent text-ink-2"}`}>
         {item.title}
       </button>)}
     </div>
@@ -41,7 +41,7 @@ export function AccountPlatforms({ query, onSearch }: { query: string; onSearch:
         const selected = query.trim().toLowerCase() === term.toLowerCase();
         return <button type="button" key={label} aria-label={`Search ${label}`} aria-pressed={selected}
           onClick={() => onSearch(selected ? "" : term)}
-          className={`inline-flex min-h-10 items-center gap-1.5 rounded-xl border px-2 text-xs font-semibold focus-visible:ring-2 focus-visible:ring-lav-500 ${selected ? "border-lav-500 bg-lav-50 text-lav-800" : "border-line bg-white hover:border-lav-400"}`}>
+          className={`inline-flex min-h-11 sm:min-h-10 items-center gap-1.5 rounded-xl border px-2 text-xs font-semibold focus-visible:ring-2 focus-visible:ring-lav-500 ${selected ? "border-lav-500 bg-lav-50 text-lav-800" : "border-line bg-white hover:border-lav-400"}`}>
           {brand && <BrandIcon brand={brand} decorative size={19} />}{label}
         </button>;
       })}

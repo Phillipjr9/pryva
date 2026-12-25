@@ -227,7 +227,7 @@ export function NotificationBell({ initialUnread, pollInterval = POLL_DEFAULT, c
         aria-expanded={open}
         aria-controls={open ? popoverId : undefined}
         className={`inline-flex items-center gap-1.5 rounded-xl border border-line bg-white text-[0.8125rem] font-semibold text-ink-2 hover:border-lav-300 focus:outline-none focus:ring-2 focus:ring-lav-400 ${
-          compactOnMobile ? "relative h-10 w-10 shrink-0 justify-center rounded-full !p-0 lg:h-auto lg:min-h-9 lg:w-auto lg:rounded-xl lg:!px-3 lg:!py-1.5"
+          compactOnMobile ? "relative h-11 w-11 shrink-0 justify-center rounded-full !p-0 lg:h-auto lg:min-h-9 lg:w-auto lg:rounded-xl lg:!px-3 lg:!py-1.5"
             : textOnly ? "min-h-9 shrink-0 justify-center px-3 py-1.5"
             : iconOnly ? "h-9 w-9 shrink-0 justify-center !p-0"
             : "px-3 py-2"

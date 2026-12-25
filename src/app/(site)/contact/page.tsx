@@ -45,7 +45,7 @@ export default async function ContactPage() {
               </div>
               <h2 className="mb-2 text-[1rem] font-semibold text-ink">Share an idea</h2>
               <p className="text-[0.875rem] text-ink-2">
-                <a href="#contact-form" className="text-lav-700 underline underline-offset-2">
+                <a href="#contact-form" className="tap text-lav-700 underline underline-offset-2">
                   Send us feedback or a service request
                 </a>
               </p>
@@ -82,15 +82,15 @@ export default async function ContactPage() {
               </p>
               <p className="flex items-start gap-2 leading-relaxed">
                 <Shield className="mt-0.5 h-3.5 w-3.5 shrink-0 text-lav-600" />
-                Looking for an answer first? Try the{" "}
-                <Link href="/faq" className="font-semibold text-lav-700 underline underline-offset-2">
+                <span>Looking for an answer first? Try the{" "}
+                <Link href="/faq" className="tap font-semibold text-lav-700 underline underline-offset-2">
                   FAQ
                 </Link>{" "}
                 or the{" "}
                 <Link href="/help" className="font-semibold text-lav-700 underline underline-offset-2">
                   help centre
                 </Link>
-                .
+                .</span>
               </p>
             </div>
           </div>

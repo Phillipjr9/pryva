@@ -18,7 +18,7 @@ export function digitalCatalogueFailure(error: unknown, message: string): Respon
   // A rejected supplier credential or invalid supplier configuration will not
   // be repaired by repeated shopper requests. Do not expose its details.
   if (provider && (provider.status === 401 || provider.status === 403 || provider.code === "NO_API_KEY" || provider.code === "INVALID_BASE_URL")) {
-    return Response.json({ error: "This catalogue is not connected right now.", code: "unconfigured" }, {
+    return Response.json({ error: "This catalogue is not available right now.", code: "unconfigured" }, {
       status: 503, headers: { "Cache-Control": "private, no-store", "Retry-After": "60" },
     });
   }

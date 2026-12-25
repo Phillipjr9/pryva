@@ -238,7 +238,7 @@ export default async function DashboardOverviewPage() {
             </div>
             <Link prefetch={false}
               href="/dashboard/services"
-              className="inline-flex shrink-0 items-center gap-1 text-meta font-semibold text-lav-700 hover:underline"
+              className="tap inline-flex shrink-0 items-center gap-1 text-meta font-semibold text-lav-700 hover:underline"
             >
                Marketplace
             </Link>
@@ -302,7 +302,7 @@ export default async function DashboardOverviewPage() {
             <h2 className="text-[0.9375rem] sm:text-base font-semibold">Recent orders</h2>
             <Link prefetch={false}
               href="/dashboard/orders"
-              className="inline-flex items-center gap-1 text-meta font-semibold text-lav-700 hover:underline"
+              className="tap inline-flex items-center gap-1 text-meta font-semibold text-lav-700 hover:underline"
             >
               View all
             </Link>
@@ -358,7 +358,7 @@ export default async function DashboardOverviewPage() {
             <h2 className="text-[0.9375rem] sm:text-base font-semibold">Wallet activity</h2>
             <Link prefetch={false}
               href="/dashboard/wallet"
-              className="text-meta font-semibold text-lav-700 hover:underline"
+              className="tap text-meta font-semibold text-lav-700 hover:underline"
             >
               Statement
             </Link>
@@ -400,13 +400,13 @@ export default async function DashboardOverviewPage() {
           <div className="mt-1 grid gap-1.5">
             <Link prefetch={false}
               href="/dashboard/orders"
-              className="flex items-center justify-between rounded-lg bg-white/80 px-3 py-2 text-meta font-medium text-ink-2 hover:text-lav-700"
+              className="tap-row flex items-center justify-between rounded-lg bg-white/80 px-3 py-2 text-meta font-medium text-ink-2 hover:text-lav-700"
             >
               Find an order code
             </Link>
             <Link prefetch={false}
               href="/dashboard/support"
-              className="flex items-center justify-between rounded-lg bg-white/80 px-3 py-2 text-meta font-medium text-ink-2 hover:text-lav-700"
+              className="tap-row flex items-center justify-between rounded-lg bg-white/80 px-3 py-2 text-meta font-medium text-ink-2 hover:text-lav-700"
             >
               <span className="inline-flex items-center gap-1.5">
                  Message support

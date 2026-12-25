@@ -133,7 +133,7 @@ describe("app-specific offers in Virtual numbers & rentals", () => {
     }));
     render(<ServiceExplorer initialCountry="us" initialCategory="numbers" />);
     const section = screen.getByRole("region", { name: "Apps for single-use numbers" });
-    expect(await within(section).findByText(/App listings are not connected/)).toBeTruthy();
+    expect(await within(section).findByText(/App listings are not available/)).toBeTruthy();
     expect(within(section).queryByText(/Unconfirmed/)).toBeNull();
     expect(within(section).queryByRole("link", { name: "Choose service" })).toBeNull();
   });
@@ -265,7 +265,7 @@ describe("app-specific offers in Virtual numbers & rentals", () => {
     }));
     render(<ServiceExplorer initialCountry="us" initialCategory="numbers" />);
     const section = screen.getByRole("region", { name: "Apps for single-use numbers" });
-    expect(await within(section).findByText(/App listings are not connected/)).toBeTruthy();
+    expect(await within(section).findByText(/App listings are not available/)).toBeTruthy();
     expect(within(section).queryByText(/No app listings were reported/)).toBeNull();
     expect(screen.queryByText(/Supplier listings loaded/)).toBeNull();
   });

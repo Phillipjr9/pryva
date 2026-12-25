@@ -33,7 +33,7 @@ export default async function DigitalServicesPage() {
             </h1>
             <p className="mt-6 text-[1.125rem] leading-relaxed text-ink-2">
               Streaming, AI tools and productivity subscriptions are not available to order yet.
-              No price or product is being advertised until a delivery path is connected.
+              No price or product is being advertised until ordering opens.
             </p>
             <div className="mt-8 flex flex-wrap gap-3">
               <Link href="/accounts" className="btn btn-primary">
@@ -68,7 +68,7 @@ export default async function DigitalServicesPage() {
           <div className="mt-6 rounded-2xl border border-amber-200 bg-amber-50 p-5">
             <p className="text-[0.875rem] leading-relaxed text-amber-900">
               <strong>Not available yet.</strong> These categories are listed for planning purposes only.
-              Nothing here can be ordered or charged until a delivery service is connected.
+              Nothing here can be ordered or charged until ordering opens.
             </p>
           </div>
         </div>

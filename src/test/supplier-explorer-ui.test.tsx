@@ -211,7 +211,7 @@ describe("service explorer live listings", () => {
     }) });
     vi.stubGlobal("fetch", unconfigured);
     const first = render(<ServiceExplorer initialCountry="us" initialCategory="verification" />);
-    expect(await screen.findByText(/isn't connected yet/)).toBeTruthy();
+    expect(await screen.findByText(/Live stock isn't shown yet/)).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
     first.unmount();
 

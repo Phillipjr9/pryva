@@ -51,11 +51,11 @@ export default function NotFound() {
 
         <p className="mt-5 text-meta leading-relaxed text-ink-3">
           Looking for something in particular?{" "}
-          <Link href="/help" className="font-semibold text-lav-700 hover:underline">
+          <Link href="/help" className="tap font-semibold text-lav-700 hover:underline">
             Help centre
           </Link>{" "}
           or{" "}
-          <Link href="/contact" className="inline-flex items-center gap-1 font-semibold text-lav-700 hover:underline">
+          <Link href="/contact" className="tap inline-flex items-center gap-1 font-semibold text-lav-700 hover:underline">
             <MessageCircle className="h-3.5 w-3.5" /> talk to a person
           </Link>
           .

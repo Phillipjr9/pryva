@@ -20,7 +20,7 @@ const shelves: Partial<Record<ExplorerFilter, Entry[]>> = {
 function TypeFailure({ reason, retry, retryLabel, retryBlocked }: { reason: CatalogueFailureReason; retry: () => void; retryLabel: string; retryBlocked: boolean }) {
   return <p role="alert" className="mt-2">
     {reason === "environment" ? "Product types are unavailable in this environment."
-      : reason === "unconfigured" ? "Product types are not connected yet."
+      : reason === "unconfigured" ? "Product types are not available yet."
       : reason === "sign-in" ? <>Your session has expired. <Link href="/login?next=%2Fdashboard%2Fservices" className="underline">Sign in again</Link>.</>
       : reason === "throttled" ? "Product types were requested too quickly. Wait a little before trying again."
       : "Product types could not be loaded."}{" "}

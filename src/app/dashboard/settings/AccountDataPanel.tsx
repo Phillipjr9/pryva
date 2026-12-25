@@ -85,7 +85,7 @@ export function AccountDataPanel() {
           exactly what is removed and what is kept.{" "}
           <a
             href="#close-account"
-            className="inline-flex items-center gap-1 font-semibold text-lav-700 hover:underline"
+            className="tap inline-flex items-center gap-1 font-semibold text-lav-700 hover:underline"
           >
             Close my account
           </a>
