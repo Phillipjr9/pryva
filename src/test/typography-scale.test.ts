@@ -29,7 +29,8 @@ describe("shared typography", () => {
     expect(font).toContain("font-weight: 200 900");
     expect(font).toContain("U+20A0-20AB"); // includes ₦ (U+20A6)
     expect(globals).toContain('"Reddit Sans Variable"');
-    expect(admin).toContain('"Reddit Sans Variable"');
+    // A bare `.admin-app` loses to AdminLTE's own `[data-bs-theme=light]` font.
+    expect(admin).toMatch(/\.admin-app\[data-bs-theme\] \{[^}]*--bs-font-sans-serif: "Pryva Naira", "Reddit Sans Variable"/);
     // Yoruba and Igbo names need dot-below letters (ẹ ọ ṣ ị ụ), not a fallback face.
     expect(font).toContain("U+1EA0-1EF9");
     expect(font).toContain("U+1E00-1E9F");
