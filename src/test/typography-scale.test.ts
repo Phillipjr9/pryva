@@ -22,14 +22,17 @@ describe("shared typography", () => {
 
   it("keeps the variable font self-hosted, with weights and naira character coverage", () => {
     const layout = readFileSync("src/app/layout.tsx", "utf8");
-    const font = readFileSync("node_modules/@fontsource-variable/plus-jakarta-sans/index.css", "utf8");
+    const font = readFileSync("node_modules/@fontsource-variable/reddit-sans/index.css", "utf8");
     const globals = readFileSync("src/app/globals.css", "utf8");
     const admin = readFileSync("src/styles/admin-console.css", "utf8");
-    expect(layout).toContain('@fontsource-variable/plus-jakarta-sans');
-    expect(font).toContain("font-weight: 200 800");
+    expect(layout).toContain('@fontsource-variable/reddit-sans');
+    expect(font).toContain("font-weight: 200 900");
     expect(font).toContain("U+20A0-20AB"); // includes ₦ (U+20A6)
-    expect(globals).toContain('"Plus Jakarta Sans Variable"');
-    expect(admin).toContain('"Plus Jakarta Sans Variable"');
+    expect(globals).toContain('"Reddit Sans Variable"');
+    expect(admin).toContain('"Reddit Sans Variable"');
+    // Yoruba and Igbo names need dot-below letters (ẹ ọ ṣ ị ụ), not a fallback face.
+    expect(font).toContain("U+1EA0-1EF9");
+    expect(font).toContain("U+1E00-1E9F");
     expect(globals).toContain("-webkit-text-size-adjust: 100%");
     expect(globals).toContain("font-size: 16px;"); // prevents iOS input zoom
   });

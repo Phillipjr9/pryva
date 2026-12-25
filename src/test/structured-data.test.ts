@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
   SITE_URL,
@@ -77,12 +77,11 @@ describe("sitewide structured data", () => {
 });
 
 describe("self-hosted webfonts", () => {
-  it("uses one variable Jakarta family for every weight", () => {
-    expect(layout).toContain("@fontsource-variable/plus-jakarta-sans");
-    expect(layout).toContain("@fontsource/instrument-serif/400.css");
-    expect(layout).toContain("@fontsource/instrument-serif/400-italic.css");
-    expect(pkg.dependencies["@fontsource-variable/plus-jakarta-sans"]).toBeTruthy();
-    expect(pkg.dependencies["@fontsource/instrument-serif"]).toBeTruthy();
+  it("uses one variable family for every interface weight and one serif for the brand", () => {
+    expect(layout).toContain("@fontsource-variable/reddit-sans");
+    expect(globals).toContain("/fonts/fraunces-latin-italic.woff2");
+    expect(existsSync("public/fonts/fraunces-latin-italic.woff2")).toBe(true);
+    expect(pkg.dependencies["@fontsource-variable/reddit-sans"]).toBeTruthy();
   });
 
   it("loads no stylesheet or font from a third-party host", () => {
@@ -90,7 +89,7 @@ describe("self-hosted webfonts", () => {
     expect(layout).not.toContain("preconnect");
     // The family names the CSS variables promise must still be the ones the
     // packages declare, or the self-hosted files would never be selected.
-    expect(globals).toContain('"Plus Jakarta Sans Variable"');
-    expect(globals).toContain('"Instrument Serif"');
+    expect(globals).toContain('"Reddit Sans Variable"');
+    expect(globals).toContain('--font-display: "Fraunces Variable"');
   });
 });

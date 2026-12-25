@@ -1,24 +1,35 @@
 @import "tailwindcss";
 
-/* FontTools subset of Fontsource Plus Jakarta Sans latin-ext (OFL).
+/* FontTools subset of Fontsource Reddit Sans latin-ext (OFL).
    Keep the full extended face available for names, not every naira price. */
 @font-face {
   font-family: "Pryva Naira";
   font-style: normal;
-  font-weight: 200 800;
+  font-weight: 200 900;
   font-display: swap;
   src: url("/fonts/naira.woff2") format("woff2");
   unicode-range: U+20A6;
 }
 
-/* Fraunces (SIL Open Font License); the locally bundled Latin subset is enough
+/* Fraunces (SIL Open Font License); the locally bundled basic Latin subset is enough
    for the PryvaLogs wordmark and does not depend on a font package at runtime. */
 @font-face {
   font-family: "Fraunces Variable";
   font-style: normal;
-  font-weight: 100 900;
+  font-weight: 400 650;
   font-display: swap;
   src: url("/fonts/fraunces-latin-variable.woff2") format("woff2");
+}
+
+/* The matching italic for headline accents, so the logo and headlines share one
+   serif. Pinned to its display cut, basic Latin and the plain (WONK 0) h, b and w,
+   which stay readable in words like "dashboard". */
+@font-face {
+  font-family: "Fraunces Variable";
+  font-style: italic;
+  font-weight: 400;
+  font-display: swap;
+  src: url("/fonts/fraunces-latin-italic.woff2") format("woff2");
 }
 
 /* A dedicated, locally hosted wordmark face keeps the brand distinctive without
@@ -35,8 +46,8 @@
 }
 
 @theme {
-  --font-sans: "Pryva Naira", "Plus Jakarta Sans Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
-  --font-display: "Instrument Serif", "Iowan Old Style", "Times New Roman", serif;
+  --font-sans: "Pryva Naira", "Reddit Sans Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-display: "Fraunces Variable", "Iowan Old Style", "Times New Roman", serif;
 
   --color-cream: #faf7f1;
   --color-cream-2: #f5efe5;
@@ -351,7 +362,7 @@
   .text-display {
     font-family: var(--font-display);
     font-weight: 400;
-    letter-spacing: -0.02em;
+    letter-spacing: -0.035em;
   }
 
   .text-balance {
