@@ -18,7 +18,7 @@ type Size = "xs" | "sm" | "md" | "lg" | "xl";
 
 const MARK_PX: Record<Size, number> = { xs: 26, sm: 34, md: 42, lg: 52, xl: 72 };
 const TEXT_CLASS: Record<Size, string> = {
-  xs: "text-[1.0625rem]",
+  xs: "text-[1rem]",
   sm: "text-[1.375rem]",
   md: "text-[1.5rem]",
   lg: "text-[1.875rem]",

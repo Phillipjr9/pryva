@@ -8,6 +8,12 @@ import BlogArticlePage, { generateStaticParams } from "@/app/(site)/blog/[slug]/
 import HelpPage from "@/app/(site)/help/page";
 import StatusPage from "@/app/(site)/status/page";
 
+// Sales switches live in the database; these tests cover configuration only.
+vi.mock("@/lib/services/sales-controls", async (original) => ({
+  ...(await original<typeof import("@/lib/services/sales-controls")>()),
+  applySalesControls: async (entries: unknown) => entries,
+}));
+
 afterEach(() => vi.unstubAllEnvs());
 
 describe("public content integrity", () => {
@@ -28,36 +34,38 @@ describe("public content integrity", () => {
     expect(html).not.toContain('href="#"');
     expect(html).toContain("/blog/esim-travel-guide");
   });
-  it("does not invent uptime or incidents and reports derived availability", () => {
-    const html = renderToStaticMarkup(<StatusPage />);
-    expect(html).toContain("Live monitoring is not connected");
-    // With no persistent DB or configured supplier, there is no live ordering
-    // path. A mapping alone must not be advertised as proof of deliverability.
-    expect(html).toContain("Virtual numbers (SMS verification &amp; rentals)");
-    expect(html).toContain("No ordering path is currently configured");
+  it("does not invent uptime or incidents and reports derived availability", async () => {
+    vi.stubEnv("DATABASE_URL", "postgres://mock.invalid/db");
+    vi.stubEnv("VERCEL_ENV", "production");
+    for (const key of ["BITCALL_KEY_ID", "BITCALL_API_SECRET", "FLEEXA_API_KEY"]) vi.stubEnv(key, "");
+    const html = renderToStaticMarkup(await StatusPage());
+    expect(html).toContain("Live uptime, incidents and stock levels are not monitored here");
+    // With no configured source there is no live ordering path. A mapping alone
+    // must not be advertised as proof of deliverability.
+    const row = html.split("Virtual numbers &amp; rentals</h3>")[1]?.split("<h3")[0];
+    expect(row).toContain("Not available yet");
+    expect(row).not.toContain("Open for orders");
     expect(html).not.toContain("can be ordered and delivered automatically");
     expect(html).not.toMatch(/99\.\d+%|all systems operational|resolved incident/i);
   });
-  it("distinguishes account checkout configuration from stock and links to the catalogue", () => {
+  it("distinguishes account checkout configuration from stock and links to the catalogue", async () => {
     vi.stubEnv("DATABASE_URL", "postgres://mock.invalid/db");
     vi.stubEnv("VERCEL_ENV", "production");
     vi.stubEnv("BULKACC_API_KEY", "test-only");
-    const html = renderToStaticMarkup(<StatusPage />);
-    const row = html.split("Social &amp; Digital Accounts")[1]?.split("</section>")[0];
-    expect(row).toContain("Set up for ordering");
+    const html = renderToStaticMarkup(await StatusPage());
+    const row = html.split("Digital accounts</h3>")[1]?.split("<h3")[0];
+    expect(row).toContain("Open for orders");
     expect(row).not.toContain(">Available<");
-    expect(row).toContain("does not mean every platform or listing is in stock");
+    expect(row).toContain("availability are checked when browsing and at checkout");
     expect(row).toContain('href="/accounts"');
   });
-  it("reports gift cards separately when wallet actions are configured", () => {
+  it("does not list retired gift cards even when wallet actions are configured", async () => {
     vi.stubEnv("DATABASE_URL", "postgres://mock.invalid/db");
     vi.stubEnv("VERCEL_ENV", "production");
-    const html = renderToStaticMarkup(<StatusPage />);
-    // The row used to bundle gift cards with categories that have no live
-    // fulfilment, so the page said "Not available" while the dashboard sold them.
-    expect(html).toContain("Gift cards");
-    expect(html).toContain("issued by PryvaLogs from your wallet balance");
-    expect(html).not.toContain("Digital subscriptions, gift cards");
+    vi.stubEnv("PAYSTACK_SECRET_KEY", "sk_live_test-only");
+    const html = renderToStaticMarkup(await StatusPage());
+    expect(html).toContain("Top-ups and withdrawals are open.");
+    expect(html).not.toMatch(/gift cards?/i);
   });
   it("does not promise automatic refunds or unverified top-up credit", () => {
     const dashboard = readFileSync(fileURLToPath(new URL("../app/dashboard/page.tsx", import.meta.url)), "utf8");

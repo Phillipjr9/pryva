@@ -221,9 +221,16 @@ describe("every money route walks the pipeline", () => {
     "app/api/orders/bulk/route.ts",
     "app/api/esim/purchase/route.ts",
     "app/api/accounts/purchase/route.ts",
-    "app/api/gift-cards/purchase/route.ts",
     "app/api/boosts/order/route.ts",
   ];
+
+  it("keeps the retired gift card route unable to take money", () => {
+    // It skips beginPurchase only because it refuses every request. If it ever
+    // sells again it belongs in ROUTES.
+    const source = read("app/api/gift-cards/purchase/route.ts");
+    expect(source).toContain("status: 410");
+    expect(source.match(/^import .*$/gm)).toEqual(['import { NextResponse } from "next/server";']);
+  });
 
   it("uses the shared gates instead of re-implementing them", () => {
     for (const route of ROUTES) {

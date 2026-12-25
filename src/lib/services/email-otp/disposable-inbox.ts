@@ -22,6 +22,8 @@ import { logger } from "@/lib/platform/logger";
  * it can reserve a durable claim before any purchase. Existing inboxes remain readable. */
 
 export const INBOX_PROVIDER = "fleexa";
+/** An inbox source, never an order provider, so it stays out of ORDER_PROVIDERS. */
+const TEMPMAIL_INBOX_PROVIDER = "tempmail";
 
 /**
  * Which provider to use for disposable inboxes.
@@ -33,7 +35,7 @@ export function getInboxProvider(): "fleexa" | "tempmail" {
   const env = process.env.INBOX_PROVIDER?.trim().toLowerCase();
   if (env === "fleexa") return "fleexa";
   // A shared SMS credential is not authorization to buy inboxes.
-  return "tempmail";
+  return TEMPMAIL_INBOX_PROVIDER;
 }
 
 /** Whether the active inbox provider is configured and available. */
@@ -154,7 +156,7 @@ export async function createFreeInbox(userId: string): Promise<CreatedInbox> {
       await tx.update(disposableInboxes).set({ status: "saved" })
         .where(and(eq(disposableInboxes.userId, userId), eq(disposableInboxes.status, "active")));
       const [inserted] = await tx.insert(disposableInboxes).values({
-        userId, provider: "tempmail", providerInboxId: created.id, address: created.address,
+        userId, provider: TEMPMAIL_INBOX_PROVIDER, providerInboxId: created.id, address: created.address,
         domain: created.domain, tier: "free", status: "active", dailyKey: null,
         expiresAt: parseExpiry(created.expiresAt),
       }).returning();
@@ -250,7 +252,7 @@ export async function pollInbox(userId: string, inboxId: string): Promise<PollRe
   let checked: { messages: (FleexaEmailMessage | TempMailMessage)[]; code: string | null };
   try {
     checked =
-      row.provider === "tempmail"
+      row.provider === TEMPMAIL_INBOX_PROVIDER
         ? await checkTempMail(row.providerInboxId, row.address)
         : await checkFleexaEmail(row.providerInboxId);
   } catch (error) {
@@ -272,7 +274,7 @@ export async function pollInbox(userId: string, inboxId: string): Promise<PollRe
     throw new InboxError("PROVIDER_FAILED", 502, "Could not check this inbox right now. Try again shortly.");
   }
 
-  if (row.tier === "paid" || row.provider === "tempmail") {
+  if (row.tier === "paid" || row.provider === TEMPMAIL_INBOX_PROVIDER) {
     if (checked.messages.length > 0) {
       await db
         .insert(inboxMessages)
@@ -350,7 +352,7 @@ export async function discardInbox(userId: string, inboxId: string): Promise<Inb
   if (row.status === "discarded") return viewOf(row);
 
   try {
-    if (row.provider === "tempmail") {
+    if (row.provider === TEMPMAIL_INBOX_PROVIDER) {
       await cancelTempMail(row.providerInboxId, row.address);
     } else {
       await cancelFleexaEmail(row.providerInboxId);

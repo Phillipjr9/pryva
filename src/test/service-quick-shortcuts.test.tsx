@@ -114,7 +114,7 @@ describe("quick app and product discovery", () => {
       const country = params.get("country") ?? "ng";
       const feed = params.get("feed");
       if (feed === "verification" && country === "us") return new Promise<Response>((resolve) => { resolveUS = resolve; });
-      return Response.json({ ok: true, country, live: true, items: feed === "verification" ? country === "ng" ? [otp("WhatsApp", 1)] : country === "bj" ? [otp("Benin App", 2, "bj", false)] : [] : [] });
+      return Response.json({ ok: true, country, live: true, items: feed === "verification" ? country === "ng" ? [otp("WhatsApp", 1)] : country === "de" ? [otp("Germany App", 2, "de", false)] : [] : [] });
     });
     vi.stubGlobal("fetch", fetchMock);
     render(<ServiceExplorer initialCountry="ng" initialCategory="numbers" />);
@@ -123,11 +123,11 @@ describe("quick app and product discovery", () => {
     expect(screen.getByRole("searchbox", { name: "Search services" })).toHaveProperty("value", "");
     expect(screen.queryByRole("group", { name: "Quick app and product shortcuts" })).toBeNull();
     await waitFor(() => expect(resolveUS).toBeDefined());
-    fireEvent.change(screen.getByRole("combobox", { name: "Country of service" }), { target: { value: "bj" } });
-    const benin = await within(await screen.findByRole("group", { name: "Quick app and product shortcuts" })).findByRole("button", { name: "Benin App" });
+    fireEvent.change(screen.getByRole("combobox", { name: "Country of service" }), { target: { value: "de" } });
+    const germany = await within(await screen.findByRole("group", { name: "Quick app and product shortcuts" })).findByRole("button", { name: "Germany App" });
     await act(async () => resolveUS!(Response.json({ ok: true, country: "us", live: true, items: [otp("Late US App", 3, "us")] })));
     expect(within(quick()).queryByRole("button", { name: "Late US App" })).toBeNull();
-    fireEvent.click(benin);
+    fireEvent.click(germany);
     const section = screen.getByRole("region", { name: "Apps for single-use numbers" });
     expect(within(section).getByRole("button", { name: "Purchasing locked" })).toHaveProperty("disabled", true);
     expect(within(section).queryByRole("link", { name: "Choose service" })).toBeNull();

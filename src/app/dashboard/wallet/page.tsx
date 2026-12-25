@@ -122,12 +122,12 @@ export default async function WalletPage({
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-1">
           <div className="min-w-0 rounded-[1.5rem] border border-line bg-[#fffdfa] p-4 sm:p-5">
             <p className="text-micro font-semibold uppercase tracking-[0.12em] text-ink-3">Added in total</p>
-            <p className="mt-3 break-words text-[1.2rem] font-semibold leading-tight text-ink sm:text-[1.4rem]">{formatNaira(added)}</p>
+            <p className="mt-3 break-words text-[1.125rem] font-semibold leading-tight text-ink sm:text-[1.4rem]">{formatNaira(added)}</p>
             <p className="mt-1 text-micro leading-relaxed text-ink-3">Credits and refunds</p>
           </div>
           <div className="min-w-0 rounded-[1.5rem] border border-line bg-[#fffdfa] p-4 sm:p-5">
             <p className="text-micro font-semibold uppercase tracking-[0.12em] text-ink-3">Debited in total</p>
-            <p className="mt-3 break-words text-[1.2rem] font-semibold leading-tight text-ink sm:text-[1.4rem]">{formatNaira(spent)}</p>
+            <p className="mt-3 break-words text-[1.125rem] font-semibold leading-tight text-ink sm:text-[1.4rem]">{formatNaira(spent)}</p>
             <p className="mt-1 text-micro leading-relaxed text-ink-3">{spendCount} wallet debit{spendCount === 1 ? "" : "s"}; excludes withdrawals</p>
           </div>
         </div>
