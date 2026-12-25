@@ -135,7 +135,7 @@ export default async function DashboardOverviewPage() {
         .select({ id: orders.id, productName: orders.productName, planLabel: orders.planLabel,
           reference: orders.reference, amount: orders.amount, status: orders.status, createdAt: orders.createdAt,
           service: orders.service, refundedAt: orders.refundedAt, duration: orders.duration,
-          expiresAt: orders.expiresAt, hasOtp: sql<boolean>`${orders.otpCode} IS NOT NULL` })
+          expiresAt: orders.expiresAt, hasOtp: isPreviewDatabase() ? orders.otpCode : sql<boolean>`${orders.otpCode} IS NOT NULL` })
         .from(orders)
         .where(eq(orders.userId, user.id))
         .orderBy(desc(orders.createdAt), desc(orders.id))

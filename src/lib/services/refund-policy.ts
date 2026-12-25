@@ -20,7 +20,15 @@
 export const RECONCILIATION_NOTE =
   "Refunded, but the provider could not cancel this number. Cancel it manually or absorb the cost.";
 
+// Historical persisted order classification, not a customer-facing time promise.
+// Keep this stable until an explicit order-kind migration covers old records.
 export const SINGLE_NUMBER_WINDOW = "Single verification · 5 min window";
+export const SINGLE_NUMBER_DISPLAY_DURATION = "Single verification · estimated expiry shown after purchase";
+
+/** Never expose the legacy classification as a provider-confirmed duration. */
+export function displayOrderDuration(duration: string): string {
+  return duration === SINGLE_NUMBER_WINDOW ? SINGLE_NUMBER_DISPLAY_DURATION : duration;
+}
 
 /** A single-verification number order that produced no code. */
 export function isUndeliveredSingleNumber(order: {

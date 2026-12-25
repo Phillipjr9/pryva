@@ -37,7 +37,7 @@ beforeAll(async () => {
 const IDS = [
   "sweep-live", "sweep-gateway", "sweep-waiting", "sweep-broken",
   "sweep-refunded", "sweep-too-old", "sweep-rental", "sweep-esim",
-  "sweep-already-refunded", "sweep-preview",
+  "sweep-already-refunded", "sweep-preview", "sweep-long-window", "sweep-expired-early",
 ];
 
 beforeEach(async () => {
@@ -111,6 +111,19 @@ describe("number code sweep", () => {
   it.each(["delivered", "received", "completed"])("does not report %s without an actual code", async (status) => {
     mocks.activation.mockResolvedValue({ code: null, status });
     expect(await readNumberCode({ provider: "bitcall", providerRequestId: "act-9" })).toMatchObject({ code: null, status: "pending" });
+  });
+
+  it("keeps checking a number older than five minutes until its recorded expiry", async () => {
+    await insertOrder("sweep-long-window", { createdAt: minutesAgo(10), expiresAt: new Date(Date.now() + 10 * 60_000) });
+    mocks.checkSms.mockResolvedValue({ code: "424242", message: null, status: "delivered" });
+    expect(await sweep()).toMatchObject({ checked: 1, delivered: 1 });
+    expect(await readOrder("sweep-long-window")).toMatchObject({ otpCode: "424242", status: "delivered" });
+  });
+
+  it("does not sweep a recently purchased number whose recorded expiry passed", async () => {
+    await insertOrder("sweep-expired-early", { createdAt: minutesAgo(3), expiresAt: minutesAgo(1) });
+    expect(await sweep()).toMatchObject({ checked: 0, delivered: 0 });
+    expect(mocks.checkSms).not.toHaveBeenCalled();
   });
 
   it("leaves the order open while the supplier has no code yet", async () => {

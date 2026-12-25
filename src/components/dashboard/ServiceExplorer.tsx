@@ -609,10 +609,6 @@ export function ServiceExplorer({
       ) : (
       <section aria-labelledby="categories-title" className="rounded-[1.5rem] border border-line bg-[#fffdfa] p-4 sm:p-6">
         <div className="grid items-start gap-3 md:grid-cols-2">
-          <div className="min-w-0">
-            <h2 id="categories-title" className={selectedCategory ? "sr-only" : "font-semibold text-ink"}>Choose a service</h2>
-            <CategorySelect hidden={hidden} category={category} readiness={readiness} chooseCategory={chooseCategory} />
-          </div>
           {(!selectedCountry || ["all", "numbers", "verification", "esim"].includes(category)) && (
             <div className="min-w-0">
               <h2 id="choose-country-title" className={selectedCategory ? "sr-only" : "font-semibold text-ink"}>Country for relevant offers</h2>
@@ -621,6 +617,10 @@ export function ServiceExplorer({
               </div>
             </div>
           )}
+          <div className="min-w-0">
+            <h2 id="categories-title" className={selectedCategory ? "sr-only" : "font-semibold text-ink"}>Choose a service</h2>
+            <CategorySelect hidden={hidden} category={category} readiness={readiness} chooseCategory={chooseCategory} />
+          </div>
         </div>
         {!selectedCategory && summary ? <p className="mt-1.5 text-meta text-ink-3">{summary} Labels describe setup, not current stock. Check each listing for availability.</p> : null}
         {!selectedCategory && savedServices}

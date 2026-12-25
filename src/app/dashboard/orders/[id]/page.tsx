@@ -25,7 +25,7 @@ import { FOXRELOAD_PROVIDER } from "@/lib/services/order-providers";
 import { CredentialList } from "./CredentialList";
 import { EsimProfile } from "./EsimProfile";
 import { OrderActions } from "@/components/dashboard/OrderActions";
-import { isUndeliveredSingleNumber } from "@/lib/services/refund-policy";
+import { displayOrderDuration, isUndeliveredSingleNumber, SINGLE_NUMBER_WINDOW } from "@/lib/services/refund-policy";
 import { pollsForCode, supportsRentalHistory } from "@/lib/services/order-providers";
 import { canResendNumberCode } from "@/lib/services/numbers/otp-resend";
 import { syncBoostOrderStatus, type BoostSyncResult } from "@/lib/services/boosts/boost-status";
@@ -182,6 +182,7 @@ export default async function OrderDetailsPage({ params }: { params: Promise<{ i
                 {order.provider === FOXRELOAD_PROVIDER && order.productSlug === "foxreload-esim" && (status === "processing" || status === "review") && <FoxEsimOrderSync orderId={order.id} />}
               </> : credentials.length > 0 ? <CredentialList accounts={credentials} format={custom?.format} /> : null}
             </OrderActions>
+            {order.service === "numbers" && order.duration === SINGLE_NUMBER_WINDOW && <p role="note" className="rounded-xl border border-line bg-white p-4 text-meta text-ink-2">The displayed expiry may be an estimate when the provider does not report a time. Delivery and refunds depend on the provider’s final status.</p>}
             {supportsRentalHistory(order) && status === "active" && !order.refundedAt && order.expiresAt && order.expiresAt.getTime() > now && <RentalMessages orderId={order.id} expires={order.expiresAt.getTime()} />}
             {guide && <UsageGuide kind={guide} custom={custom} accountTitle={order.productName} reference={order.reference}
               instructions={guide === "gift-cards" ? findGiftCardDenomination(order.productSlug)?.card.redemptionGuide : undefined} />}
@@ -247,7 +248,7 @@ export default async function OrderDetailsPage({ params }: { params: Promise<{ i
                   <div>
                     <p className="text-[0.8125rem] text-ink-3 mb-1">Duration</p>
                     <p className="text-[0.9375rem] font-medium text-ink">
-                      {order.duration}
+                      {displayOrderDuration(order.duration)}
                     </p>
                   </div>
                   {order.targetLink && (

@@ -1,3 +1,4 @@
+import { displayOrderDuration } from "@/lib/services/refund-policy";
 import { canonicalSiteUrl } from "@/lib/platform/net";
 import { emailBrandLockup } from "@/lib/email/email-brand";
 export interface EmailTemplate {
@@ -393,7 +394,7 @@ export function orderConfirmationEmail(order: {
       </tr>` : ""}
       ${order.duration ? `<tr>
         <td style="padding:11px 0;border-bottom:1px solid ${config.cardBorder};font-family:'DM Sans', -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif;font-size:12.5px;line-height:1.4;font-weight:500;color:${config.textSecondary};">Duration</td>
-        <td align="right" style="padding:11px 0;border-bottom:1px solid ${config.cardBorder};font-family:'DM Sans', -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif;font-size:13.5px;line-height:1.4;font-weight:600;color:${config.darkColor};">${order.duration}</td>
+        <td align="right" style="padding:11px 0;border-bottom:1px solid ${config.cardBorder};font-family:'DM Sans', -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif;font-size:13.5px;line-height:1.4;font-weight:600;color:${config.darkColor};">${displayOrderDuration(order.duration)}</td>
       </tr>` : ""}
       <tr>
         <td style="padding:11px 0;border-bottom:none;font-family:'DM Sans', -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif;font-size:12.5px;line-height:1.4;font-weight:500;color:${config.textSecondary};">Amount Paid</td>

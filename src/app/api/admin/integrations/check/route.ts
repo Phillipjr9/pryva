@@ -27,6 +27,8 @@ export async function POST(request: Request) {
     ? async () => (await import("@/lib/providers/fleexa")).checkRentalEngine(action)
     : action === "wallet" && feed?.id === "rentals"
     ? async () => (await import("@/lib/providers/fleexa")).checkFleexaWallet()
+    : action === "us-whatsapp" && feed?.id === "otp"
+    ? async () => (await import("@/lib/admin/otp-check")).checkUsWhatsappOtp()
     : action === "offers" && feed?.id === "otp"
     ? async () => (await import("@/lib/admin/otp-check")).checkNigeriaOtp()
     : action === "balance" ? feed?.balance : action === "refresh" ? feed?.refresh : null;

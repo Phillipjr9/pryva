@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import { PGlite } from "@electric-sql/pglite";
 import { drizzle, type PgliteDatabase } from "drizzle-orm/pglite";
 import { eq } from "drizzle-orm";
+import { SINGLE_NUMBER_WINDOW, SINGLE_NUMBER_DISPLAY_DURATION } from "@/lib/services/refund-policy";
 import * as schema from "@/db/schema";
 
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -266,6 +267,15 @@ describe("app-specific OTP purchase claims", () => {
     expect(await ledgerCount()).toBe(0);
   });
 
+  it("requires explicit price consent even when the live quote matches the base plan", async () => {
+    const requestId = crypto.randomUUID();
+    const response = await POST(purchase({ planSlug: SLUG, requestId, otpOfferId: offerId }));
+    expect(response.status).toBe(409);
+    expect(await ordersFor(requestId)).toHaveLength(0);
+    expect(mocks.fulfillPlan).not.toHaveBeenCalled();
+    expect(await ledgerCount()).toBe(0);
+  });
+
   it("claims before the Bitcall attempt, stores the provider reference, then charges once", async () => {
     const requestId = crypto.randomUUID();
     mocks.fulfillPlan.mockImplementationOnce(async (_plan: unknown, options: { otpOfferId: string; onOtpAttempt: () => Promise<void>; onOtpAccepted: (id: string) => Promise<void> }) => {
@@ -278,18 +288,19 @@ describe("app-specific OTP purchase claims", () => {
       };
     });
 
-    const firstResponse = await POST(purchase({ planSlug: SLUG, requestId, otpOfferId: offerId }));
+    const firstResponse = await POST(purchase({ planSlug: SLUG, requestId, otpOfferId: offerId, expectedPriceNgn: findPlan(SLUG)!.price }));
     const first = await firstResponse.json();
     const [saved] = await ordersFor(requestId);
 
     expect(firstResponse.status).toBe(200);
     expect(first.order).toMatchObject({ productName: "WhatsApp", status: "active" });
-    expect(saved).toMatchObject({ provider: "bitcall", providerRequestId: "activation-1", status: "active" });
+    expect(findPlan(SLUG)!.duration).toBe(SINGLE_NUMBER_DISPLAY_DURATION);
+    expect(saved).toMatchObject({ provider: "bitcall", providerRequestId: "activation-1", status: "active", duration: SINGLE_NUMBER_WINDOW });
     expect(mocks.findOtpOffer).toHaveBeenCalledWith("ng", offerId, { refresh: true });
     expect(await ledgerCount()).toBe(1);
     expect(500_000 - (await walletBalance())).toBe(findPlan(SLUG)!.price);
 
-    const replay = await POST(purchase({ planSlug: SLUG, requestId, otpOfferId: offerId }));
+    const replay = await POST(purchase({ planSlug: SLUG, requestId, otpOfferId: offerId, expectedPriceNgn: findPlan(SLUG)!.price }));
     expect(replay.status).toBe(200);
     expect((await replay.json()).order.id).toBe(first.order.id);
     expect(mocks.fulfillPlan).toHaveBeenCalledTimes(1);
@@ -300,7 +311,7 @@ describe("app-specific OTP purchase claims", () => {
     const { FleexaError } = await import("@/lib/providers/fleexa");
     mocks.fulfillPlan.mockRejectedValueOnce(new FleexaError("offer could not be confirmed", 503, "OTP_CONFIRMATION_UNAVAILABLE"));
     const requestId = crypto.randomUUID();
-    const response = await POST(purchase({ planSlug: SLUG, requestId, otpOfferId: offerId }));
+    const response = await POST(purchase({ planSlug: SLUG, requestId, otpOfferId: offerId, expectedPriceNgn: findPlan(SLUG)!.price }));
     expect(response.status).toBe(503);
     expect(await response.json()).toMatchObject({ ok: false, safeToRetry: true });
     expect((await ordersFor(requestId))[0]).toMatchObject({ status: "cancelled", providerRequestId: null });
@@ -316,7 +327,7 @@ describe("app-specific OTP purchase claims", () => {
       await options.onOtpAccepted("original-activation");
       return { providerRequestId: "different-activation", referenceCode: "+2348000000000" };
     });
-    const submit = () => POST(purchase({ planSlug: SLUG, requestId, otpOfferId: offerId }));
+    const submit = () => POST(purchase({ planSlug: SLUG, requestId, otpOfferId: offerId, expectedPriceNgn: findPlan(SLUG)!.price }));
     expect((await submit()).status).toBe(202);
     expect(await (await submit()).json()).toMatchObject({ pending: true, replayed: true });
     expect((await ordersFor(requestId))[0]).toMatchObject({ status: "review", providerRequestId: "original-activation" });
@@ -331,7 +342,7 @@ describe("app-specific OTP purchase claims", () => {
       throw new Error("provider response was lost");
     });
 
-    const firstResponse = await POST(purchase({ planSlug: SLUG, requestId, otpOfferId: offerId }));
+    const firstResponse = await POST(purchase({ planSlug: SLUG, requestId, otpOfferId: offerId, expectedPriceNgn: findPlan(SLUG)!.price }));
     const first = await firstResponse.json();
     const [saved] = await ordersFor(requestId);
 
@@ -341,7 +352,7 @@ describe("app-specific OTP purchase claims", () => {
     expect(await ledgerCount()).toBe(0);
     expect(await walletBalance()).toBe(500_000);
 
-    const replay = await POST(purchase({ planSlug: SLUG, requestId, otpOfferId: offerId }));
+    const replay = await POST(purchase({ planSlug: SLUG, requestId, otpOfferId: offerId, expectedPriceNgn: findPlan(SLUG)!.price }));
     expect(replay.status).toBe(200);
     expect((await replay.json())).toMatchObject({ pending: true, order: { id: saved.id, status: "review" } });
     expect(mocks.fulfillPlan).toHaveBeenCalledTimes(1);

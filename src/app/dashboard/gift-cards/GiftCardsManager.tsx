@@ -124,6 +124,7 @@ export function GiftCardsManager({ redemptionOnly, user, brandSalesEnabled, init
     try {
       const response = await fetch("/api/gift-cards/order", {
         method: "POST",
+        signal: AbortSignal.timeout(30_000),
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           denominationId: selectedDenom.id,
@@ -149,7 +150,7 @@ export function GiftCardsManager({ redemptionOnly, user, brandSalesEnabled, init
       });
       router.refresh();
     } catch {
-      setBrandOrderError("Failed to process your gift card order. Please check your wallet before trying again.");
+      setBrandOrderError("Could not confirm your gift card order. Check your order history and wallet activity before trying again.");
     } finally {
       setBrandOrderLoading(false);
       orderingBrand.current = false;
@@ -179,6 +180,7 @@ export function GiftCardsManager({ redemptionOnly, user, brandSalesEnabled, init
       const [response] = await Promise.all([
         fetch("/api/gift-cards/purchase", {
           method: "POST",
+          signal: AbortSignal.timeout(30_000),
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             amount,
@@ -222,6 +224,7 @@ export function GiftCardsManager({ redemptionOnly, user, brandSalesEnabled, init
       const [response] = await Promise.all([
         fetch("/api/gift-cards/redeem", {
           method: "POST",
+          signal: AbortSignal.timeout(30_000),
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ code: redeemCode.trim() }),
         }),
@@ -238,7 +241,7 @@ export function GiftCardsManager({ redemptionOnly, user, brandSalesEnabled, init
       setRedeemCode("");
       router.refresh();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Redemption failed");
+      setError(err instanceof Error && err.name !== "TimeoutError" && err.name !== "AbortError" ? err.message : "Could not confirm redemption. Check your wallet activity and gift card history before trying again.");
     } finally {
       setRedeemLoading(false);
       redeeming.current = false;

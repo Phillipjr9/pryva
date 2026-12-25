@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { MarketplaceHome } from "@/components/dashboard/MarketplaceHome";
 import { ServiceExplorer } from "@/components/dashboard/ServiceExplorer";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }));
@@ -14,7 +15,7 @@ describe("marketplace entry", () => {
     expect(screen.getByRole("heading", { level: 1, name: "Marketplace" })).toBeTruthy();
     const service = screen.getByRole("heading", { name: "Choose a service" });
     const country = screen.getByRole("heading", { name: "Country for relevant offers" });
-    expect(service.compareDocumentPosition(country) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(country.compareDocumentPosition(service) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     const picker = screen.getByRole("combobox", { name: "Service category" });
     expect(within(picker).getByRole("group", { name: "Digital products & accounts" })).toBeTruthy();
     expect(screen.getByRole("link", { name: "Browse account listings" }).getAttribute("href")).toBe("/dashboard/accounts");
@@ -24,7 +25,7 @@ describe("marketplace entry", () => {
     expect(new URLSearchParams(window.location.search).get("country")).toBe("us");
   });
 
-  it("shows local flag artwork for the selected and quick-choice countries, including other ISO countries", () => {
+  it("shows local flag artwork for the selected and quick-choice countries, for available phone countries", () => {
     window.history.replaceState(null, "", "/dashboard/services?country=ng");
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ ok: true, country: "ng", live: true, items: [] })));
     render(<ServiceExplorer initialCountry="ng" initialCategory="numbers" />);
@@ -32,9 +33,9 @@ describe("marketplace entry", () => {
     const selectedFlag = () => select.parentElement!.querySelector("img")!;
     expect(selectedFlag().getAttribute("src")).toBe("/images/flags/ng.svg");
     expect(screen.queryByRole("group", { name: "Quick country choices" })).toBeNull();
-    fireEvent.change(select, { target: { value: "bj" } });
-    expect(selectedFlag().getAttribute("src")).toBe("/images/flags/bj.svg");
-    expect(select).toHaveProperty("value", "bj");
+    fireEvent.change(select, { target: { value: "ca" } });
+    expect(selectedFlag().getAttribute("src")).toBe("/images/flags/ca.svg");
+    expect(select).toHaveProperty("value", "ca");
   });
 });
 
@@ -47,4 +48,12 @@ it("shows one unavailable state instead of unrelated shopping controls for disco
   expect(screen.queryByRole("searchbox")).toBeNull();
   expect(screen.queryByText(/Load more digital/)).toBeNull();
   expect(fetchMock).not.toHaveBeenCalled();
+});
+
+
+it("places country selection before services on the marketplace home", () => {
+  render(<MarketplaceHome initialCountry="ng" userId="preview" ranked={[]} readiness={[]} />);
+  const country = screen.getByRole("heading", { name: "Country for relevant offers" });
+  const service = screen.getByRole("heading", { name: "Choose a service" });
+  expect(country.compareDocumentPosition(service) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 });

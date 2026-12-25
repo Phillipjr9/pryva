@@ -228,3 +228,22 @@ it("does not refund an early supplier return without a matching customer debit",
     expect((await database.select().from(schema.users))[0].walletBalance).toBe(10000);
   } finally { vi.unstubAllGlobals(); vi.unstubAllEnvs(); }
 });
+
+it("uses the recorded expiry for code recovery against PostgreSQL", async () => {
+  const now = Date.now();
+  const base = { userId: USER, service: "numbers" as const, productSlug: "vn-ng", productName: "Number", planLabel: "Single", region: "Nigeria", duration: SINGLE_NUMBER_WINDOW, amount: 1000, status: "active", provider: "bitcall" };
+  await database.insert(schema.orders).values([
+    { ...base, reference: "RECOVERY-LONG", providerRequestId: "long-window", createdAt: new Date(now - 10 * 60_000), expiresAt: new Date(now + 10 * 60_000) },
+    { ...base, reference: "RECOVERY-EXPIRED", providerRequestId: "expired-window", createdAt: new Date(now - 3 * 60_000), expiresAt: new Date(now - 60_000) },
+    { ...base, reference: "RECOVERY-NO-EXPIRY", providerRequestId: "old-without-expiry", createdAt: new Date(now - 10 * 60_000), expiresAt: null },
+  ]);
+  mocks.activation.mockResolvedValue({ status: "received", code: "123456" });
+  const { sweepPendingNumberCodes } = await import("@/lib/services/numbers/number-code-sync");
+  expect(await sweepPendingNumberCodes()).toMatchObject({ checked: 1, delivered: 1 });
+  expect(mocks.activation).toHaveBeenCalledOnce();
+  expect(mocks.activation).toHaveBeenCalledWith("long-window");
+  const rows = await database.select().from(schema.orders);
+  expect(rows.find(row => row.reference === "RECOVERY-LONG")?.otpCode).toBe("123456");
+  expect(rows.find(row => row.reference === "RECOVERY-EXPIRED")?.otpCode).toBeNull();
+  expect(rows.find(row => row.reference === "RECOVERY-NO-EXPIRY")?.otpCode).toBeNull();
+});
