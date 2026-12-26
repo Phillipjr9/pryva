@@ -4,14 +4,20 @@
  * service's fulfilment and refund states before computing an eligible count.
  */
 export const LOYALTY_LEVELS = [
-  { level: 1, minimumOrders: 0, discountBasisPoints: 0 },
-  { level: 2, minimumOrders: 5, discountBasisPoints: 50 },
-  { level: 3, minimumOrders: 15, discountBasisPoints: 100 },
-  { level: 4, minimumOrders: 30, discountBasisPoints: 150 },
-  { level: 5, minimumOrders: 60, discountBasisPoints: 200 },
+  { level: 1, name: "Bronze", minimumOrders: 0, discountBasisPoints: 0, perk: "Standard rates and full catalog access" },
+  { level: 2, name: "Silver", minimumOrders: 5, discountBasisPoints: 50, perk: "0.5% volume discount on qualifying services" },
+  { level: 3, name: "Gold", minimumOrders: 15, discountBasisPoints: 100, perk: "1.0% volume discount on qualifying services" },
+  { level: 4, name: "Platinum", minimumOrders: 30, discountBasisPoints: 150, perk: "1.5% volume discount & priority routing" },
+  { level: 5, name: "Diamond VIP", minimumOrders: 60, discountBasisPoints: 200, perk: "2.0% top-tier discount & 24/7 dedicated support" },
 ] as const;
 
-export type LoyaltyLevel = (typeof LOYALTY_LEVELS)[number];
+export type LoyaltyLevel = {
+  readonly level: number;
+  readonly minimumOrders: number;
+  readonly discountBasisPoints: number;
+  readonly name?: string;
+  readonly perk?: string;
+};
 
 /** Invalid or unknown counts are not evidence of a customer's level. */
 export function loyaltyLevelForOrders(eligibleOrders: number): LoyaltyLevel | null {
