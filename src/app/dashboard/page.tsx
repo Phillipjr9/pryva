@@ -206,7 +206,6 @@ export default async function DashboardOverviewPage() {
               <h3 className="font-semibold">{order.productName}</h3>
               <p className="text-meta text-ink-2">{order.status === "review" ? (order.service === "numbers" ? "Awaiting confirmation" : "Under review") : proxy ? "Check slot availability" : order.status} · {formatNaira(order.amount)}</p>
               {order.service === "social" && order.quantity && <p className="text-meta">{order.quantity.toLocaleString("en-NG")} units ordered</p>}
-              {order.status !== "active" && <p className="text-meta text-ink-3">Check this order before purchasing again.</p>}
             </div>
             <div className="flex flex-wrap items-center gap-4 text-meta font-semibold text-lav-700">
               <Link prefetch={false} href={proxy ? "/dashboard/proxies#slots" : path}>{proxy ? "Manage slots" : order.service === "social" ? "Check progress" : "Open order"}</Link>

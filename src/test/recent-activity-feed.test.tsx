@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from "vitest";
 import { render, screen, fireEvent, cleanup } from "@testing-library/react";
-import { RecentActivityFeed, type DashboardOrder, type DashboardTransaction } from "@/components/dashboard/RecentActivityFeed";
+import { RecentActivityFeed, formatOrderTitle, type DashboardOrder, type DashboardTransaction } from "@/components/dashboard/RecentActivityFeed";
 
 afterEach(cleanup);
 
@@ -120,5 +120,13 @@ describe("RecentActivityFeed", () => {
 
     expect(screen.getByText("No activity recorded yet.")).toBeDefined();
     expect(screen.getByText("Explore services in the marketplace →")).toBeDefined();
+  });
+
+  it("deduplicates redundant tokens in order titles", () => {
+    expect(formatOrderTitle("Telegram", "US number · Telegram")).toBe("Telegram · US number");
+    expect(formatOrderTitle("Telegram · US number", "Telegram")).toBe("Telegram · US number");
+    expect(formatOrderTitle("Instagram - US number", "Instagram")).toBe("Instagram - US number");
+    expect(formatOrderTitle("United States", "US number")).toBe("United States · US number");
+    expect(formatOrderTitle("Global 300 MB - 3 days", "300MB of data - 3 days")).toBe("Global 300 MB - 3 days");
   });
 });
