@@ -756,7 +756,7 @@ export function ServiceExplorer({
           </div>}
 
           <section aria-labelledby="services-title" aria-busy={verificationPending || numberAppsPending || undefined} className="min-w-0 rounded-[1.75rem] border border-lav-200/80 bg-gradient-to-b from-[#ffffff] via-[#fffdfa] to-lav-50/20 p-4 shadow-[0_4px_24px_-6px_rgba(79,59,131,0.06)] sm:p-6">
-            {(phone || (shop && category === "esim")) && <div className="grid items-end gap-3.5 sm:grid-cols-2">
+            {(phone || shop) && <div className="grid items-end gap-3.5 sm:grid-cols-2">
               <div>
                 <CountrySelector compact id="service-country" value={country} onChange={chooseCountry} countryCodes={phone ? SUPPORTED_VIRTUAL_NUMBER_COUNTRIES : category === "esim" ? (esimCountries ?? []) : undefined} missingLabel={category === "esim" ? "coverage unconfirmed" : undefined} />
                 {category === "esim" && <p className="mt-1 text-micro text-ink-3">{esimCountries === null ? (!liveState || liveState.loading ? "Checking reported destinations…" : "Destinations could not be confirmed. Try again or browse all plans.") : liveState?.partial ? "Reported destinations may be incomplete. Global plans may have unconfirmed coverage." : "Countries named in the eSIM catalogue. Coverage and availability can change; global plans may have unconfirmed destinations."}</p>}
