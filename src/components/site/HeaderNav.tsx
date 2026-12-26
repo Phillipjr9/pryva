@@ -60,21 +60,23 @@ export function HeaderNav({ user }: { user: NavUser }) {
       <header
         className={`sticky top-0 z-50 transition-all duration-300 ${
           scrolled
-            ? "border-b border-line/80 bg-cream/85 backdrop-blur-xl"
+            ? "border-b border-lav-200/70 bg-white/80 shadow-[0_4px_20px_-4px_rgba(79,59,131,0.06)] backdrop-blur-2xl"
             : "border-b border-transparent bg-transparent"
         }`}
       >
         <div className="shell flex h-[66px] items-center gap-3 sm:h-[74px] sm:gap-6">
           <BrandLockup size="sm" priority />
 
-          <nav className="hidden items-center gap-0.5 lg:flex" aria-label="Main">
+          <nav className="hidden items-center gap-1 rounded-full border border-lav-200/60 bg-white/60 p-1 backdrop-blur-xl lg:flex" aria-label="Main">
             {primaryLinks.filter(link => link.href !== "/accounts" || !hidden.includes("accounts")).map((link) => (
               <Link
                 key={link.href}
                 href={link.href}
                 aria-current={isActive(link.href) ? "page" : undefined}
-                className={`rounded-full px-3.5 py-2 text-[0.875rem] font-medium transition-colors ${
-                  isActive(link.href) ? "text-lav-700" : "text-ink-2 hover:text-ink"
+                className={`rounded-full px-3.5 py-1.5 text-[0.875rem] font-medium transition-all ${
+                  isActive(link.href)
+                    ? "bg-white text-lav-800 shadow-xs font-semibold"
+                    : "text-ink-2 hover:text-ink hover:bg-white/50"
                 }`}
               >
                 {link.label}
@@ -87,12 +89,12 @@ export function HeaderNav({ user }: { user: NavUser }) {
               <>
                 <Link
                   href="/dashboard/wallet"
-                  className="hidden items-center gap-2 rounded-full border border-line bg-white/70 px-3.5 py-2 text-[0.8125rem] font-semibold text-ink-2 xl:flex"
+                  className="hidden items-center gap-2 rounded-full border border-lav-200/80 bg-white/80 px-3.5 py-2 text-[0.8125rem] font-semibold text-ink-2 shadow-xs backdrop-blur-md xl:flex"
                 >
-                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                  <span className="h-2 w-2 rounded-full bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.5)]" />
                   {formatNaira(user.walletBalance)}
                 </Link>
-                <Link href="/dashboard" className="btn btn-dark !px-5 !py-2.5 !text-[0.8125rem]">
+                <Link href="/dashboard" className="btn btn-dark !px-5 !py-2.5 !text-[0.8125rem] shadow-soft">
                   Dashboard
                   <ArrowRight className="h-3.5 w-3.5" />
                 </Link>
@@ -105,7 +107,7 @@ export function HeaderNav({ user }: { user: NavUser }) {
                 >
                   Sign in
                 </Link>
-                <Link href="/signup" className="btn btn-primary !px-5 !py-2.5 !text-[0.8125rem]">
+                <Link href="/signup" className="btn btn-primary !px-5 !py-2.5 !text-[0.8125rem] shadow-soft">
                   Get started
                   <ArrowRight className="h-3.5 w-3.5" />
                 </Link>

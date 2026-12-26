@@ -114,6 +114,7 @@ export function bitcallOtpItemsForCountry(
           ? { label: "Choose service", href: `/dashboard/services/otp/${encodeURIComponent(id)}?country=${country.code}` }
           : null,
         detail: `${countryName} · single-use verification${candidates.length > 1 ? ` · option ${index + 1} of ${candidates.length}` : ""}`,
+        searchTerms: "single use single-use verification sms otp code temporary one-time app number",
       });
     }
   }

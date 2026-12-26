@@ -93,9 +93,9 @@ export default async function VirtualNumbersPage() {
             {service.highlights.map((highlight, index) => (
               <div
                 key={index}
-                className="rounded-2xl border border-line bg-white p-6"
+                className="rounded-2xl border border-lav-200/80 bg-gradient-to-b from-white via-white to-lav-50/20 p-6 shadow-xs transition-all hover:border-lav-300 hover:shadow-soft"
               >
-                <h3 className="text-[1.125rem] font-semibold text-ink mb-3">
+                <h3 className="text-[1.125rem] font-bold text-ink mb-3">
                   {highlight.title}
                 </h3>
                 <p className="text-[0.875rem] text-ink-2 leading-relaxed">

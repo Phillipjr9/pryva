@@ -8,6 +8,8 @@ import { planDestination } from "@/lib/content/plan-destination";
 import { headers } from "next/headers";
 import { isArenaPreviewHost } from "@/lib/platform/net";
 import { operatorHomeFor } from "@/lib/platform/operator";
+import { isPreviewDatabase } from "@/lib/platform/demo-policy";
+import { ArrowRight } from "@/components/icons";
 
 export const metadata: Metadata = {
   title: "Sign in",
@@ -76,8 +78,20 @@ export default async function LoginPage({
   }
 
   return (
-    <div className="mx-auto w-full max-w-md rounded-[1.75rem] border border-line bg-[#fffdfa] p-6 shadow-[var(--shadow-card)] sm:p-8">
+    <div className="glass-panel mx-auto w-full max-w-md rounded-[1.75rem] p-6 shadow-[var(--shadow-card)] sm:p-8">
       {bounced === "1" ? <BounceNotice arenaPreview={isArenaPreviewHost(host)} /> : null}
+      {isPreviewDatabase() && (
+        <div className="mb-6 rounded-2xl border border-lav-200 bg-lav-50/80 p-3.5 text-center">
+          <p className="text-micro font-medium text-lav-800">Preview mode active</p>
+          <a
+            href={`/api/auth/demo?next=${encodeURIComponent(safeNext)}`}
+            className="mt-2 inline-flex items-center gap-1.5 rounded-xl bg-lav-700 px-4 py-2 text-meta font-semibold text-white shadow-xs transition-colors hover:bg-lav-800"
+          >
+            1-Click Demo Sign In
+            <ArrowRight className="h-3.5 w-3.5" />
+          </a>
+        </div>
+      )}
       <AuthForm mode="login" next={safeNext} errorParam={error ?? null} />
       <p className="mt-7 text-center text-sm text-ink-2">
         <Link href="/forgot-password" className="tap font-semibold text-lav-700 underline underline-offset-2">

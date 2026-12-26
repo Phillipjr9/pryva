@@ -129,10 +129,10 @@ function GlyphTile({
       aria-label={decorative ? undefined : label}
       aria-hidden={decorative ? true : undefined}
       title={decorative ? undefined : label}
-      className={`inline-flex shrink-0 items-center justify-center rounded-lg bg-lav-100 text-lav-700 ${className}`}
+      className={`inline-flex shrink-0 items-center justify-center rounded-xl border border-lav-200/80 bg-gradient-to-br from-lav-100 via-lav-50 to-white text-lav-800 shadow-xs ring-1 ring-lav-100/50 ${className}`}
       style={{ width: pixelSize, height: pixelSize }}
     >
-      <Icon width={Math.round(pixelSize * 0.55)} height={Math.round(pixelSize * 0.55)} />
+      <Icon width={Math.round(pixelSize * 0.58)} height={Math.round(pixelSize * 0.58)} />
     </span>
   );
 }
@@ -161,10 +161,10 @@ export function ServiceGlyph({ service, size = "md", className = "", decorative 
         aria-label={decorative ? undefined : altText}
         aria-hidden={decorative ? true : undefined}
         title={decorative ? undefined : altText}
-        className={`inline-flex shrink-0 items-center justify-center rounded-lg bg-lav-100 text-lav-700 ${className}`}
+        className={`inline-flex shrink-0 items-center justify-center rounded-xl border border-lav-200/80 bg-gradient-to-br from-lav-100 via-lav-50 to-white text-lav-800 shadow-xs ring-1 ring-lav-100/50 ${className}`}
         style={{ width: pixelSize, height: pixelSize }}
       >
-        <svg viewBox="0 0 24 24" width={Math.round(pixelSize * 0.55)} height={Math.round(pixelSize * 0.55)} aria-hidden="true">
+        <svg viewBox="0 0 24 24" width={Math.round(pixelSize * 0.58)} height={Math.round(pixelSize * 0.58)} aria-hidden="true">
           <path fill="currentColor" d="M4 5.5A1.5 1.5 0 0 1 5.5 4h13A1.5 1.5 0 0 1 20 5.5v13a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18.5v-13Zm2 .5v12h12V6H6Z" />
         </svg>
       </span>

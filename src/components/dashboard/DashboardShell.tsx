@@ -244,8 +244,10 @@ export function DashboardShell({
         href={href}
         aria-current={active ? "page" : undefined}
         onClick={() => setOpen(false)}
-        className={`flex items-center gap-2.5 rounded-xl px-3 py-2 text-[0.8125rem] font-medium transition-colors ${
-          active ? "bg-lav-100/80 text-lav-800" : "text-ink-2 hover:bg-white hover:text-ink"
+        className={`flex items-center gap-2.5 rounded-xl px-3 py-2 text-[0.8125rem] font-medium transition-all ${
+          active
+            ? "border border-lav-200/70 bg-gradient-to-r from-lav-100 to-lav-50/80 font-bold text-lav-900 shadow-xs"
+            : "text-ink-2 hover:bg-white hover:text-ink hover:shadow-xs"
         }`}
       >
         <NavIcon name={item.nav} />
@@ -255,11 +257,20 @@ export function DashboardShell({
             {badge}
           </span>
         ) : (
-          active && <span className="ml-auto h-1.5 w-1.5 rounded-full bg-lav-500" />
+          active && <span className="ml-auto h-2 w-2 rounded-full bg-lav-600 shadow-xs" />
         )}
       </Link>
     );
   }
+
+  const activeMobileTabIndex = (() => {
+    const index = mobileTabs.findIndex(tab => isRouteActive(pathname, tab.href));
+    if (index !== -1) return index;
+    if (pathname.startsWith("/dashboard/accounts") || pathname.startsWith("/dashboard/proxies") || pathname.startsWith("/dashboard/inbox") || pathname.startsWith("/dashboard/bulk-orders") || pathname.startsWith("/dashboard/scheduled")) {
+      return 3;
+    }
+    return 0;
+  })();
 
   const sidebar = (mobile: boolean) => (
     <div className="flex h-full flex-col">
@@ -322,18 +333,21 @@ export function DashboardShell({
   return (
     <div className="relative min-h-screen bg-cream">
       <div className="pointer-events-none fixed inset-0 -z-10 overflow-clip">
-        <div className="absolute left-1/3 top-[-14rem] h-[30rem] w-[40rem] rounded-full bg-lav-200/25 blur-[130px]" />
+        <div className="absolute left-[10%] top-[-14rem] h-[38rem] w-[54rem] rounded-full bg-gradient-to-br from-lav-300/40 via-lav-200/30 to-purple-200/20 blur-[130px]" />
+        <div className="absolute right-[-8rem] top-[18%] h-[34rem] w-[44rem] rounded-full bg-gradient-to-bl from-peach/50 via-lav-100/35 to-mint/30 blur-[140px]" />
+        <div className="absolute left-[-10rem] top-[48%] h-[32rem] w-[40rem] rounded-full bg-gradient-to-tr from-lav-200/30 via-peach/25 to-transparent blur-[140px]" />
+        <div className="absolute right-[8%] bottom-[-8rem] h-[34rem] w-[46rem] rounded-full bg-gradient-to-tl from-lav-300/35 via-lav-100/30 to-peach/25 blur-[150px]" />
       </div>
 
       <div className="shell flex min-h-screen gap-6 py-4 lg:py-5">
-        <aside className="sticky top-5 hidden h-[calc(100vh-2.5rem)] w-[248px] shrink-0 rounded-[1.5rem] border border-line bg-[#fffdfa]/90 p-4 backdrop-blur lg:block">
+        <aside className="sticky top-5 hidden h-[calc(100vh-2.5rem)] w-[248px] shrink-0 rounded-[1.75rem] border border-lav-200/80 bg-white/95 p-4 shadow-[0_4px_24px_-6px_rgba(41,34,58,0.06)] backdrop-blur-xl lg:block">
           {sidebar(false)}
         </aside>
 
         <div className="min-w-0 flex-1">
           {/* Match the public mobile header: brand on the left, compact actions
               on the right. Wallet and services remain in the bottom navigation. */}
-          <div data-dashboard-header className="relative z-[55] mb-4 flex min-h-[66px] items-center justify-between gap-2 lg:mb-5 lg:min-h-0 lg:rounded-[1.25rem] lg:border lg:border-line lg:bg-[#fffdfa]/80 lg:px-5 lg:py-3 lg:backdrop-blur">
+          <div data-dashboard-header className="relative z-[55] mb-4 flex min-h-[66px] items-center justify-between gap-2 lg:mb-5 lg:min-h-0 lg:rounded-[1.25rem] lg:border lg:border-lav-200/70 lg:bg-white/90 lg:px-5 lg:py-3 lg:shadow-[0_2px_12px_-4px_rgba(41,34,58,0.04)] lg:backdrop-blur-xl">
             <div className="lg:hidden">
               <BrandLockup size="sm" prefetch={false} />
             </div>
@@ -407,33 +421,49 @@ export function DashboardShell({
         </div>
       )}
 
-      {/* Thumb-reach navigation. The old mobile top bar squeezed five controls
-          into 390px and left nothing reachable one-handed. */}
+      {/* Floating Modern Pill Dock Navigation with Moving Active Selection Slider and Frosted Glass Transparency */}
       <nav
         aria-label="Dashboard sections"
         data-dashboard-bottom-nav
-        className="fixed inset-x-0 bottom-0 z-50 border-t border-line bg-[#fffdfa]/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden"
+        className="fixed inset-x-3 bottom-3 z-50 mx-auto max-w-[420px] rounded-[2rem] border border-white/60 bg-white/70 p-1.5 shadow-[0_16px_36px_-8px_rgba(41,34,58,0.2),0_4px_16px_-2px_rgba(79,59,131,0.1)] backdrop-blur-2xl transition-all duration-300 lg:hidden"
       >
-        <div className="mx-auto flex max-w-md items-stretch justify-between px-1.5">
-          {mobileTabs.map((tab) => {
-            const active = isRouteActive(pathname, tab.href);
+        <div className="relative flex items-center justify-between">
+          {/* Moving selection slider capsule */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-y-0 left-0 transition-transform duration-300 ease-[cubic-bezier(0.34,1.4,0.64,1)] p-0.5"
+            style={{
+              width: `${100 / mobileTabs.length}%`,
+              transform: `translateX(${activeMobileTabIndex * 100}%)`,
+            }}
+          >
+            <div className={`h-full w-full rounded-[1.35rem] shadow-xs transition-colors duration-200 ${
+              activeMobileTabIndex === 3
+                ? "bg-gradient-to-r from-lav-700 to-lav-600 text-white shadow-soft"
+                : "border border-lav-200/90 bg-gradient-to-b from-white/95 to-lav-50/90 shadow-xs"
+            }`} />
+          </div>
+
+          {mobileTabs.map((tab, idx) => {
+            const active = idx === activeMobileTabIndex;
+            const isMarketplace = tab.nav === "services";
             return (
               <Link prefetch={false}
                 key={tab.href}
                 href={tab.href}
                 aria-current={active ? "page" : undefined}
-                className={`flex flex-1 flex-col items-center gap-0.5 rounded-xl px-1 py-2 text-micro font-semibold transition-colors ${
-                  active ? "text-lav-700" : "text-ink-3 hover:text-ink"
+                className={`group relative z-10 flex flex-1 flex-col items-center justify-center gap-1 rounded-[1.35rem] py-1.5 text-center transition-all duration-200 active:scale-95 ${
+                  active
+                    ? isMarketplace
+                      ? "text-white"
+                      : "text-lav-900"
+                    : "text-ink-3 hover:text-ink"
                 }`}
               >
-                <span
-                  className={`grid h-7 w-9 place-items-center rounded-full ${
-                    active ? "bg-lav-100" : ""
-                  }`}
-                >
-                  <NavIcon name={tab.nav} size="sm" />
+                <NavIcon name={tab.nav} size="sm" />
+                <span className={`text-micro leading-none tracking-tight transition-colors duration-200 ${active ? "font-bold" : "font-medium"}`}>
+                  {tab.label}
                 </span>
-                {tab.label}
               </Link>
             );
           })}

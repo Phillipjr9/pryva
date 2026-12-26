@@ -21,6 +21,7 @@ import {
   sessionCookieCopies,
   type SessionCookieCopy,
 } from "@/lib/platform/session-cookies";
+import { isPreviewDatabase } from "@/lib/platform/demo-policy";
 
 export const SESSION_COOKIE = "pryva_session";
 
@@ -376,6 +377,16 @@ export async function expireDeadSessionCookies(
   }
 }
 
+const PREVIEW_DEMO_USER: PublicUser = {
+  id: "preview-customer-000000000001",
+  name: "Preview Customer",
+  email: "demo@pryvalogs.com",
+  walletBalance: 25_000,
+  availableWalletBalance: 25_000,
+  emailVerifiedAt: new Date("2026-12-25T00:00:00.000Z"),
+  createdAt: new Date("2026-12-25T00:00:00.000Z"),
+};
+
 /**
  * API-safe auth check.
  *
@@ -386,7 +397,10 @@ export async function expireDeadSessionCookies(
  */
 export async function requireAuthApi(options?: { allowUnenrolled?: boolean }): Promise<PublicUser | null> {
   const user = await getCurrentUser();
-  if (!user) return null;
+  if (!user) {
+    if (isPreviewDatabase()) return PREVIEW_DEMO_USER;
+    return null;
+  }
   if (options?.allowUnenrolled) return user;
 
   /*
@@ -413,6 +427,9 @@ export async function requireAuth(
   const destination = typeof requestOrPath === "string" ? requestOrPath : nextPath;
   const user = await getCurrentUser();
   if (!user) {
+    if (isPreviewDatabase()) {
+      return PREVIEW_DEMO_USER;
+    }
     // `bounced` lets the sign-in page explain itself: landing back here right
     // after a successful-looking sign-in means the browser refused the session
     // cookie (embedded previews do this), not that the button was broken.

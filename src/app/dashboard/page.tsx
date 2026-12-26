@@ -229,27 +229,27 @@ export default async function DashboardOverviewPage() {
 
 
       <div className="grid min-w-0 grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,0.75fr)]">
-        <section aria-labelledby="select-service-title" className="rounded-[1.5rem] border border-line bg-[#fffdfa] p-3.5 shadow-xs sm:p-5 lg:order-2">
+        <section aria-labelledby="select-service-title" className="rounded-[1.75rem] border border-lav-200/80 bg-gradient-to-b from-white via-[#fffdfa] to-lav-50/20 p-4 shadow-[0_4px_24px_-6px_rgba(79,59,131,0.06)] sm:p-5 lg:order-2">
           <h2 id="select-service-title" className="sr-only">Select a service</h2>
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0">
-              <h3 className="text-[0.9375rem] sm:text-base font-semibold">Quick actions</h3>
+              <h3 className="text-[0.9375rem] sm:text-base font-bold text-ink">Quick actions</h3>
               <p className="mt-0.5 text-meta text-ink-3">Check listings for live stock.</p>
             </div>
             <Link prefetch={false}
               href="/dashboard/services"
-              className="tap inline-flex shrink-0 items-center gap-1 text-meta font-semibold text-lav-700 hover:underline"
+              className="tap inline-flex shrink-0 items-center gap-1 text-meta font-bold text-lav-700 hover:text-lav-800"
             >
-               Marketplace
+               Marketplace →
             </Link>
           </div>
           {!hidden.includes("verification") && <Link prefetch={false}
             href={otpShortcut.href}
-            className="group mt-3 flex min-h-[76px] min-w-0 items-center gap-3 rounded-2xl border border-lav-200 bg-gradient-to-br from-lav-50 to-white p-3 transition-colors hover:border-lav-400 hover:bg-lav-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-lav-500 sm:p-3.5"
+            className="group mt-3 flex min-h-[76px] min-w-0 items-center gap-3 rounded-2xl border border-lav-200/80 bg-gradient-to-br from-lav-50 to-white p-3.5 shadow-xs transition-all hover:-translate-y-0.5 hover:border-lav-400 hover:shadow-soft focus:outline-none focus-visible:ring-2 focus-visible:ring-lav-500"
           >
             <ServiceGlyph service="app-verification" size="sm" decorative />
             <span className="min-w-0 flex-1">
-              <span className="block break-words text-[0.8125rem] sm:text-sm font-semibold leading-snug text-ink group-hover:text-lav-700">{otpShortcut.label}</span>
+              <span className="block break-words text-[0.8125rem] sm:text-sm font-bold leading-snug text-ink group-hover:text-lav-700">{otpShortcut.label}</span>
               <span className="mt-0.5 block text-micro leading-snug text-ink-3">Get a one-time code to verify your account.</span>
               {readiness.get("verification")?.state !== "buy" && <span className="mt-1.5 inline-flex items-center gap-1.5 rounded-full bg-cream px-2 py-0.5 text-micro font-semibold text-ink-2">
                 {SERVICE_STATE_LABEL[readiness.get("verification")?.state ?? "unavailable"]}
@@ -259,11 +259,11 @@ export default async function DashboardOverviewPage() {
           </Link>}
           {!hidden.includes("accounts") && <Link prefetch={false}
             href={accountShortcut.href}
-            className="group mt-3 flex min-h-[76px] min-w-0 items-center gap-3 rounded-2xl border border-line bg-white p-3 transition-colors hover:border-lav-400 hover:bg-lav-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-lav-500 sm:p-3.5"
+            className="group mt-3 flex min-h-[76px] min-w-0 items-center gap-3 rounded-2xl border border-lav-200/80 bg-white p-3.5 shadow-xs transition-all hover:-translate-y-0.5 hover:border-lav-400 hover:shadow-soft focus:outline-none focus-visible:ring-2 focus-visible:ring-lav-500"
           >
             <ServiceGlyph service="accounts" size="sm" decorative />
             <span className="min-w-0 flex-1">
-              <span className="block break-words text-[0.8125rem] sm:text-sm font-semibold leading-snug text-ink group-hover:text-lav-700">{accountShortcut.label}</span>
+              <span className="block break-words text-[0.8125rem] sm:text-sm font-bold leading-snug text-ink group-hover:text-lav-700">{accountShortcut.label}</span>
               <span className="mt-0.5 block text-micro leading-snug text-ink-3">Buy social or email accounts · separate from the free inbox</span>
               {accountState !== "buy" && <span className="mt-1.5 inline-flex items-center gap-1.5 rounded-full bg-cream px-2 py-0.5 text-micro font-semibold text-ink-2">
                 {SERVICE_STATE_LABEL[accountState]}
@@ -273,76 +273,79 @@ export default async function DashboardOverviewPage() {
           </Link>}
           {!hidden.includes("verification") && <form action="/dashboard/services" role="search" aria-label="Find an OTP app" className="mt-4">
             <input type="hidden" name="category" value="verification" />
-            <div className="flex items-center rounded-xl border border-line bg-white pl-3 focus-within:border-lav-400 focus-within:ring-2 focus-within:ring-lav-100">
+            <div className="flex items-center rounded-2xl border border-lav-200/90 bg-white pl-3.5 shadow-xs transition-all focus-within:border-lav-400 focus-within:ring-4 focus-within:ring-lav-200/50">
               <input type="search" name="app" maxLength={128} aria-label="Search OTP apps" placeholder="Search OTP apps" className="min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-[0.8125rem] sm:placeholder:text-sm" />
               <button aria-label="Search" className="grid size-11 place-items-center rounded-xl text-lav-700 hover:bg-lav-50"><Search width={18} height={18} aria-hidden="true" /></button>
             </div>
-            <div className="mt-2 grid grid-cols-4 gap-1">
+            <div className="mt-2.5 grid grid-cols-4 gap-1.5">
               {([['WhatsApp', 'whatsapp'], ['Facebook', 'facebook'], ['Telegram', 'telegram'], ['Gmail', 'gmail']] as const).map(([name, brand]) => (
                 <Link prefetch={false} key={brand} aria-label={`Find ${name} OTP`} href={`/dashboard/services?category=verification&app=${name}`}
-                  className="flex min-h-11 flex-col items-center justify-center gap-1 rounded-xl py-2 text-xs font-medium text-ink-2 hover:bg-lav-50">
+                  className="flex min-h-11 flex-col items-center justify-center gap-1 rounded-xl border border-lav-100/60 bg-white/80 py-2 text-xs font-semibold text-ink-2 shadow-xs transition-all hover:border-lav-300 hover:bg-lav-50">
                   <BrandIcon brand={brand} size={26} decorative /><span className="max-[360px]:sr-only">{name}</span>
                 </Link>
               ))}
             </div>
           </form>}
           <SavedServices hidden={hidden} key={user.id} userId={user.id} />
-          <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-2 sm:gap-2.5 lg:grid-cols-1">
+          <div className="mt-3.5 grid grid-cols-2 gap-2 sm:grid-cols-2 sm:gap-2.5 lg:grid-cols-1">
             {serviceTiles.slice(0, 4).map(renderServiceTile)}
           </div>
-          <details className="mt-3 rounded-xl border border-line bg-cream/30 p-3">
-            <summary className="cursor-pointer text-meta font-semibold text-lav-700">More services</summary>
+          <details className="mt-3.5 rounded-2xl border border-lav-200/70 bg-cream/30 p-3">
+            <summary className="cursor-pointer text-meta font-bold text-lav-700">More services</summary>
             <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-2 sm:gap-2.5 lg:grid-cols-1">
               {serviceTiles.slice(4).map(renderServiceTile)}
             </div>
           </details>
         </section>
-        <section className="rounded-[1.5rem] border border-line bg-[#fffdfa] p-5 lg:order-1">
+        <section className="rounded-[1.75rem] border border-lav-200/80 bg-gradient-to-b from-white via-[#fffdfa] to-lav-50/20 p-5 shadow-[0_4px_24px_-6px_rgba(79,59,131,0.06)] lg:order-1">
           <div className="flex items-center justify-between">
-            <h2 className="text-[0.9375rem] sm:text-base font-semibold">Recent orders</h2>
+            <h2 className="text-[0.9375rem] sm:text-base font-bold text-ink">Recent orders</h2>
             <Link prefetch={false}
               href="/dashboard/orders"
-              className="tap inline-flex items-center gap-1 text-meta font-semibold text-lav-700 hover:underline"
+              className="tap inline-flex items-center gap-1 text-meta font-bold text-lav-700 hover:text-lav-800"
             >
-              View all
+              View all →
             </Link>
           </div>
 
           {recentOrders.length === 0 ? (
-            <p className="mt-3 rounded-xl border border-dashed border-line bg-cream/50 px-4 py-6 text-center text-[0.8125rem] text-ink-3">
-              No orders yet. <Link href="/dashboard/services" className="font-semibold text-lav-700 underline">Explore the marketplace</Link>
+            <p className="mt-3 rounded-2xl border border-dashed border-lav-200 bg-cream/40 px-4 py-8 text-center text-[0.8125rem] text-ink-3">
+              No orders yet. <Link href="/dashboard/services" className="font-bold text-lav-700 underline underline-offset-2">Explore the marketplace</Link>
             </p>
           ) : (
             <div className="mt-2 divide-y divide-line/80">
-              {recentOrders.map((order) => (
-                <Link prefetch={false}
-                  key={order.id}
-                  href={`/dashboard/orders/${order.id}`}
-                  className="flex flex-wrap items-center justify-between gap-3 py-3 transition-colors hover:bg-lav-50/40"
-                >
-                  <div className="min-w-0 flex-[1_1_10rem]">
-                    <p className="[overflow-wrap:anywhere] text-[0.8125rem] sm:text-sm font-semibold text-ink">
-                      {order.productName} · {order.planLabel}
-                    </p>
-                    <p className="[overflow-wrap:anywhere] text-meta text-ink-3">
-                      {!order.refundedAt && order.status === "delivered" && (order.service === "accounts" || order.service === "esim") && <span className="font-semibold text-lav-700">{order.service === "accounts" ? "View delivery" : "Installation details"} · </span>}
-                      {order.reference} ·{" "}
-                      {new Date(order.createdAt).toLocaleDateString("en-NG", {
-                        day: "numeric",
-                        month: "short",
-                      })}
-                    </p>
-                  </div>
-                  <div className="flex shrink-0 items-center gap-2.5">
-                    <span className="text-[0.8125rem] font-semibold">{formatNaira(order.amount)}</span>
-                    <span
-                      className={`rounded-full px-2 py-0.5 text-micro font-semibold capitalize ${statusStyle(order.status)}`}
-                    >
-                      {order.service === "numbers" && order.status === "review" ? "Awaiting confirmation" : order.status}
-                    </span>
-                  </div>
-                </Link>
-              ))}
+              {recentOrders.map((order) => {
+                const orderId = typeof order.id === "string" ? order.id : String(order.id ?? "");
+                return (
+                  <Link prefetch={false}
+                    key={orderId}
+                    href={`/dashboard/orders/${encodeURIComponent(orderId)}`}
+                    className="flex flex-wrap items-center justify-between gap-3 py-3 transition-colors hover:bg-lav-50/40"
+                  >
+                    <div className="min-w-0 flex-[1_1_10rem]">
+                      <p className="[overflow-wrap:anywhere] text-[0.8125rem] sm:text-sm font-semibold text-ink">
+                        {order.productName} · {order.planLabel}
+                      </p>
+                      <p className="[overflow-wrap:anywhere] text-meta text-ink-3">
+                        {!order.refundedAt && order.status === "delivered" && (order.service === "accounts" || order.service === "esim") && <span className="font-semibold text-lav-700">{order.service === "accounts" ? "View delivery" : "Installation details"} · </span>}
+                        {order.reference} ·{" "}
+                        {new Date(order.createdAt).toLocaleDateString("en-NG", {
+                          day: "numeric",
+                          month: "short",
+                        })}
+                      </p>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-2.5">
+                      <span className="text-[0.8125rem] font-semibold">{formatNaira(order.amount)}</span>
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-micro font-semibold capitalize ${statusStyle(order.status)}`}
+                      >
+                        {order.service === "numbers" && order.status === "review" ? "Awaiting confirmation" : order.status}
+                      </span>
+                    </div>
+                  </Link>
+                );
+              })}
             </div>
           )}
         </section>

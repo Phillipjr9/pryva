@@ -552,7 +552,13 @@ const humanRequest: Playbook = {
   },
   ask: "Tell me a little more and I will either fix it or make sure a person gets it with the details.",
   answer({ facts }) {
-    return `Understood — this is with a person now, and they will see this thread, your account summary (balance ${formatCurrency(facts.account.walletBalance)}, ${facts.orders.length} recent orders) and everything I checked. You do not need to repeat yourself.`;
+    return `Understood — this is with a person now, and they will see this thread, your account summary (balance ${formatCurrency(facts.account.walletBalance)}, ${facts.orders.length} recent orders) and everything I checked. You do not need to repeat yourself.
+
+Direct Live Human Support:
+• Chat live with our human support team on WhatsApp: https://wa.me/2348000000000
+• Email us: support@pryvalogs.com (direct priority queue)
+
+You can also use the 1-click self-service cards above for instant wallet deposit verification and auto-refunds.`;
   },
   needsHuman() {
     return "The customer asked for a person.";
@@ -751,6 +757,10 @@ export const FALLBACK_PLAYBOOK: Playbook = {
     return `I am not going to guess at this one. Nothing in what you wrote matches a problem I know how to check, and inventing an answer would waste your time.
 
 What I can check, if one of these is closer: a deposit that never reached the wallet, an order that has not arrived or arrived wrong, a refund that has not landed, a scheduled order you want stopped, a verification email that never came, and sign-in trouble. Send one of those in your own words and I will look properly.
+
+Live Support Channels:
+• WhatsApp Human Chat: https://wa.me/2348000000000 (Mon–Sat 8am–10pm WAT)
+• Email: support@pryvalogs.com
 
 What I can see right now: wallet balance ${formatCurrency(facts.account.walletBalance)}, ${facts.orders.length} recent orders, ${facts.topUps.length} recent deposits. That summary goes to a person with this message, so you will not have to explain it twice. Orders, Wallet → History and the FAQ cover most of the common cases in the meantime.`;
   },

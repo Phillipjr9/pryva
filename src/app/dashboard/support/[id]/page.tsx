@@ -5,6 +5,7 @@ import { notFound } from "next/navigation";
 import { requireUser } from "@/lib/identity/auth";
 import { SupportStatusPill } from "@/components/support/SupportStatusPill";
 import { SupportChat, type ChatMessage } from "@/components/support/SupportChat";
+import { LiveHumanSupportCard } from "@/components/support/LiveHumanSupportCard";
 import { getThread, getTicketForUser } from "@/lib/support/support-tickets";
 
 
@@ -48,12 +49,13 @@ export default async function SupportThreadPage({ params }: { params: Promise<{ 
       </div>
 
       {escalated ? (
-        <div className="flex items-start gap-2.5 rounded-2xl border border-rose-200 bg-rose-50/60 p-4">
-
-          <p className="text-meta leading-relaxed text-rose-900">
-            This is with a person now. Everything the assistant already checked is attached to the thread, so you
-            will not be asked to explain it again. Replies appear here.
-          </p>
+        <div className="grid gap-3">
+          <div className="flex items-start gap-2.5 rounded-2xl border border-rose-200 bg-rose-50/60 p-4">
+            <p className="text-meta leading-relaxed text-rose-900">
+              This ticket is with our human support team. If you need immediate real-time assistance, you can also connect with our live agents directly on WhatsApp below.
+            </p>
+          </div>
+          <LiveHumanSupportCard ticketSubject={ticket.subject} />
         </div>
       ) : null}
 

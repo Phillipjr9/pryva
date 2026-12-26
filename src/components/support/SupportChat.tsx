@@ -348,6 +348,31 @@ export function SupportChat({
               void send();
             }}
           >
+            {escalated ? (
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-200/80 bg-emerald-50/80 p-2.5 text-meta text-emerald-950">
+                <div className="flex items-center gap-2">
+                  <span className="flex h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
+                  <span className="font-semibold text-micro">Need to chat with a real human agent right now?</span>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <a
+                    href="https://wa.me/2348000000000?text=Hello%20Pryva%20Support%2C%20I%20need%20live%20human%20assistance"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center rounded-lg bg-[#25D366] px-2.5 py-1 text-micro font-bold text-white shadow-xs hover:opacity-90"
+                  >
+                    Chat on WhatsApp
+                  </a>
+                  <a
+                    href="mailto:support@pryvalogs.com"
+                    className="inline-flex items-center rounded-lg border border-emerald-300 bg-white px-2.5 py-1 text-micro font-bold text-emerald-900 hover:bg-emerald-50"
+                  >
+                    Email Us
+                  </a>
+                </div>
+              </div>
+            ) : null}
+
             <label htmlFor={messageId} className="sr-only">
               Your message
             </label>

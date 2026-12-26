@@ -43,4 +43,34 @@ describe("verified listing artwork", () => {
     expect(container.querySelector("img")).toBeNull();
     expect(screen.getByRole("heading", { name: "Activision" })).toBeTruthy();
   });
+
+  it("shows a verified site's own favicon instead of a blank tile", () => {
+    const { container } = render(<ServiceCard item={{ ...item, name: "7-Eleven", artwork: { kind: "site-favicon", domain: "7-eleven.com" } }} countryName="United States" />);
+    expect(container.querySelector("img")?.getAttribute("src")).toBe("https://www.google.com/s2/favicons?domain=7-eleven.com&sz=64");
+    expect(screen.getByRole("heading", { name: "7-Eleven" })).toBeTruthy();
+  });
+
+  it("never leaves a listing without a tile, whatever artwork it has", () => {
+    const cases: Array<{ artwork: ExplorerItem["artwork"]; name: string }> = [
+      { artwork: { kind: "service", name: "numbers" }, name: "888casino" },
+      { artwork: { kind: "unidentified-inbox" }, name: "Mystery inbox" },
+      { artwork: { kind: "site-favicon", domain: "not a domain" }, name: "Broken domain" },
+    ];
+    for (const { artwork, name } of cases) {
+      const { container, unmount } = render(<ServiceCard item={{ ...item, name, artwork }} countryName="United States" />);
+      // A tile is always present: a glyph or monogram, never an empty space.
+      expect(container.querySelector("article span")).toBeTruthy();
+      expect(screen.getByRole("heading", { name })).toBeTruthy();
+      unmount();
+      cleanup();
+    }
+  });
+
+  it("falls back to the listing's own initial when its mark cannot load", () => {
+    const { container } = render(<ServiceCard item={{ ...item, name: "7-Eleven", artwork: { kind: "site-favicon", domain: "7-eleven.com" } }} countryName="United States" />);
+    fireEvent.error(container.querySelector("img")!);
+    expect(container.querySelector("img")).toBeNull();
+    expect(container.textContent).toContain("7");
+    expect(screen.getByRole("heading", { name: "7-Eleven" })).toBeTruthy();
+  });
 });

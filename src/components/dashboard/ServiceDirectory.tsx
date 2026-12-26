@@ -20,18 +20,18 @@ export function ServiceDirectory({ hidden = [], ranked, readiness, choose, brows
   ranked = ranked.filter(visible);
   const top = [...new Set([...featured.slice(0, 3), ...ranked, ...featured])].filter(visible).slice(0, 6);
   function tiles(ids: readonly ServiceId[]) {
-    return <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3">
+    return <div className="mt-3.5 grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3.5">
       {ids.map(id => {
         const service = serviceById(id);
         const state = readiness.find(entry => entry.id === id)?.state;
-        const style = "flex min-w-0 flex-col items-start gap-2 rounded-2xl border border-line bg-white p-3 text-left transition-colors hover:border-lav-400 hover:bg-lav-50 focus-visible:ring-2 focus-visible:ring-lav-500 sm:p-4";
+        const style = "glass-card-elevated flex min-w-0 flex-col items-start gap-2.5 rounded-2xl p-3.5 text-left focus-visible:ring-2 focus-visible:ring-lav-500 sm:p-4";
         const content = <>
           <ServiceGlyph service={icons[id]} size="sm" decorative />
-          <span className="text-sm font-semibold text-ink">{id === "topups" && hidden.includes("stars") ? "Digital top-ups" : service.label}</span>
+          <span className="text-[0.9375rem] font-bold text-ink">{id === "topups" && hidden.includes("stars") ? "Digital top-ups" : service.label}</span>
           {id === "verification" && <span aria-hidden="true" className="text-meta text-ink-2">Receive an SMS code</span>}
           {id === "accounts" && <span aria-hidden="true" className="text-meta text-ink-2">Buy a social or email account</span>}
           {id === "social" && <span aria-hidden="true" className="text-meta text-ink-2">Followers, likes & views</span>}
-          {state && state !== "buy" && <span className="mt-auto text-micro text-ink-3">{SERVICE_STATE_LABEL[state]}</span>}
+          {state && state !== "buy" && <span className="mt-auto inline-block rounded-md bg-cream px-2 py-0.5 text-micro font-medium text-ink-3">{SERVICE_STATE_LABEL[state]}</span>}
         </>;
         const href = shops[id];
         return href ? <Link key={id} prefetch={false} href={href} className={style}>{content}</Link>
@@ -39,12 +39,12 @@ export function ServiceDirectory({ hidden = [], ranked, readiness, choose, brows
       })}
     </div>;
   }
-  return <section className="mt-4 border-t border-line pt-4">
-    <h2 className="font-semibold text-ink">Featured services</h2>
-    <p className="mt-1 text-meta text-ink-3">Choose a service to load current listings.</p>
+  return <section className="mt-5 border-t border-lav-200/70 pt-5">
+    <h2 className="text-[1rem] font-bold text-ink">Featured services</h2>
+    <p className="mt-0.5 text-meta text-ink-3">Choose a service to load current listings.</p>
     {tiles(top)}
-    <h2 className="mt-5 font-semibold text-ink">More services</h2>
+    <h2 className="mt-6 text-[1rem] font-bold text-ink">More services</h2>
     {tiles(SERVICE_IDS.filter(id => visible(id) && !top.includes(id)))}
-    <button type="button" className="btn btn-ghost mt-4 w-full" onClick={browse}>Browse and search all listings</button>
+    <button type="button" className="btn btn-ghost mt-5 w-full font-bold shadow-xs hover:border-lav-300" onClick={browse}>Browse and search all listings</button>
   </section>;
 }

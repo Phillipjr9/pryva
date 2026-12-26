@@ -260,6 +260,21 @@ const planCategories: Partial<Record<Plan["service"], ExplorerCategory>> = {
   // supplierItemsForCountry instead, already categorised as "email".
 };
 
+function planSearchTerms(plan: Plan): string | undefined {
+  if (plan.service !== "numbers") return undefined;
+  const terms: string[] = [];
+  if (plan.slug.startsWith("rent-")) {
+    terms.push("rental", "rent", "rentals", "dedicated", "long-term", "long term", "monthly", "weekly", "quarterly", "reusable", "incoming sms", "private line", "renewable");
+    if (plan.duration) terms.push(plan.duration.toLowerCase());
+    if (plan.planLabel) terms.push(plan.planLabel.toLowerCase());
+  } else if (plan.slug === "vn-otp-5") {
+    terms.push("bundle", "pack", "packs", "multi-use", "5 verifications", "multiple codes", "bulk", "multi country");
+  } else if (plan.slug.startsWith("vn-")) {
+    terms.push("single use", "single-use", "verification", "sms", "otp", "one-time", "temporary", "code", "non-voip", "instant", "disposable", "carrier line");
+  }
+  return terms.join(" ");
+}
+
 function planItems(country: ExplorerCountry): ExplorerItem[] {
   return plans.flatMap((plan): ExplorerItem[] => {
     const category = planCategories[plan.service];
@@ -280,6 +295,7 @@ function planItems(country: ExplorerCountry): ExplorerItem[] {
       name: plan.name,
       description: plan.duration || plan.planLabel,
       tag: categoryTag,
+      searchTerms: planSearchTerms(plan),
       artwork: { kind: "service", name: plan.service as "numbers" | "esim" | "proxies" | "email-otp" },
       source: "catalog",
       coverage,
@@ -396,7 +412,7 @@ export function filterExplorerItems(items: ExplorerItem[], category: ExplorerFil
     if (category !== "all" && (item.allOnly || item.category !== category)) return false;
     if (tag !== "all" && item.tag !== tag) return false;
     if (!query) return true;
-    const categoryLabel = item.crossCategorySearch ? "" : categoryById.get(item.category)?.label ?? "";
+    const categoryLabel = item.crossCategorySearch || category !== "all" ? "" : categoryById.get(item.category)?.label ?? "";
     return [item.name, item.description, item.tag, item.platform ?? "", item.detail ?? "", item.searchTerms ?? "", categoryLabel]
       .some((value) => typeof value === "string" && value.toLocaleLowerCase().includes(query));
   });
