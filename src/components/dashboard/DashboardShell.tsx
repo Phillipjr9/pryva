@@ -265,8 +265,8 @@ export function DashboardShell({
         onClick={() => setOpen(false)}
         className={`flex items-center gap-2.5 rounded-xl px-3 py-2 text-[0.8125rem] font-medium transition-all ${
           active
-            ? "border border-lav-200/70 bg-gradient-to-r from-lav-100 to-lav-50/80 font-bold text-lav-900 shadow-xs"
-            : "text-ink-2 hover:bg-white hover:text-ink hover:shadow-xs"
+            ? "border border-lav-200/70 bg-gradient-to-r from-lav-100 to-lav-50/80 font-bold text-lav-900 shadow-xs dark:border-lav-400/30 dark:bg-gradient-to-r dark:from-lav-700/40 dark:to-lav-800/30 dark:text-lav-200"
+            : "text-ink-2 hover:bg-white hover:text-ink hover:shadow-xs dark:hover:bg-lav-50/40 dark:hover:text-ink"
         }`}
       >
         <NavIcon name={item.nav} />
@@ -370,7 +370,7 @@ export function DashboardShell({
 
   return (
     <div className="relative min-h-screen bg-cream">
-      <div className="pointer-events-none fixed inset-0 -z-10 overflow-clip">
+      <div className="pointer-events-none fixed inset-0 -z-10 overflow-clip opacity-100 dark:opacity-25">
         <div className="absolute left-[10%] top-[-14rem] h-[38rem] w-[54rem] rounded-full bg-gradient-to-br from-lav-300/40 via-lav-200/30 to-purple-200/20 blur-[130px]" />
         <div className="absolute right-[-8rem] top-[18%] h-[34rem] w-[44rem] rounded-full bg-gradient-to-bl from-peach/50 via-lav-100/35 to-mint/30 blur-[140px]" />
         <div className="absolute left-[-10rem] top-[48%] h-[32rem] w-[40rem] rounded-full bg-gradient-to-tr from-lav-200/30 via-peach/25 to-transparent blur-[140px]" />
@@ -378,14 +378,14 @@ export function DashboardShell({
       </div>
 
       <div className="shell flex min-h-screen gap-6 py-4 lg:py-5">
-        <aside className="sticky top-5 hidden h-[calc(100vh-2.5rem)] w-[248px] shrink-0 rounded-[1.75rem] border border-lav-200/80 bg-white/95 p-4 shadow-[0_4px_24px_-6px_rgba(41,34,58,0.06)] backdrop-blur-xl lg:block">
+        <aside className="sticky top-5 hidden h-[calc(100vh-2.5rem)] w-[248px] shrink-0 rounded-[1.75rem] border border-line bg-white/95 dark:bg-[#140f22]/95 p-4 shadow-[0_4px_24px_-6px_rgba(41,34,58,0.06)] dark:shadow-[0_8px_32px_rgba(0,0,0,0.6)] backdrop-blur-xl lg:block">
           {sidebar(false)}
         </aside>
 
         <div className="min-w-0 flex-1">
           {/* Match the public mobile header: brand on the left, compact actions
               on the right. Wallet and services remain in the bottom navigation. */}
-          <div data-dashboard-header className="relative z-[55] mb-4 flex min-h-[66px] items-center justify-between gap-2 lg:mb-5 lg:min-h-0 lg:rounded-[1.25rem] lg:border lg:border-lav-200/70 lg:bg-white/90 lg:px-5 lg:py-3 lg:shadow-[0_2px_12px_-4px_rgba(41,34,58,0.04)] lg:backdrop-blur-xl">
+          <div data-dashboard-header className="relative z-[55] mb-4 flex min-h-[66px] items-center justify-between gap-2 lg:mb-5 lg:min-h-0 lg:rounded-[1.25rem] lg:border lg:border-line lg:bg-white/90 dark:lg:bg-[#140f22]/90 lg:px-5 lg:py-3 lg:shadow-[0_2px_12px_-4px_rgba(41,34,58,0.04)] dark:lg:shadow-[0_4px_20px_rgba(0,0,0,0.5)] lg:backdrop-blur-xl">
             <div className="lg:hidden">
               <BrandLockup size="sm" prefetch={false} />
             </div>
@@ -453,7 +453,7 @@ export function DashboardShell({
             aria-modal="true"
             aria-label="Dashboard menu"
             tabIndex={-1}
-            className="absolute inset-y-0 left-0 w-[86%] max-w-[300px] overflow-y-auto rounded-r-[1.5rem] border-r border-line bg-[#fffdfa] p-4 shadow-[var(--shadow-float)]"
+            className="absolute inset-y-0 left-0 w-[86%] max-w-[300px] overflow-y-auto rounded-r-[1.5rem] border-r border-line bg-white dark:bg-[#140f22] p-4 shadow-[var(--shadow-float)]"
           >
             {sidebar(true)}
           </div>
@@ -464,7 +464,7 @@ export function DashboardShell({
       <nav
         aria-label="Dashboard sections"
         data-dashboard-bottom-nav
-        className="fixed inset-x-3 bottom-3 z-50 mx-auto max-w-[420px] rounded-[2rem] border border-white/60 bg-white/70 p-1.5 shadow-[0_16px_36px_-8px_rgba(41,34,58,0.2),0_4px_16px_-2px_rgba(79,59,131,0.1)] backdrop-blur-2xl transition-all duration-300 lg:hidden"
+        className="fixed inset-x-3 bottom-3 z-50 mx-auto max-w-[420px] rounded-[2rem] border border-white/60 dark:border-line bg-white/70 dark:bg-[#140f22]/90 p-1.5 shadow-[0_16px_36px_-8px_rgba(41,34,58,0.2),0_4px_16px_-2px_rgba(79,59,131,0.1)] dark:shadow-[0_16px_40px_rgba(0,0,0,0.7)] backdrop-blur-2xl transition-all duration-300 lg:hidden"
       >
         <div className="relative flex items-center justify-between">
           {/* Moving selection slider capsule */}

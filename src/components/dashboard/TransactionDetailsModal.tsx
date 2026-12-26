@@ -162,7 +162,7 @@ export function TransactionDetailsModal({
         aria-modal="true"
         aria-labelledby={titleId}
         tabIndex={-1}
-        className="relative w-full max-w-lg rounded-[1.75rem] border border-lav-200/90 bg-white p-5 sm:p-7 shadow-2xl focus:outline-none max-h-[92dvh] overflow-y-auto"
+        className="relative w-full max-w-lg rounded-[1.75rem] border border-lav-200/90 dark:border-line bg-white dark:bg-[#140f22] p-5 sm:p-7 shadow-2xl focus:outline-none max-h-[92dvh] overflow-y-auto"
       >
         {/* Top Header */}
         <div className="flex items-start justify-between gap-3 border-b border-line/70 pb-4">
@@ -200,13 +200,13 @@ export function TransactionDetailsModal({
         </div>
 
         {/* Hero Amount Display */}
-        <div className="my-5 rounded-2xl border border-lav-100 bg-gradient-to-b from-lav-50/40 via-white to-lav-50/20 p-4 sm:p-5 text-center">
+        <div className="my-5 rounded-2xl border border-lav-100 dark:border-line bg-gradient-to-b from-lav-50/40 via-white to-lav-50/20 dark:from-lav-100/40 dark:via-[#181228] dark:to-lav-100/20 p-4 sm:p-5 text-center">
           <span className="text-micro font-bold uppercase tracking-[0.14em] text-ink-3">
             Transaction amount
           </span>
           <p
             className={`mt-1.5 text-2xl sm:text-3xl font-extrabold tabular-nums tracking-tight ${
-              isCredit ? "text-emerald-600" : "text-ink"
+              isCredit ? "text-emerald-600 dark:text-emerald-400" : "text-ink"
             }`}
           >
             {isCredit && sign ? sign : ""}
@@ -219,7 +219,7 @@ export function TransactionDetailsModal({
             >
               {typeLabel}
             </span>
-            <span className="inline-flex items-center rounded-full border border-emerald-200/80 bg-emerald-50 px-2.5 py-0.5 text-micro font-semibold text-emerald-800">
+            <span className="inline-flex items-center rounded-full border border-emerald-200/80 bg-emerald-50 text-emerald-800 px-2.5 py-0.5 text-micro font-semibold">
               Settled
             </span>
           </div>
@@ -227,7 +227,7 @@ export function TransactionDetailsModal({
 
         {/* Breakdown Items List */}
         <div className="space-y-3 text-[0.8125rem]">
-          <div className="rounded-xl border border-line bg-cream/40 p-3.5 space-y-2.5">
+          <div className="rounded-xl border border-line bg-cream/40 dark:bg-lav-50/40 p-3.5 space-y-2.5">
             <div>
               <span className="text-micro font-bold uppercase tracking-[0.1em] text-ink-3">
                 Description
@@ -249,11 +249,11 @@ export function TransactionDetailsModal({
               <button
                 type="button"
                 onClick={copyReference}
-                className="tap-row inline-flex items-center gap-1 rounded-lg border border-lav-200 bg-white px-2.5 py-1 text-micro font-semibold text-lav-700 hover:border-lav-300 hover:bg-lav-50 transition-colors"
+                className="tap-row inline-flex items-center gap-1 rounded-lg border border-lav-200 dark:border-line bg-white dark:bg-[#181228] px-2.5 py-1 text-micro font-semibold text-lav-700 dark:text-lav-300 hover:border-lav-300 hover:bg-lav-50 transition-colors"
               >
                 {copiedRef ? (
                   <>
-                    <Check width={12} height={12} className="text-emerald-600" />
+                    <Check width={12} height={12} className="text-emerald-600 dark:text-emerald-400" />
                     <span>Copied</span>
                   </>
                 ) : (
@@ -265,7 +265,7 @@ export function TransactionDetailsModal({
 
           {/* Ledger Impact Details */}
           <div className="grid grid-cols-2 gap-2">
-            <div className="rounded-xl border border-line bg-cream/30 p-3">
+            <div className="rounded-xl border border-line bg-cream/30 dark:bg-lav-50/30 p-3">
               <span className="text-micro font-bold uppercase tracking-[0.1em] text-ink-3">
                 Estimated before
               </span>
@@ -273,7 +273,7 @@ export function TransactionDetailsModal({
                 {formatNaira(estimatedBalanceBefore)}
               </p>
             </div>
-            <div className="rounded-xl border border-line bg-cream/30 p-3">
+            <div className="rounded-xl border border-line bg-cream/30 dark:bg-lav-50/30 p-3">
               <span className="text-micro font-bold uppercase tracking-[0.1em] text-ink-3">
                 Balance after
               </span>
@@ -284,7 +284,7 @@ export function TransactionDetailsModal({
           </div>
 
           {/* Metadata ID & Timestamps */}
-          <div className="rounded-xl border border-line bg-white p-3 space-y-1.5 text-micro text-ink-3">
+          <div className="rounded-xl border border-line bg-white dark:bg-[#181228] p-3 space-y-1.5 text-micro text-ink-3">
             <div className="flex items-center justify-between gap-2">
               <span>Transaction ID:</span>
               <div className="flex items-center gap-1.5 font-mono">
@@ -294,7 +294,7 @@ export function TransactionDetailsModal({
                 <button
                   type="button"
                   onClick={copyTxId}
-                  className="tap text-lav-700 hover:underline font-semibold"
+                  className="tap text-lav-700 dark:text-lav-300 hover:underline font-semibold"
                 >
                   {copiedId ? "Copied" : "Copy"}
                 </button>
@@ -319,7 +319,7 @@ export function TransactionDetailsModal({
           ) : (
             <Link
               href="/dashboard/support"
-              className="text-micro font-semibold text-lav-700 hover:underline text-center sm:text-left"
+              className="text-micro font-semibold text-lav-700 dark:text-lav-300 hover:underline text-center sm:text-left"
             >
               Need help with this transaction?
             </Link>
@@ -328,7 +328,7 @@ export function TransactionDetailsModal({
           <button
             type="button"
             onClick={onClose}
-            className="btn border border-line bg-white hover:bg-cream/60 !py-2.5 !text-xs font-semibold text-ink justify-center"
+            className="btn border border-line bg-white dark:bg-[#181228] hover:bg-cream/60 dark:hover:bg-lav-50/40 !py-2.5 !text-xs font-semibold text-ink justify-center"
           >
             Close
           </button>
