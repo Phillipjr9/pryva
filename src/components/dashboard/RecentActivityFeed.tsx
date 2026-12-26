@@ -15,6 +15,10 @@ import {
   ShoppingCart,
   Wallet,
 } from "@/components/icons";
+import {
+  TransactionDetailsModal,
+  type TransactionDetails,
+} from "./TransactionDetailsModal";
 
 export interface DashboardOrder {
   id: string | number;
@@ -33,7 +37,8 @@ export interface DashboardOrder {
 
 export interface DashboardTransaction {
   id: string | number;
-  userId: string;
+  userId?: string;
+  orderId?: string | null;
   type: string;
   amount: number;
   balanceAfter: number;
@@ -145,10 +150,12 @@ interface UnifiedActivityItem {
   timestamp: number;
   actionNote?: string | null;
   iconKind: "order" | "topup" | "refund" | "withdrawal" | "transaction";
+  rawTransaction?: DashboardTransaction;
 }
 
 export function RecentActivityFeed({ orders, transactions }: RecentActivityFeedProps) {
   const [activeTab, setActiveTab] = useState<TabKey>("all");
+  const [selectedTx, setSelectedTx] = useState<TransactionDetails | null>(null);
   const tabListId = useId();
 
   // Map orders into feed items
@@ -237,6 +244,7 @@ export function RecentActivityFeed({ orders, transactions }: RecentActivityFeedP
         timestamp: new Date(tx.createdAt).getTime(),
         actionNote: null,
         iconKind,
+        rawTransaction: tx,
       };
     });
   }, [transactions]);
@@ -411,13 +419,8 @@ export function RecentActivityFeed({ orders, transactions }: RecentActivityFeedP
               const isCredit = item.direction === "in";
               const isOrder = item.kind === "order";
 
-              return (
-                <Link
-                  prefetch={false}
-                  key={item.id}
-                  href={item.href}
-                  className="group -mx-2 flex items-center justify-between gap-3 rounded-xl px-2.5 py-3 transition-colors hover:bg-lav-50/50"
-                >
+              const innerContent = (
+                <>
                   {/* Left: Icon + Description */}
                   <div className="flex min-w-0 flex-1 items-center gap-3">
                     <div
@@ -481,12 +484,58 @@ export function RecentActivityFeed({ orders, transactions }: RecentActivityFeedP
                       </span>
                     )}
                   </div>
-                </Link>
+                </>
+              );
+
+              if (isOrder) {
+                return (
+                  <Link
+                    prefetch={false}
+                    key={item.id}
+                    href={item.href}
+                    className="group -mx-2 flex items-center justify-between gap-3 rounded-xl px-2.5 py-3 transition-colors hover:bg-lav-50/50"
+                  >
+                    {innerContent}
+                  </Link>
+                );
+              }
+
+              return (
+                <button
+                  type="button"
+                  key={item.id}
+                  onClick={() => {
+                    if (item.rawTransaction) {
+                      setSelectedTx({
+                        id: item.rawTransaction.id,
+                        userId: item.rawTransaction.userId,
+                        orderId: item.rawTransaction.orderId,
+                        type: item.rawTransaction.type,
+                        amount: item.rawTransaction.amount,
+                        balanceAfter: item.rawTransaction.balanceAfter,
+                        description: item.rawTransaction.description,
+                        reference: item.rawTransaction.reference,
+                        createdAt: item.rawTransaction.createdAt,
+                        direction: item.direction,
+                      });
+                    }
+                  }}
+                  className="group -mx-2 flex w-[calc(100%+1rem)] items-center justify-between gap-3 rounded-xl px-2.5 py-3 text-left transition-colors hover:bg-lav-50/50 cursor-pointer focus-visible:outline-2 focus-visible:outline-lav-600 focus-visible:outline-offset-1"
+                  aria-haspopup="dialog"
+                >
+                  {innerContent}
+                </button>
               );
             })}
           </div>
         )}
       </div>
+
+      {/* Transaction Details Modal */}
+      <TransactionDetailsModal
+        transaction={selectedTx}
+        onClose={() => setSelectedTx(null)}
+      />
     </section>
   );
 }
