@@ -8,6 +8,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 
 import { formatNaira } from "@/lib/services/catalog";
+import { ListingArtwork } from "@/components/dashboard/ListingArtwork";
+import type { ExplorerArtwork } from "@/lib/services/service-explorer";
 
 /** Persist the attempt before sending. A reload or lost response must not
  * silently create a second supplier purchase. */
@@ -18,6 +20,7 @@ type Listing = {
   perThousand: number;
   min: number;
   max: number | null;
+  artwork?: ExplorerArtwork;
 };
 
 type Receipt = { reference: string; amount: number; quantity: number; link: string; replayed: boolean };

@@ -1,8 +1,8 @@
 import { storefrontHidden } from "@/lib/services/storefront";
 import { notFound as missingShop } from "next/navigation";
 import { maintenanceNotice } from "@/components/purchase/MaintenanceNotice";
-import { ServiceIcon } from "@/components/ServiceIcon";
 import { ServiceHeader } from "@/components/ServiceHeader";
+import { ListingArtwork } from "@/components/dashboard/ListingArtwork";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -41,7 +41,12 @@ export default async function BoostPage({ params }: { params: Promise<{ id: stri
 
   return (
     <div className="grid min-w-0 gap-6">
-      <ServiceHeader icon={<ServiceIcon service="social-promotion" size="sm" decorative />} title={listing.name} href="/dashboard/services?category=social" back="Back to social promotion">
+      <ServiceHeader
+        icon={<ListingArtwork artwork={listing.artwork} name={listing.name} />}
+        title={listing.name}
+        href="/dashboard/services?category=social"
+        back="Back to social promotion"
+      >
         {listing.tag}
         {priceFrom !== null && <> · from {formatNaira(priceFrom)}</>}
         {listing.min !== null && listing.max !== null && (
@@ -66,6 +71,7 @@ export default async function BoostPage({ params }: { params: Promise<{ id: stri
             perThousand,
             min,
             max: listing.max,
+            artwork: listing.artwork,
           }}
           walletBalance={user.availableWalletBalance ?? user.walletBalance}
           userId={user.id}

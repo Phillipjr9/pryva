@@ -13,6 +13,8 @@ import { foxreloadQuotes, orders, proxySlots } from "@/db/schema";
 import { eq, and, gt, asc } from "drizzle-orm";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
+import { CountryFlag } from "@/components/CountryFlag";
+import { hasCountryFlag } from "@/lib/platform/countries";
 import { formatNaira } from "@/lib/services/catalog";
 import Link from "next/link";
 
@@ -244,6 +246,7 @@ export default async function OrderDetailsPage({ params }: { params: Promise<{ i
                   <div>
                     <p className="text-[0.8125rem] text-ink-3 mb-1">Region</p>
                     <div className="inline-flex items-center gap-2 text-[0.9375rem] font-medium text-ink">
+                      {hasCountryFlag(order.region) && <CountryFlag region={order.region} size={18} decorative />}
                       <span>{order.region}</span>
                     </div>
                   </div>
