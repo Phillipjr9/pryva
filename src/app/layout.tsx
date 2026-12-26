@@ -1,11 +1,9 @@
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 import { Analytics } from "@vercel/analytics/next";
-// One self-hosted variable font covers Jakarta's full weight range. The browser
-// loads only the character subsets it needs (including latin-ext for ₦).
-import "@fontsource-variable/plus-jakarta-sans";
-import "@fontsource/instrument-serif/400.css";
-import "@fontsource/instrument-serif/400-italic.css";
+// One self-hosted variable font covers every interface weight. The browser loads
+// only the character subsets it needs; Yoruba and Igbo letters are included.
+import "@fontsource-variable/reddit-sans";
 import "./globals.css";
 import { ToastProvider } from "@/components/ui/Toast";
 import { BUILD_ID } from "@/lib/platform/build-id";

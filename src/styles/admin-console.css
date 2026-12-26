@@ -16,7 +16,6 @@
   --pc-warning: #ad6800;
   --pc-danger: #c43d4b;
   --pc-info: #2878bd;
-  --bs-body-font-family: "Plus Jakarta Sans Variable", ui-sans-serif, system-ui, sans-serif;
   --bs-body-font-size: 0.875rem;
   --bs-body-color: var(--pc-text);
   --bs-body-bg: var(--pc-canvas);
@@ -55,6 +54,12 @@
   font-family: var(--bs-body-font-family);
   color-scheme: light;
   isolation: isolate;
+}
+/* AdminLTE sets its font on `[data-bs-theme=light]`, which outranks a bare
+   `.admin-app`, so the font has to be set at the same strength. */
+.admin-app[data-bs-theme] {
+  --bs-font-sans-serif: "Pryva Naira", "Reddit Sans Variable", ui-sans-serif, system-ui, sans-serif;
+  --bs-body-font-family: var(--bs-font-sans-serif);
 }
 .admin-app[data-bs-theme="dark"] {
   --pc-surface: #1e293b;
