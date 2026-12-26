@@ -378,14 +378,14 @@ export function DashboardShell({
       </div>
 
       <div className="shell flex min-h-screen gap-6 py-4 lg:py-5">
-        <aside className="sticky top-5 hidden h-[calc(100vh-2.5rem)] w-[248px] shrink-0 rounded-[1.75rem] border border-line bg-white/95 dark:bg-[#140f22]/95 p-4 shadow-[0_4px_24px_-6px_rgba(41,34,58,0.06)] dark:shadow-[0_8px_32px_rgba(0,0,0,0.6)] backdrop-blur-xl lg:block">
+        <aside className="sticky top-5 hidden h-[calc(100vh-2.5rem)] w-[248px] shrink-0 rounded-[1.75rem] border border-lav-200/80 dark:border-line bg-white/95 dark:bg-[#140f22]/95 p-4 shadow-[0_4px_24px_-6px_rgba(41,34,58,0.06)] dark:shadow-[0_8px_32px_rgba(0,0,0,0.6)] backdrop-blur-xl lg:block">
           {sidebar(false)}
         </aside>
 
         <div className="min-w-0 flex-1">
           {/* Match the public mobile header: brand on the left, compact actions
               on the right. Wallet and services remain in the bottom navigation. */}
-          <div data-dashboard-header className="relative z-[55] mb-4 flex min-h-[66px] items-center justify-between gap-2 lg:mb-5 lg:min-h-0 lg:rounded-[1.25rem] lg:border lg:border-line lg:bg-white/90 dark:lg:bg-[#140f22]/90 lg:px-5 lg:py-3 lg:shadow-[0_2px_12px_-4px_rgba(41,34,58,0.04)] dark:lg:shadow-[0_4px_20px_rgba(0,0,0,0.5)] lg:backdrop-blur-xl">
+          <div data-dashboard-header className="relative z-[55] mb-4 flex min-h-[66px] items-center justify-between gap-2 lg:mb-5 lg:min-h-0 lg:rounded-[1.25rem] lg:border lg:border-lav-200/70 dark:lg:border-line lg:bg-white/90 dark:lg:bg-[#140f22]/90 lg:px-5 lg:py-3 lg:shadow-[0_2px_12px_-4px_rgba(41,34,58,0.04)] dark:lg:shadow-[0_4px_20px_rgba(0,0,0,0.5)] lg:backdrop-blur-xl">
             <div className="lg:hidden">
               <BrandLockup size="sm" prefetch={false} />
             </div>

@@ -1,5 +1,7 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *, .dark, .dark *));
+
 /* FontTools subset of Fontsource Plus Jakarta Sans latin-ext (OFL).
    Keep the full extended face available for names, not every naira price. */
 @font-face {
