@@ -133,7 +133,7 @@ export default async function SupportPage() {
         <div className="grid gap-4">
           <LiveHumanSupportCard />
 
-          <div className="rounded-[1.5rem] border border-lav-200 bg-gradient-to-br from-lav-50 to-white p-5">
+          <div className="rounded-[1.5rem] border border-lav-200 dark:border-line bg-gradient-to-br from-lav-50 to-white dark:from-lav-900/30 dark:to-lav-950/20 p-5">
             <div className="flex items-center gap-2">
 
               <p className="text-[0.875rem] font-semibold text-ink">What the assistant can do on its own</p>

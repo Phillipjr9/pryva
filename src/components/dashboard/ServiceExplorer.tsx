@@ -682,7 +682,7 @@ export function ServiceExplorer({
       {phone || shop ? (
         <button type="button" className="tap w-fit text-meta font-semibold text-lav-700" onClick={() => chooseCategory("all")}>← All services</button>
       ) : (
-      <section aria-labelledby="categories-title" className="rounded-[1.75rem] border border-lav-200/80 bg-gradient-to-b from-white via-[#fffdfa] to-lav-50/20 p-5 shadow-[0_4px_24px_-6px_rgba(79,59,131,0.06)] sm:p-6">
+      <section aria-labelledby="categories-title" className="rounded-[1.75rem] border border-lav-200/80 dark:border-line bg-gradient-to-b from-white via-[#fffdfa] to-lav-50/20 dark:from-[#140f22] dark:via-[#140f22] dark:to-lav-950/20 p-5 shadow-[0_4px_24px_-6px_rgba(79,59,131,0.06)] sm:p-6">
         <div className="grid items-start gap-3 md:grid-cols-2">
           <div className="min-w-0">
             <h2 id="categories-title" className={selectedCategory ? "sr-only" : "font-semibold text-ink"}>Choose a service</h2>

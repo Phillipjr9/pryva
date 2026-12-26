@@ -20,7 +20,7 @@ function MonogramTile({ name, size = 36 }: { name: string; size?: number }) {
   return (
     <span
       aria-hidden="true"
-      className="inline-flex shrink-0 items-center justify-center overflow-hidden rounded-xl border border-lav-200/80 bg-gradient-to-br from-lav-100 via-lav-50 to-white text-lav-800 shadow-xs ring-1 ring-lav-100/50"
+      className="inline-flex shrink-0 items-center justify-center overflow-hidden rounded-xl border border-lav-200/80 dark:border-line bg-gradient-to-br from-lav-100 via-lav-50 to-white dark:from-lav-900/40 dark:via-lav-800/30 dark:to-lav-950/20 text-lav-800 dark:text-lav-200 shadow-xs ring-1 ring-lav-100/50 dark:ring-lav-800/30"
       style={{ width: size, height: size, fontSize: Math.round(size * 0.44), fontWeight: 700, lineHeight: 1 }}
     >
       {letter}
@@ -55,7 +55,7 @@ export function ListingArtwork({ artwork, name }: { artwork: ExplorerArtwork; na
       ? `https://www.google.com/s2/favicons?domain=${encodeURIComponent(artwork.domain)}&sz=64` : null;
   if (!src || src === failedSrc) return <MonogramTile name={name} />;
   return (
-    <span aria-hidden="true" className="inline-flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-lav-200/80 bg-white p-1.5 shadow-xs ring-1 ring-lav-100/50">
+    <span aria-hidden="true" className="inline-flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-lav-200/80 dark:border-line bg-white dark:bg-[#181228] p-1.5 shadow-xs ring-1 ring-lav-100/50 dark:ring-lav-800/30">
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src={src} alt="" width={36} height={36} loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={() => setFailedSrc(src)} className="h-full w-full object-contain" />
     </span>

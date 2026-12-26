@@ -68,7 +68,7 @@ export function ReferralProgram({ code, link, earned, invited, pending, percent,
 
   return (
     <div className="grid gap-4">
-      <section className="rounded-[1.5rem] border border-lav-200 bg-gradient-to-br from-lav-50 to-white p-5">
+      <section className="rounded-[1.5rem] border border-lav-200 dark:border-line bg-gradient-to-br from-lav-50 to-white dark:from-lav-900/30 dark:to-lav-950/20 p-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h2 className="flex items-center gap-2 text-[1rem] font-semibold text-ink">

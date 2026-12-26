@@ -217,7 +217,7 @@ export default async function DashboardOverviewPage() {
 
 
       <div className="grid min-w-0 grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,0.75fr)]">
-        <section aria-labelledby="select-service-title" className="rounded-[1.75rem] border border-lav-200/80 bg-gradient-to-b from-white via-[#fffdfa] to-lav-50/20 p-4 shadow-[0_4px_24px_-6px_rgba(79,59,131,0.06)] sm:p-5 lg:order-2">
+        <section aria-labelledby="select-service-title" className="rounded-[1.75rem] border border-lav-200/80 dark:border-line bg-gradient-to-b from-white via-[#fffdfa] to-lav-50/20 dark:from-[#140f22] dark:via-[#140f22] dark:to-lav-950/20 p-4 shadow-[0_4px_24px_-6px_rgba(79,59,131,0.06)] sm:p-5 lg:order-2">
           <h2 id="select-service-title" className="sr-only">Select a service</h2>
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0">
@@ -233,13 +233,13 @@ export default async function DashboardOverviewPage() {
           </div>
           {!hidden.includes("verification") && <Link prefetch={false}
             href={otpShortcut.href}
-            className="group mt-3 flex min-h-[76px] min-w-0 items-center gap-3 rounded-2xl border border-lav-200/80 bg-gradient-to-br from-lav-50 to-white p-3.5 shadow-xs transition-all hover:-translate-y-0.5 hover:border-lav-400 hover:shadow-soft focus:outline-none focus-visible:ring-2 focus-visible:ring-lav-500"
+            className="group mt-3 flex min-h-[76px] min-w-0 items-center gap-3 rounded-2xl border border-lav-200/80 dark:border-line bg-gradient-to-br from-lav-50 to-white dark:from-lav-900/30 dark:to-lav-950/20 p-3.5 shadow-xs transition-all hover:-translate-y-0.5 hover:border-lav-400 hover:shadow-soft focus:outline-none focus-visible:ring-2 focus-visible:ring-lav-500"
           >
             <ServiceGlyph service="app-verification" size="sm" decorative />
             <span className="min-w-0 flex-1">
               <span className="block break-words text-[0.8125rem] sm:text-sm font-bold leading-snug text-ink group-hover:text-lav-700">{otpShortcut.label}</span>
               <span className="mt-0.5 block text-micro leading-snug text-ink-3">Get a one-time code to verify your account.</span>
-              {readiness.get("verification")?.state !== "buy" && <span className="mt-1.5 inline-flex items-center gap-1.5 rounded-full bg-cream px-2 py-0.5 text-micro font-semibold text-ink-2">
+              {readiness.get("verification")?.state !== "buy" && <span className="mt-1.5 inline-flex items-center gap-1.5 rounded-full bg-cream dark:bg-lav-100/30 px-2 py-0.5 text-micro font-semibold text-ink-2">
                 {SERVICE_STATE_LABEL[readiness.get("verification")?.state ?? "unavailable"]}
               </span>}
             </span>
@@ -247,13 +247,13 @@ export default async function DashboardOverviewPage() {
           </Link>}
           {!hidden.includes("accounts") && <Link prefetch={false}
             href={accountShortcut.href}
-            className="group mt-3 flex min-h-[76px] min-w-0 items-center gap-3 rounded-2xl border border-lav-200/80 bg-white p-3.5 shadow-xs transition-all hover:-translate-y-0.5 hover:border-lav-400 hover:shadow-soft focus:outline-none focus-visible:ring-2 focus-visible:ring-lav-500"
+            className="group mt-3 flex min-h-[76px] min-w-0 items-center gap-3 rounded-2xl border border-lav-200/80 dark:border-line bg-white dark:bg-[#181228] p-3.5 shadow-xs transition-all hover:-translate-y-0.5 hover:border-lav-400 hover:shadow-soft focus:outline-none focus-visible:ring-2 focus-visible:ring-lav-500"
           >
             <ServiceGlyph service="accounts" size="sm" decorative />
             <span className="min-w-0 flex-1">
               <span className="block break-words text-[0.8125rem] sm:text-sm font-bold leading-snug text-ink group-hover:text-lav-700">{accountShortcut.label}</span>
               <span className="mt-0.5 block text-micro leading-snug text-ink-3">Buy social or email accounts · separate from the free inbox</span>
-              {accountState !== "buy" && <span className="mt-1.5 inline-flex items-center gap-1.5 rounded-full bg-cream px-2 py-0.5 text-micro font-semibold text-ink-2">
+              {accountState !== "buy" && <span className="mt-1.5 inline-flex items-center gap-1.5 rounded-full bg-cream dark:bg-lav-100/30 px-2 py-0.5 text-micro font-semibold text-ink-2">
                 {SERVICE_STATE_LABEL[accountState]}
               </span>}
             </span>
@@ -261,14 +261,14 @@ export default async function DashboardOverviewPage() {
           </Link>}
           {!hidden.includes("verification") && <form action="/dashboard/services" role="search" aria-label="Find an OTP app" className="mt-4">
             <input type="hidden" name="category" value="verification" />
-            <div className="flex items-center rounded-2xl border border-lav-200/90 bg-white pl-3.5 shadow-xs transition-all focus-within:border-lav-400 focus-within:ring-4 focus-within:ring-lav-200/50">
+            <div className="flex items-center rounded-2xl border border-lav-200/90 dark:border-line bg-white dark:bg-[#181228] pl-3.5 shadow-xs transition-all focus-within:border-lav-400 focus-within:ring-4 focus-within:ring-lav-200/50">
               <input type="search" name="app" maxLength={128} aria-label="Search OTP apps" placeholder="Search OTP apps" className="min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-[0.8125rem] sm:placeholder:text-sm" />
-              <button aria-label="Search" className="grid size-11 place-items-center rounded-xl text-lav-700 hover:bg-lav-50"><Search width={18} height={18} aria-hidden="true" /></button>
+              <button aria-label="Search" className="grid size-11 place-items-center rounded-xl text-lav-700 hover:bg-lav-50 dark:hover:bg-lav-800/30"><Search width={18} height={18} aria-hidden="true" /></button>
             </div>
             <div className="mt-2.5 grid grid-cols-4 gap-1.5">
               {([['WhatsApp', 'whatsapp'], ['Facebook', 'facebook'], ['Telegram', 'telegram'], ['Gmail', 'gmail']] as const).map(([name, brand]) => (
                 <Link prefetch={false} key={brand} aria-label={`Find ${name} OTP`} href={`/dashboard/services?category=verification&app=${name}`}
-                  className="flex min-h-11 flex-col items-center justify-center gap-1 rounded-xl border border-lav-100/60 bg-white/80 py-2 text-xs font-semibold text-ink-2 shadow-xs transition-all hover:border-lav-300 hover:bg-lav-50">
+                  className="flex min-h-11 flex-col items-center justify-center gap-1 rounded-xl border border-lav-100/60 dark:border-line bg-white/80 dark:bg-lav-800/20 py-2 text-xs font-semibold text-ink-2 dark:text-ink shadow-xs transition-all hover:border-lav-300 hover:bg-lav-50 dark:hover:bg-lav-800/40">
                   <BrandIcon brand={brand} size={26} decorative /><span className="max-[360px]:sr-only">{name}</span>
                 </Link>
               ))}
@@ -278,7 +278,7 @@ export default async function DashboardOverviewPage() {
           <div className="mt-3.5 grid grid-cols-2 gap-2 sm:grid-cols-2 sm:gap-2.5 lg:grid-cols-1">
             {serviceTiles.slice(0, 4).map(renderServiceTile)}
           </div>
-          <details className="mt-3.5 rounded-2xl border border-lav-200/70 bg-cream/30 p-3">
+          <details className="mt-3.5 rounded-2xl border border-lav-200/70 dark:border-line bg-cream/30 dark:bg-lav-50/20 p-3">
             <summary className="cursor-pointer text-meta font-bold text-lav-700">More services</summary>
             <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-2 sm:gap-2.5 lg:grid-cols-1">
               {serviceTiles.slice(4).map(renderServiceTile)}
@@ -294,7 +294,7 @@ export default async function DashboardOverviewPage() {
       <LoyaltyProgress progress={loyalty} />
 
       {/* Support & quick assistance */}
-      <section className="grid gap-3.5 rounded-[1.75rem] border border-lav-200/80 bg-gradient-to-br from-lav-50/60 via-white to-cream/40 p-5 sm:p-6 shadow-xs">
+      <section className="grid gap-3.5 rounded-[1.75rem] border border-lav-200/80 dark:border-line bg-gradient-to-br from-lav-50/60 via-white to-cream/40 dark:from-[#140f22] dark:via-[#140f22] dark:to-lav-950/20 p-5 sm:p-6 shadow-xs">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="text-[0.9375rem] sm:text-base font-bold text-ink">Need help with an order or transaction?</h2>
@@ -314,7 +314,7 @@ export default async function DashboardOverviewPage() {
           <Link
             prefetch={false}
             href="/dashboard/orders"
-            className="flex items-center justify-between rounded-xl border border-lav-100 bg-white/90 p-3 text-meta font-semibold text-ink-2 shadow-xs transition-all hover:border-lav-300 hover:text-lav-700"
+            className="flex items-center justify-between rounded-xl border border-lav-100 dark:border-line bg-white/90 dark:bg-[#181228] p-3 text-meta font-semibold text-ink-2 dark:text-ink shadow-xs transition-all hover:border-lav-300 hover:text-lav-700 dark:hover:text-lav-300"
           >
             <span>Find an order code</span>
             <span aria-hidden="true" className="text-lav-700">→</span>
@@ -322,7 +322,7 @@ export default async function DashboardOverviewPage() {
           <Link
             prefetch={false}
             href="/dashboard/wallet"
-            className="flex items-center justify-between rounded-xl border border-lav-100 bg-white/90 p-3 text-meta font-semibold text-ink-2 shadow-xs transition-all hover:border-lav-300 hover:text-lav-700"
+            className="flex items-center justify-between rounded-xl border border-lav-100 dark:border-line bg-white/90 dark:bg-[#181228] p-3 text-meta font-semibold text-ink-2 dark:text-ink shadow-xs transition-all hover:border-lav-300 hover:text-lav-700 dark:hover:text-lav-300"
           >
             <span>View wallet statement</span>
             <span aria-hidden="true" className="text-lav-700">→</span>
@@ -330,7 +330,7 @@ export default async function DashboardOverviewPage() {
           <Link
             prefetch={false}
             href="/dashboard/support"
-            className="flex items-center justify-between rounded-xl border border-lav-100 bg-white/90 p-3 text-meta font-semibold text-ink-2 shadow-xs transition-all hover:border-lav-300 hover:text-lav-700"
+            className="flex items-center justify-between rounded-xl border border-lav-100 dark:border-line bg-white/90 dark:bg-[#181228] p-3 text-meta font-semibold text-ink-2 dark:text-ink shadow-xs transition-all hover:border-lav-300 hover:text-lav-700 dark:hover:text-lav-300"
           >
             <span>Open a support ticket</span>
             <span aria-hidden="true" className="text-lav-700">→</span>

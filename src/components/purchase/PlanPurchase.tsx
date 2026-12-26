@@ -237,8 +237,8 @@ export function PlanPurchase({ groups, signedIn, userId, walletBalance, nextPath
                   aria-pressed={isSelected}
                   className={`group relative flex flex-col rounded-2xl border p-3.5 text-left transition-all duration-300 sm:rounded-3xl sm:p-5 ${
                     isSelected
-                      ? "border-lav-400 bg-gradient-to-b from-white via-white to-lav-50/40 shadow-[var(--shadow-card)] ring-2 ring-lav-300/80 -translate-y-0.5"
-                      : "border-lav-200/80 bg-white/80 hover:-translate-y-0.5 hover:border-lav-300 hover:bg-white hover:shadow-soft"
+                      ? "border-lav-400 bg-gradient-to-b from-white via-white to-lav-50/40 dark:from-[#181228] dark:via-[#181228] dark:to-lav-900/30 dark:ring-lav-500/40 shadow-[var(--shadow-card)] ring-2 ring-lav-300/80 -translate-y-0.5"
+                      : "border-lav-200/80 dark:border-line bg-white/80 dark:bg-[#140f22] hover:-translate-y-0.5 hover:border-lav-300 hover:bg-white hover:shadow-soft"
                   }`}
                 >
                   <div className="flex items-start justify-between gap-3">
@@ -307,7 +307,7 @@ export function PlanPurchase({ groups, signedIn, userId, walletBalance, nextPath
             })}
           </div>
 
-          <div className="mt-6 flex flex-col gap-4 rounded-3xl border border-line bg-gradient-to-br from-white to-lav-50/70 p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6">
+          <div className="mt-6 flex flex-col gap-4 rounded-3xl border border-line bg-gradient-to-br from-white to-lav-50/70 dark:from-[#140f22] dark:to-lav-950/30 p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6">
             <div className="flex items-start gap-3.5">
               {(selected?.artwork || artwork) && (
                 <div className="hidden shrink-0 sm:block">

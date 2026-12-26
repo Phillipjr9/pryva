@@ -129,7 +129,7 @@ function GlyphTile({
       aria-label={decorative ? undefined : label}
       aria-hidden={decorative ? true : undefined}
       title={decorative ? undefined : label}
-      className={`inline-flex shrink-0 items-center justify-center rounded-xl border border-lav-200/80 bg-gradient-to-br from-lav-100 via-lav-50 to-white text-lav-800 shadow-xs ring-1 ring-lav-100/50 ${className}`}
+      className={`inline-flex shrink-0 items-center justify-center rounded-xl border border-lav-200/80 dark:border-line bg-gradient-to-br from-lav-100 via-lav-50 to-white dark:from-lav-900/40 dark:via-lav-800/30 dark:to-lav-950/20 text-lav-800 dark:text-lav-200 shadow-xs ring-1 ring-lav-100/50 dark:ring-lav-800/30 ${className}`}
       style={{ width: pixelSize, height: pixelSize }}
     >
       <Icon width={Math.round(pixelSize * 0.58)} height={Math.round(pixelSize * 0.58)} />
@@ -161,7 +161,7 @@ export function ServiceGlyph({ service, size = "md", className = "", decorative 
         aria-label={decorative ? undefined : altText}
         aria-hidden={decorative ? true : undefined}
         title={decorative ? undefined : altText}
-        className={`inline-flex shrink-0 items-center justify-center rounded-xl border border-lav-200/80 bg-gradient-to-br from-lav-100 via-lav-50 to-white text-lav-800 shadow-xs ring-1 ring-lav-100/50 ${className}`}
+        className={`inline-flex shrink-0 items-center justify-center rounded-xl border border-lav-200/80 dark:border-line bg-gradient-to-br from-lav-100 via-lav-50 to-white dark:from-lav-900/40 dark:via-lav-800/30 dark:to-lav-950/20 text-lav-800 dark:text-lav-200 shadow-xs ring-1 ring-lav-100/50 dark:ring-lav-800/30 ${className}`}
         style={{ width: pixelSize, height: pixelSize }}
       >
         <svg viewBox="0 0 24 24" width={Math.round(pixelSize * 0.58)} height={Math.round(pixelSize * 0.58)} aria-hidden="true">
