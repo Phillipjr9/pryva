@@ -385,3 +385,22 @@ it("includes off-shelf VPN and productivity subscriptions without importing gami
   expect(await screen.findByRole("heading", { name: "Google One 2TB" })).toBeTruthy();
   expect(screen.queryByRole("heading", { name: "PUBG Premium currency pack" })).toBeNull();
 });
+
+it("renders destination country selection across topups, games and other regional digital categories", async () => {
+  vi.stubGlobal("fetch", vi.fn(async () => {
+    return response({ ok: true, items: [], nextCursor: null });
+  }));
+  const { unmount } = render(<ServiceExplorer initialCountry="ng" initialCategory="topups" topCategories={[]} />);
+  const select = screen.getByRole("combobox", { name: "Country of service" });
+  expect(select).toBeTruthy();
+  fireEvent.change(select, { target: { value: "us" } });
+  expect(select).toHaveProperty("value", "us");
+  unmount();
+
+  render(<ServiceExplorer initialCountry="ng" initialCategory="games" topCategories={[]} />);
+  const gamesSelect = screen.getByRole("combobox", { name: "Country of service" });
+  expect(gamesSelect).toBeTruthy();
+  fireEvent.change(gamesSelect, { target: { value: "gb" } });
+  expect(gamesSelect).toHaveProperty("value", "gb");
+});
+
