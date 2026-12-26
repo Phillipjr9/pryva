@@ -1,6 +1,7 @@
 import { CATALOG_PRICES } from "@/lib/services/prices.generated";
 import { missingPriceError } from "@/lib/services/pricing-diagnostics";
 import type { OrderServiceTag } from "@/lib/services/registry";
+import type { ExplorerArtwork } from "@/lib/services/service-explorer";
 
 /**
  * The price-book vocabulary: the keys in data/cost-sheet.json and the catalogue
@@ -41,6 +42,8 @@ export type Plan = {
   badge?: string;
   highlight?: string;
   features: string[];
+  stock?: number | null;
+  artwork?: ExplorerArtwork;
 };
 
 export type Service = {

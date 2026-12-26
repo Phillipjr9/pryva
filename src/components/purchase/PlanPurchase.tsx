@@ -10,9 +10,11 @@ import { orderGuide, type GuideKey } from "@/lib/services/default-instructions";
 import { formatNaira, type Plan } from "@/lib/services/catalog";
 
 import { CountryFlag } from "@/components/CountryFlag";
+import { ListingArtwork } from "@/components/dashboard/ListingArtwork";
 import { hasCountryFlag } from "@/lib/platform/countries";
 import { PaymentLoading } from "@/components/ui/PaymentLoading";
 import { UnitsStatus } from "@/components/dashboard/UnitsStatus";
+import type { ExplorerArtwork } from "@/lib/services/service-explorer";
 
 type Group = { label: string; plans: Plan[] };
 
@@ -26,6 +28,7 @@ type Props = {
   unavailableSlugs?: string[];
   /** Customer dashboard presents labels rather than icons. */
   textOnly?: boolean;
+  artwork?: ExplorerArtwork;
 };
 
 /**
@@ -43,7 +46,7 @@ function newRequestId(): string {
   return `${hex(8)}-${hex(4)}-4${hex(3)}-${variant}${hex(3)}-${hex(12)}`;
 }
 
-export function PlanPurchase({ groups, signedIn, userId, walletBalance, nextPath, otpOfferId, unavailableSlugs = [], textOnly = false }: Props) {
+export function PlanPurchase({ groups, signedIn, userId, walletBalance, nextPath, otpOfferId, unavailableSlugs = [], textOnly = false, artwork }: Props) {
   const router = useRouter();
   const [tab, setTab] = useState(0);
   const plans = useMemo(() => groups[tab]?.plans ?? [], [groups, tab]);
@@ -238,15 +241,22 @@ export function PlanPurchase({ groups, signedIn, userId, walletBalance, nextPath
                       : "border-lav-200/80 bg-white/80 hover:-translate-y-0.5 hover:border-lav-300 hover:bg-white hover:shadow-soft"
                   }`}
                 >
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <span className="flex items-center gap-2 text-[0.9375rem] font-semibold text-ink">
-                        {!textOnly && hasCountryFlag(plan.region) && (
-                          <CountryFlag region={plan.region} size={20} decorative />
-                        )}
-                        {plan.name}
-                      </span>
-                      <span className="mt-1 block text-meta text-ink-3">{plan.planLabel}</span>
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex items-start gap-3">
+                      {(plan.artwork || artwork) && (
+                        <div className="shrink-0">
+                          <ListingArtwork artwork={plan.artwork ?? artwork!} name={plan.name} />
+                        </div>
+                      )}
+                      <div>
+                        <span className="flex items-center gap-1.5 text-[0.9375rem] font-semibold text-ink">
+                          {!textOnly && hasCountryFlag(plan.region) && (
+                            <CountryFlag region={plan.region} size={18} decorative />
+                          )}
+                          {plan.name}
+                        </span>
+                        <span className="mt-0.5 block text-meta text-ink-3">{plan.planLabel}</span>
+                      </div>
                     </div>
                     {textOnly ? (isSelected && <span className="shrink-0 text-micro font-semibold text-lav-700">Selected</span>) : <span
                       className={`mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full border transition-colors ${
@@ -270,7 +280,7 @@ export function PlanPurchase({ groups, signedIn, userId, walletBalance, nextPath
                     )}
                   </div>
                   <span className="mt-1.5 text-meta text-ink-3">{plan.duration}</span>
-                  <span className="mt-2 block w-full sm:mt-3"><UnitsStatus /></span>
+                  <span className="mt-2 block w-full sm:mt-3"><UnitsStatus stock={plan.stock} /></span>
 
                   <ul className="mt-2.5 space-y-1 sm:mt-4 sm:space-y-1.5">
                     {/* Past the first two, the list is a detail: on a phone it is
@@ -298,23 +308,30 @@ export function PlanPurchase({ groups, signedIn, userId, walletBalance, nextPath
           </div>
 
           <div className="mt-6 flex flex-col gap-4 rounded-3xl border border-line bg-gradient-to-br from-white to-lav-50/70 p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6">
-            <div>
-              <p className="text-meta font-semibold uppercase tracking-[0.16em] text-ink-3">
-                Your selection
-              </p>
-              <p className="mt-1 text-[0.9375rem] font-semibold text-ink">
-                {selected ? `${selected.name} · ${selected.planLabel}` : "Choose a plan"}
-              </p>
-              {selected && <p className="mt-1 text-meta text-ink-2">{selected.duration}</p>}
-              {otpOfferId && <p className="mt-1 text-meta text-ink-2">One SMS verification only. This is not a rental.</p>}
-              <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-meta text-ink-3">
-                <span className="inline-flex items-center gap-1">
-                  {!textOnly && <Shield className="h-3 w-3 text-lav-500" />} Support for delivery issues
-                </span>
-                <span className="inline-flex items-center gap-1">
-                  {!textOnly && <Lock className="h-3 w-3 text-lav-500" />} Secure Naira checkout
-                </span>
-              </p>
+            <div className="flex items-start gap-3.5">
+              {(selected?.artwork || artwork) && (
+                <div className="hidden shrink-0 sm:block">
+                  <ListingArtwork artwork={selected?.artwork ?? artwork!} name={selected?.name ?? ""} />
+                </div>
+              )}
+              <div>
+                <p className="text-meta font-semibold uppercase tracking-[0.16em] text-ink-3">
+                  Your selection
+                </p>
+                <p className="mt-1 text-[0.9375rem] font-semibold text-ink">
+                  {selected ? `${selected.name} · ${selected.planLabel}` : "Choose a plan"}
+                </p>
+                {selected && <p className="mt-1 text-meta text-ink-2">{selected.duration}</p>}
+                {otpOfferId && <p className="mt-1 text-meta text-ink-2">One SMS verification only. This is not a rental.</p>}
+                <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-meta text-ink-3">
+                  <span className="inline-flex items-center gap-1">
+                    {!textOnly && <Shield className="h-3 w-3 text-lav-500" />} Support for delivery issues
+                  </span>
+                  <span className="inline-flex items-center gap-1">
+                    {!textOnly && <Lock className="h-3 w-3 text-lav-500" />} Secure Naira checkout
+                  </span>
+                </p>
+              </div>
             </div>
 
             <div className="flex flex-col items-stretch gap-2 sm:items-end">

@@ -58,4 +58,11 @@ describe("number-plan app checkout navigation", () => {
     expect(invalidCountry).toContain("href=\"/dashboard/services\"");
     expect(state.resolve).not.toHaveBeenCalled();
   });
+
+  it("renders the real brand icon and country flag for the selected app", async () => {
+    const html = await page("verification", id, "us");
+    expect(html).toContain("WhatsApp");
+    expect(html).toContain("background:#25D366");
+    expect(html).toContain("/images/flags/us.svg");
+  });
 });

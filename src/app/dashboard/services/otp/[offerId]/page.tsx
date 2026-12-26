@@ -1,8 +1,11 @@
 import { storefrontHidden } from "@/lib/services/storefront";
 import { notFound as missingShop } from "next/navigation";
 import { maintenanceNotice } from "@/components/purchase/MaintenanceNotice";
-import { ServiceIcon } from "@/components/ServiceIcon";
 import { ServiceHeader } from "@/components/ServiceHeader";
+import { CountryFlag } from "@/components/CountryFlag";
+import { ListingArtwork } from "@/components/dashboard/ListingArtwork";
+import { verificationArtwork } from "@/lib/services/numbers/verification-marks";
+import { VERIFICATION_EXAMPLES } from "@/lib/services/service-explorer";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { requireUser } from "@/lib/identity/auth";
@@ -34,33 +37,53 @@ export default async function AppOtpCheckoutPage({
   const back = `/dashboard/services?country=${country.code}&category=${backCategory}`;
   if (!listing) return <Unavailable countryCode={country.code} backCategory={backCategory} />;
 
+  const brand = VERIFICATION_EXAMPLES.find((entry) => entry.name.toLowerCase() === listing.app.trim().toLowerCase());
+  const artwork = brand ? { kind: "brand" as const, name: brand.brand } : verificationArtwork(listing.app);
+
   const purchasePlan = {
     ...listing.plan,
     name: listing.app,
-    planLabel: `${listing.app} · ${listing.countryName} single-use verification`,
+    planLabel: `${listing.countryName} single-use verification`,
+    region: country.code,
+    stock: listing.stock ?? null,
+    artwork,
   };
 
   return (
     <div className="grid min-w-0 gap-6">
-      <ServiceHeader icon={<ServiceIcon service="app-verification" size="sm" decorative />} title={listing.app} href={back} back="Back to services">
-        {listing.countryName} · SMS OTP verification · Single-use SMS number · {listing.plan.duration}
+      <ServiceHeader
+        icon={<ListingArtwork artwork={artwork} name={listing.app} />}
+        title={listing.app}
+        href={back}
+        back="Back to services"
+      >
+        <span className="inline-flex items-center gap-1.5 font-medium text-ink">
+          <CountryFlag code={country.code} size={16} decorative />
+          {listing.countryName}
+        </span>
+        {" · "}SMS OTP verification · Single-use SMS number · {listing.plan.duration}
       </ServiceHeader>
 
       {await maintenanceNotice("otp")}
       {listing.purchasable ? (
         <>
-          <div role="note" className="rounded-2xl border border-line bg-white p-4 text-meta leading-relaxed text-ink-2">
-            This live app offer is rechecked before purchase. If the listing changes or delivery is uncertain,
-            the order is held for review and your wallet is not charged.
+          <div role="note" className="flex items-start gap-3 rounded-2xl border border-line bg-white p-4 text-meta leading-relaxed text-ink-2 shadow-xs">
+            <span className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-lav-100 text-lav-700 font-semibold text-micro">
+              i
+            </span>
+            <span>
+              This live app offer is rechecked before purchase. If the listing changes or delivery is uncertain,
+              the order is held for review and your wallet is not charged.
+            </span>
           </div>
           <PlanPurchase
-            textOnly
             groups={[{ label: purchasePlan.planLabel, plans: [purchasePlan] }]}
             signedIn
             userId={user.id}
             walletBalance={user.availableWalletBalance ?? user.walletBalance}
             nextPath={back}
             otpOfferId={listing.id}
+            artwork={artwork}
           />
         </>
       ) : (
