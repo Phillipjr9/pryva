@@ -38,9 +38,11 @@ export default async function SiteLayout({ children }: { children: ReactNode }) 
     <PublicVisibilityProvider hidden={await storefrontHidden()}>
     <SiteSessionProvider>
       <div className="relative flex min-h-screen flex-col overflow-x-clip">
-        <div className="pointer-events-none fixed inset-0 -z-10">
-          <div className="absolute left-1/2 top-[-18rem] h-[38rem] w-[52rem] -translate-x-1/2 rounded-full bg-lav-200/35 blur-[130px]" />
-          <div className="absolute right-[-10rem] top-[30rem] h-[26rem] w-[26rem] rounded-full bg-peach/40 blur-[120px]" />
+        <div className="pointer-events-none fixed inset-0 -z-10 overflow-clip">
+          <div className="absolute left-1/2 top-[-16rem] h-[40rem] w-[56rem] -translate-x-1/2 rounded-full bg-gradient-to-br from-lav-300/40 via-lav-200/30 to-purple-200/25 blur-[140px]" />
+          <div className="absolute right-[-10rem] top-[22rem] h-[32rem] w-[36rem] rounded-full bg-gradient-to-bl from-peach/50 via-lav-100/35 to-mint/30 blur-[130px]" />
+          <div className="absolute left-[-12rem] top-[50rem] h-[34rem] w-[38rem] rounded-full bg-gradient-to-tr from-lav-200/35 via-peach/30 to-transparent blur-[140px]" />
+          <div className="absolute right-[10%] bottom-[-8rem] h-[32rem] w-[44rem] rounded-full bg-gradient-to-tl from-lav-300/30 via-lav-100/25 to-peach/25 blur-[150px]" />
         </div>
         <a
           href="#main"

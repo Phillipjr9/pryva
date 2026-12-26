@@ -87,33 +87,61 @@ export function ServiceCard({ item, countryName, demo = false }: { item: Explore
     : action ? "See details" : "Price unavailable";
 
   return (
-    <article className="offer-card flex min-w-0 flex-col gap-3 rounded-2xl border border-line bg-white p-3 shadow-xs [overflow-wrap:anywhere] sm:p-4">
+    <article className="offer-card glass-card-elevated group relative flex min-w-0 flex-col justify-between gap-3.5 rounded-2xl p-4 [overflow-wrap:anywhere] sm:p-4.5">
       <div className="min-w-0 flex-1 break-words">
-        <div className="flex flex-wrap items-center justify-between gap-1 text-micro font-medium">
-          <span className="text-lav-700">{kind}</span>
-          <span className="text-ink-3">{sourceLabel}</span>
+        <div className="flex flex-wrap items-center justify-between gap-1.5 text-micro font-medium">
+          <span className={`inline-flex items-center rounded-lg px-2.5 py-0.5 text-micro font-bold tracking-wide ${
+            item.tag === "Rental"
+              ? "bg-purple-50 text-purple-900 border border-purple-200"
+              : item.category === "verification"
+                ? "bg-lav-50 text-lav-900 border border-lav-200"
+                : item.category === "esim"
+                  ? "bg-emerald-50 text-emerald-900 border border-emerald-200"
+                  : "bg-lav-50 border border-lav-100/80 text-lav-700"
+          }`}>{kind}</span>
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-cream-2/70 px-2.5 py-0.5 text-micro font-medium text-ink-3">
+            {item.source === "live" && (
+              <span className="relative flex h-2 w-2">
+                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
+              </span>
+            )}
+            {sourceLabel}
+          </span>
         </div>
-        <div className="mt-2 flex min-w-0 items-center gap-2.5">
+        <div className="mt-3 flex min-w-0 items-center gap-3">
           <ListingArtwork artwork={item.artwork} name={item.name} />
-          <h3 className="min-w-0 text-sm font-semibold leading-snug text-ink sm:text-base">{item.name}</h3>
+          <h3 className="min-w-0 text-[0.9375rem] font-bold leading-snug text-ink sm:text-base">{item.name}</h3>
         </div>
-        {item.description !== item.name && item.description !== kind && <p className="mt-1 text-meta text-ink-2">{item.description}</p>}
+        {item.description !== item.name && item.description !== kind && <p className="mt-1.5 text-meta text-ink-2">{item.description}</p>}
         <p className="mt-1 text-meta text-ink-3">{item.detail ?? coverage}</p>
       </div>
-      <div className="w-full border-t border-line pt-3 tabular-nums">
-        <p className="break-words text-sm font-semibold text-ink">{priceLine}</p>
-        {item.source !== "tool" && <p className="mt-1 text-meta text-ink-2">
-          <span>Stock: </span><span>{formatUnitCount(item.stock, "Not reported")}</span>
-        </p>}
+      <div className="w-full border-t border-line/80 pt-3.5 tabular-nums">
+        <div className="flex items-baseline justify-between gap-2">
+          <p className="break-words text-[1rem] font-bold text-ink sm:text-[1.0625rem]">{priceLine}</p>
+        </div>
+        {item.source !== "tool" && (
+          <p className="mt-1.5 flex items-center gap-1.5 text-meta text-ink-2">
+            <span
+              className={`inline-block h-2 w-2 shrink-0 rounded-full ${
+                item.stock === 0 ? "bg-red-500 ring-2 ring-red-100" : item.stock !== null && item.stock <= 5 ? "bg-amber-400 ring-2 ring-amber-100" : item.stock !== null ? "bg-emerald-500 ring-2 ring-emerald-100" : "bg-line"
+              }`}
+              aria-hidden="true"
+            />
+            <span>Stock: </span><span className="font-medium text-ink">{formatUnitCount(item.stock, "Not reported")}</span>
+          </p>
+        )}
         {action ? (
           <Link
             prefetch={false}
             href={action.href}
             aria-label={action.label}
-            className="flex min-h-11 w-full items-center justify-center rounded-xl border border-lav-200 bg-lav-50 px-2.5 py-2 text-center text-micro font-semibold leading-snug text-lav-800 [overflow-wrap:anywhere] transition-colors hover:border-lav-400 hover:bg-lav-100 mt-3 sm:min-h-11 sm:w-full sm:px-3 sm:text-meta"
+            className="mt-3.5 flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-lav-700 to-lav-600 px-3 py-2.5 text-center text-micro font-bold text-white shadow-xs transition-all duration-150 hover:from-lav-800 hover:to-lav-700 hover:shadow-soft active:scale-[0.98] sm:min-h-11 sm:w-full sm:px-3 sm:text-meta"
           >
             <span>{action.label}</span>
-
+            <svg className="h-3.5 w-3.5 transition-transform duration-150 group-hover:translate-x-0.5" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M6 3.5L10.5 8L6 12.5" />
+            </svg>
           </Link>
         ) : (
           <button
@@ -121,10 +149,9 @@ export function ServiceCard({ item, countryName, demo = false }: { item: Explore
             disabled
             aria-label={disabledLabel}
             title={disabledLabel}
-            className="flex min-h-11 w-full items-center justify-center rounded-xl border border-line bg-cream/60 px-2.5 py-2 text-center text-micro font-semibold leading-snug text-ink-3 [overflow-wrap:anywhere] disabled:cursor-not-allowed mt-3 sm:min-h-11 sm:w-full sm:px-3 sm:text-meta"
+            className="mt-3.5 flex min-h-11 w-full items-center justify-center rounded-xl border border-line bg-cream/60 px-3 py-2.5 text-center text-micro font-semibold text-ink-3 disabled:cursor-not-allowed sm:min-h-11 sm:w-full sm:px-3 sm:text-meta"
           >
             <span>{disabledLabel}</span>
-
           </button>
         )}
       </div>
@@ -146,6 +173,22 @@ function numberPlansOffer(item: ExplorerItem, countryCode: string): ExplorerItem
   } catch {
     return locked;
   }
+}
+
+/**
+ * The cheapest price and combined stock for one app, shown on its row so a
+ * shopper can compare apps without expanding every row. Unknown prices or
+ * stock are omitted rather than invented; a row with neither says so.
+ */
+function appGroupSummary(items: ExplorerItem[]): string {
+  const prices = items.map((item) => item.price).filter((price): price is number => price !== null);
+  const parts: string[] = [];
+  if (prices.length) parts.push(`from ${formatNaira(Math.min(...prices))}`);
+  if (items.every((item) => item.stock !== null)) {
+    const total = items.reduce((sum, item) => sum + (item.stock ?? 0), 0);
+    parts.push(total === 0 ? "Out of stock" : `${total} left`);
+  }
+  return parts.join(" · ") || "Price unavailable";
 }
 
 /** The verification feed is also the app-specific part of Virtual numbers & rentals. Keep
@@ -189,11 +232,20 @@ function NumberAppOffers({
   const cachedWarning = groups.length > 0 && unconfirmed && ["sign-in", "unconfigured", "environment", "funding", "throttled"].includes(feed?.reason ?? "");
 
   return (
-    <section aria-labelledby="number-apps-title" aria-busy={pending || undefined} className="mt-5 rounded-2xl border border-lav-200 bg-lav-50/40 p-3 sm:p-4">
-      <h3 id="number-apps-title" className="text-[0.9375rem] font-semibold text-ink">Apps for single-use numbers</h3>
-      <p className="mt-1 text-meta text-ink-2">Choose a service to see its reported number offers for {countryName}. Availability and platform acceptance can change.</p>
+    <section aria-labelledby="number-apps-title" aria-busy={pending || undefined} className="glass-panel mt-6 rounded-[1.75rem] p-4 sm:p-5 shadow-[0_8px_32px_-8px_rgba(79,59,131,0.08)]">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h3 id="number-apps-title" className="text-[1rem] font-bold text-ink sm:text-[1.0625rem]">Apps for single-use numbers</h3>
+          <p className="mt-0.5 text-meta text-ink-2">Choose a service to see its reported number offers for {countryName}. Availability and platform acceptance can change.</p>
+        </div>
+        {groups.length > 0 && (
+          <span className="glass-pill rounded-full px-3 py-1 text-micro font-bold text-lav-800">
+            {groups.length} {groups.length === 1 ? "app" : "apps"} · {offers} {offers === 1 ? "offer" : "offers"}{unconfirmed ? " shown" : ""}
+          </span>
+        )}
+      </div>
       <div aria-live="polite" className="mt-2 text-meta text-ink-3">
-        {groups.length > 0 && <p>{groups.length} {groups.length === 1 ? "service" : "services"} · {offers} {offers === 1 ? "offer" : "offers"}{unconfirmed ? " shown" : ""}</p>}
+        {groups.length > 0 && <p className="font-medium text-ink-3">{groups.length} {groups.length === 1 ? "service" : "services"} · {offers} {offers === 1 ? "offer" : "offers"}{unconfirmed ? " shown" : ""}</p>}
         {pending ? <p>Loading app listings for {countryName}…</p>
           : feed?.reason === "sign-in" ? <p>Your session has expired. <Link href="/login?next=%2Fdashboard%2Fservices" className="font-semibold underline">Sign in again</Link> to load apps.</p>
           : feed?.reason === "unconfigured" ? <p>App listings are not available yet.</p>
@@ -207,35 +259,46 @@ function NumberAppOffers({
         {feed?.fetchedAt && <p>Apps checked: <time dateTime={feed.fetchedAt}>{new Date(feed.fetchedAt).toISOString().replace("T", " ").replace(/\.\d{3}Z$/, " UTC")}</time></p>}
         {!pending && retryable && <button type="button" onClick={onRetry} disabled={retryBlocked} className="mt-1 font-semibold text-lav-700 underline disabled:opacity-50">Retry apps</button>}
       </div>
-      <div className="mt-3 grid grid-cols-1 gap-2">
+      <div className="mt-3.5 grid grid-cols-1 gap-2.5">
         {groups.slice(0, visible).map((group, index) => {
           const open = openGroups.get(group.key) ?? (index === 0 || !!search.trim());
           const limit = visibleOffers.get(group.key) ?? PAGE_SIZE;
           const panelId = `number-app-options-${index}`;
           return (
-            <div key={group.key} className="overflow-hidden rounded-xl border border-line bg-white">
+            <div key={group.key} className="overflow-hidden rounded-2xl border border-lav-200/70 bg-white shadow-xs transition-all duration-200 hover:border-lav-300 hover:shadow-[0_8px_24px_-6px_rgba(79,59,131,0.08)]">
               <h4 className="m-0">
                 <button type="button" aria-expanded={open} aria-controls={open ? panelId : undefined}
                   onClick={() => setOpenGroups((current) => new Map(current).set(group.key, !open))}
-                  className="offer-toggle flex w-full items-center gap-2.5 px-3 py-2.5 text-left hover:bg-cream/60 focus:outline-none focus-visible:ring-2 focus-visible:ring-lav-400">
-                  <span className="min-w-0 flex-1 break-words font-semibold text-ink">{group.name}</span>
-                  <span className="shrink-0 text-micro text-ink-3">{group.items.length} {group.items.length === 1 ? "option" : "options"}</span>
-                  <span className="shrink-0 text-micro font-semibold text-lav-700">{open ? "Hide" : "Show"}</span>
+                  className="offer-toggle flex w-full items-center gap-3 px-4 py-3.5 text-left transition-colors hover:bg-lav-50/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-lav-400">
+                  <ListingArtwork artwork={group.items[0].artwork} name={group.name} />
+                  <span className="min-w-0 flex-1">
+                    <span className="block break-words text-[0.9375rem] font-bold text-ink">{group.name}</span>
+                    <span className="mt-0.5 block text-micro font-medium text-ink-3">{appGroupSummary(group.items)}</span>
+                  </span>
+                  <span className="shrink-0 rounded-full border border-lav-200/80 bg-lav-50 px-2.5 py-0.5 text-micro font-bold text-lav-800">
+                    {group.items.length} {group.items.length === 1 ? "option" : "options"}
+                  </span>
+                  <span className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-lav-100/80 px-2.5 py-1 text-micro font-bold text-lav-800 transition-colors hover:bg-lav-200">
+                    <span>{open ? "Hide" : "Show"}</span>
+                    <svg className={`h-3 w-3 transition-transform duration-200 ${open ? "rotate-180" : ""}`} viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <path d="M2.5 4.5L6 8L9.5 4.5" />
+                    </svg>
+                  </span>
                 </button>
               </h4>
-              {open && <div id={panelId} className="border-t border-line p-2.5">
-                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
+              {open && <div id={panelId} className="border-t border-lav-100 bg-lav-50/20 p-3.5 sm:p-4.5">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
                   {group.items.slice(0, limit).map((item) => <ServiceCard demo={demo} key={item.id} item={numberPlansOffer(item, countryCode)} countryName={countryName} />)}
                 </div>
                 {limit < group.items.length && <button type="button" onClick={() => setVisibleOffers((current) => new Map(current).set(group.key, limit + PAGE_SIZE))}
-                  className="mt-3 rounded-full border border-line px-3 py-2 text-micro font-semibold text-ink-2">More options for {group.name} ({group.items.length - limit} remaining)</button>}
+                  className="mt-3.5 inline-flex items-center gap-1.5 rounded-full border border-lav-200 bg-white px-4 py-2 text-micro font-bold text-lav-800 shadow-xs transition-colors hover:border-lav-300 hover:bg-lav-50">More options for {group.name} ({group.items.length - limit} remaining)</button>}
               </div>}
             </div>
           );
         })}
       </div>
       {visible < groups.length && <button type="button" onClick={() => setVisible((current) => current + PAGE_SIZE)}
-        className="mt-3 rounded-full border border-line bg-white px-4 py-2.5 text-meta font-semibold text-ink-2 hover:border-lav-300">Show more apps ({groups.length - visible} remaining)</button>}
+        className="mt-3.5 rounded-full border border-lav-200 bg-white px-4 py-2.5 text-meta font-bold text-ink-2 shadow-xs transition-colors hover:border-lav-300 hover:text-lav-800">Show more apps ({groups.length - visible} remaining)</button>}
     </section>
   );
 }
@@ -360,6 +423,18 @@ export function ServiceExplorer({
   const [groupVisible, setGroupVisible] = useState<Record<string, number>>({});
   const [submittedSearch, setSubmittedSearch] = useState(initialSearch);
   const liveQuery = submittedSearch && search.trim() === submittedSearch ? submittedSearch : "";
+  // Search the full live catalogue as the shopper types, not only the page
+  // already loaded. Typing filters loaded items instantly; after a short pause
+  // the whole catalogue is searched, so a service that is not on the first
+  // page is still found without pressing Enter or hunting for a button.
+  // Shortcuts filter loaded items and must not start a server search.
+  useEffect(() => {
+    if (quickSelection) return;
+    const query = search.trim();
+    if (query === submittedSearch) return;
+    const timer = setTimeout(() => setSubmittedSearch(query), 450);
+    return () => clearTimeout(timer);
+  }, [search, submittedSearch, quickSelection]);
   const [browseAll, setBrowseAll] = useState(initialBrowseAll);
   const directory = category === "all" && topCategories !== undefined && !browseAll;
   const demo = readiness.some(entry => entry.state === "demo");
@@ -607,7 +682,7 @@ export function ServiceExplorer({
       {phone || shop ? (
         <button type="button" className="tap w-fit text-meta font-semibold text-lav-700" onClick={() => chooseCategory("all")}>← All services</button>
       ) : (
-      <section aria-labelledby="categories-title" className="rounded-[1.5rem] border border-line bg-[#fffdfa] p-4 sm:p-6">
+      <section aria-labelledby="categories-title" className="rounded-[1.75rem] border border-lav-200/80 bg-gradient-to-b from-white via-[#fffdfa] to-lav-50/20 p-5 shadow-[0_4px_24px_-6px_rgba(79,59,131,0.06)] sm:p-6">
         <div className="grid items-start gap-3 md:grid-cols-2">
           <div className="min-w-0">
             <h2 id="categories-title" className={selectedCategory ? "sr-only" : "font-semibold text-ink"}>Choose a service</h2>
@@ -622,7 +697,7 @@ export function ServiceExplorer({
             </div>
           )}
         </div>
-        {!selectedCategory && summary ? <p className="mt-1.5 text-meta text-ink-3">{summary} Labels describe setup, not current stock. Check each listing for availability.</p> : null}
+        {!selectedCategory && summary ? <p className="mt-2 text-meta text-ink-3">{summary} Labels describe setup, not current stock. Check each listing for availability.</p> : null}
         {!selectedCategory && savedServices}
 
         {browseAll && <button type="button" className="mt-3 text-meta font-semibold text-lav-700 underline" onClick={() => chooseCategory("all")}>Back to service categories</button>}
@@ -651,19 +726,19 @@ export function ServiceExplorer({
       {disconnected ? (
         <p role="status" className="rounded-2xl border border-line bg-white p-5 text-ink-2">SMS verification is temporarily unavailable. No new numbers can be ordered right now.</p>
       ) : !selectedCountry ? (
-        <div className="rounded-[1.5rem] border border-dashed border-lav-200 bg-white/70 px-4 py-8 text-center sm:px-6 sm:py-10">
+        <div className="rounded-[1.75rem] border border-dashed border-lav-200 bg-white/80 p-8 text-center sm:p-10 shadow-xs">
 
-          <h2 className="mt-3 text-[1rem] font-semibold text-ink">Choose a country to explore</h2>
+          <h2 className="mt-3 text-[1rem] font-bold text-ink">Choose a country to explore</h2>
           <p className="mx-auto mt-1.5 max-w-md text-[0.8125rem] leading-relaxed text-ink-2">We&apos;ll show service categories and available listings after you make your selection.</p>
-          <div className="mx-auto mt-5 grid max-w-xl grid-cols-2 gap-2 sm:mt-6 sm:grid-cols-3 sm:gap-3">
+          <div className="mx-auto mt-5 grid max-w-xl grid-cols-2 gap-2.5 sm:mt-6 sm:grid-cols-3 sm:gap-3">
             {POPULAR_COUNTRIES.map((c) => (
               <button
                 key={c.code}
                 type="button"
                 onClick={() => chooseCountry(c.code)}
-                className="flex flex-col items-center justify-center rounded-2xl border border-line bg-white p-3 transition-all hover:-translate-y-0.5 hover:border-lav-300 hover:shadow-xs sm:p-3.5"
+                className="flex flex-col items-center justify-center rounded-2xl border border-lav-200/80 bg-white p-3.5 shadow-xs transition-all hover:-translate-y-0.5 hover:border-lav-300 hover:shadow-soft"
               >
-                <span className="mt-2 text-[0.875rem] font-semibold text-ink">{c.name}</span>
+                <span className="mt-2 text-[0.875rem] font-bold text-ink">{c.name}</span>
                 <span className="mt-0.5 text-micro text-ink-3">{c.desc}</span>
               </button>
             ))}
@@ -680,18 +755,41 @@ export function ServiceExplorer({
               : liveState?.country === country && liveState.live && liveState.reason !== "funding" && !liveState.partial && !liveState.failed && !numberAppsUnconfirmed ? <p><strong>Live listings loaded.</strong> Available listings, catalog plans and tools are labelled separately. Prices and coverage can change. {!hidden.includes("esim") && <><Link href="/dashboard/esim" className="font-semibold underline underline-offset-2">Check current eSIM plans</Link> or </>}<Link prefetch={false} href="/dashboard/orders" className="font-semibold underline underline-offset-2">view existing orders</Link>.</p> : <p><strong>{liveUnavailableCopy(liveState?.country === country ? liveState.reason : null).lead}</strong>{" "}{liveUnavailableCopy(liveState?.country === country ? liveState.reason : null).rest} <Link prefetch={false} href="/dashboard/orders" className="font-semibold underline underline-offset-2">View existing orders</Link>.</p>}
           </div>}
 
-          <section aria-labelledby="services-title" aria-busy={verificationPending || numberAppsPending || undefined} className="min-w-0 rounded-[1.5rem] sm:border sm:border-line sm:bg-[#fffdfa] sm:p-6">
-            {(phone || (shop && category === "esim")) && <div className="grid items-end gap-3 sm:grid-cols-2">
+          <section aria-labelledby="services-title" aria-busy={verificationPending || numberAppsPending || undefined} className="min-w-0 rounded-[1.75rem] border border-lav-200/80 bg-gradient-to-b from-[#ffffff] via-[#fffdfa] to-lav-50/20 p-4 shadow-[0_4px_24px_-6px_rgba(79,59,131,0.06)] sm:p-6">
+            {(phone || (shop && category === "esim")) && <div className="grid items-end gap-3.5 sm:grid-cols-2">
               <div>
                 <CountrySelector compact id="service-country" value={country} onChange={chooseCountry} countryCodes={phone ? SUPPORTED_VIRTUAL_NUMBER_COUNTRIES : category === "esim" ? (esimCountries ?? []) : undefined} missingLabel={category === "esim" ? "coverage unconfirmed" : undefined} />
                 {category === "esim" && <p className="mt-1 text-micro text-ink-3">{esimCountries === null ? (!liveState || liveState.loading ? "Checking reported destinations…" : "Destinations could not be confirmed. Try again or browse all plans.") : liveState?.partial ? "Reported destinations may be incomplete. Global plans may have unconfirmed coverage." : "Countries named in the eSIM catalogue. Coverage and availability can change; global plans may have unconfirmed destinations."}</p>}
               </div>
               <label className="text-meta font-semibold text-ink-2">{category === "verification" ? "App" : "Search"}
-                <input type="search" maxLength={128} value={search} onChange={event => { setQuickSelection(null); setSearch(event.target.value); setVisible(PAGE_SIZE); }} onKeyDown={event => { if (event.key === "Enter" && !event.nativeEvent.isComposing) { setQuickSelection(null); setSubmittedSearch(search.trim()); setVisible(PAGE_SIZE); } }} aria-label="Search services" placeholder={category === "verification" ? "Search apps" : category === "esim" ? "Search data plans" : "Search plans or apps"} className="mt-2 block min-h-12 w-full rounded-xl border border-line bg-white px-3 font-normal" />
+                <div className="relative mt-2">
+                  <input
+                    type="search"
+                    maxLength={128}
+                    value={search}
+                    onChange={event => { setQuickSelection(null); setSearch(event.target.value); setVisible(PAGE_SIZE); }}
+                    onKeyDown={event => { if (event.key === "Enter" && !event.nativeEvent.isComposing) { setQuickSelection(null); setSubmittedSearch(search.trim()); setVisible(PAGE_SIZE); } }}
+                    aria-label="Search services"
+                    placeholder={category === "verification" ? "Search apps (e.g. WhatsApp, OpenAI)" : category === "esim" ? "Search data plans" : category === "numbers" ? "Search by number type, duration or app (e.g. rental, single use, 30 days)" : "Search plans or apps"}
+                    className="block min-h-12 w-full rounded-2xl border border-lav-200/90 bg-white px-4 py-2.5 font-normal text-ink shadow-xs transition-all placeholder:text-ink-3/70 focus:border-lav-400 focus:outline-none focus:ring-4 focus:ring-lav-200/50"
+                  />
+                  {search && (
+                    <button
+                      type="button"
+                      onClick={() => { setSearch(""); setSubmittedSearch(""); setQuickSelection(null); setVisible(PAGE_SIZE); }}
+                      aria-label="Clear search"
+                      className="absolute right-3.5 top-1/2 -translate-y-1/2 rounded-full p-1 text-ink-3 hover:bg-cream hover:text-ink"
+                    >
+                      <svg className="h-4 w-4" viewBox="0 0 16 16" fill="currentColor">
+                        <path d="M4.646 4.646a.5.5 0 0 1 .708 0L8 7.293l2.646-2.647a.5.5 0 0 1 .708.708L8.707 8l2.647 2.646a.5.5 0 0 1-.708.708L8 8.707l-2.646 2.647a.5.5 0 0 1-.708-.708L7.293 8 4.646 5.354a.5.5 0 0 1 0-.708z"/>
+                      </svg>
+                    </button>
+                  )}
+                </div>
               </label>
             </div>}
             {phone && selectedReadiness?.state === "paused" && !demo && <p role="note" className="mt-3 text-meta">{selectedReadiness.detail}</p>}
-            <div className="flex flex-wrap items-end justify-between gap-3">
+            <div className="mt-4 flex flex-wrap items-end justify-between gap-3">
               <div>
                 <h2 id="services-title" className={selectedCategory ? "sr-only" : "font-semibold"}>{selectedCategory ? `Explore ${selectedCategory.label}` : "Explore services"}</h2>
                 {liveState?.partial && liveState.fetchedAt && <time className="text-meta" dateTime={liveState.fetchedAt}>{liveState.fetchedAt.slice(0,19).replace("T", " ")} UTC</time>}
@@ -705,7 +803,7 @@ export function ServiceExplorer({
               </div>
               {!phone && !(shop && category === "esim") && <div className="relative w-full sm:max-w-[260px]">
 
-                <input type="search" maxLength={128} value={search} onChange={(event) => { setQuickSelection(null); setSearch(event.target.value); setVisible(PAGE_SIZE); }} onKeyDown={event => { if (event.key === "Enter" && !event.nativeEvent.isComposing) { setQuickSelection(null); setSubmittedSearch(search.trim()); setVisible(PAGE_SIZE); } }} aria-label="Search services" placeholder="Search services or platforms" className="min-h-11 w-full rounded-xl border border-line bg-white py-2 px-3 text-meta text-ink outline-none placeholder:text-ink-3 focus:border-lav-400 focus:ring-4 focus:ring-lav-100" />
+                <input type="search" maxLength={128} value={search} onChange={(event) => { setQuickSelection(null); setSearch(event.target.value); setVisible(PAGE_SIZE); }} onKeyDown={event => { if (event.key === "Enter" && !event.nativeEvent.isComposing) { setQuickSelection(null); setSubmittedSearch(search.trim()); setVisible(PAGE_SIZE); } }} aria-label="Search services" placeholder="Search services or platforms" className="min-h-11 w-full rounded-2xl border border-lav-200/90 bg-white py-2 px-3.5 text-meta text-ink shadow-xs outline-none placeholder:text-ink-3 focus:border-lav-400 focus:ring-4 focus:ring-lav-100" />
               </div>}
             </div>
 
@@ -750,15 +848,40 @@ export function ServiceExplorer({
 
             {category !== "verification" && tags.length > 0 && (
               <>
-                <label className="mt-4 block border-t border-line pt-4 text-meta font-semibold text-ink sm:hidden">Service type
+                <label className="mt-4 block border-t border-lav-200/70 pt-4 text-meta font-semibold text-ink sm:hidden">Service type
                   <select className="field mt-1 block font-normal" value={tag} onChange={event => chooseType(event.target.value)}>
                     <option value="all">All types</option>
                     {tags.map(type => <option key={type}>{type}</option>)}
                   </select>
                 </label>
-                <div className="mt-4 hidden flex-wrap sm:flex gap-1.5 border-t border-line pt-4" role="group" aria-label="Service types">
-                  <button type="button" onClick={() => chooseType("all")} aria-pressed={tag === "all"} className={`tap-row rounded-lg px-2.5 py-1.5 text-micro font-semibold ${tag === "all" ? "bg-lav-100 text-lav-800" : "text-ink-3 hover:bg-cream"}`}>All types</button>
-                  {tags.map((type) => <button key={type} type="button" onClick={() => chooseType(type)} aria-pressed={tag === type} className={`tap-row rounded-lg px-2.5 py-1.5 text-micro font-semibold ${tag === type ? "bg-lav-100 text-lav-800" : "text-ink-3 hover:bg-cream"}`}>{type}</button>)}
+                <div className="mt-4 hidden flex-wrap sm:flex gap-2 border-t border-lav-200/70 pt-4" role="group" aria-label="Service types">
+                  <button
+                    type="button"
+                    onClick={() => chooseType("all")}
+                    aria-pressed={tag === "all"}
+                    className={`tap-row rounded-full px-3.5 py-1.5 text-micro font-bold transition-all duration-150 ${
+                      tag === "all"
+                        ? "bg-lav-700 text-white shadow-soft ring-2 ring-lav-300/60"
+                        : "border border-line bg-white text-ink-2 hover:border-lav-300 hover:text-lav-800 hover:bg-lav-50/50"
+                    }`}
+                  >
+                    All types
+                  </button>
+                  {tags.map((type) => (
+                    <button
+                      key={type}
+                      type="button"
+                      onClick={() => chooseType(type)}
+                      aria-pressed={tag === type}
+                      className={`tap-row rounded-full px-3.5 py-1.5 text-micro font-bold transition-all duration-150 ${
+                        tag === type
+                          ? "bg-lav-700 text-white shadow-soft ring-2 ring-lav-300/60"
+                          : "border border-line bg-white text-ink-2 hover:border-lav-300 hover:text-lav-800 hover:bg-lav-50/50"
+                      }`}
+                    >
+                      {type}
+                    </button>
+                  ))}
                 </div>
               </>
             )}
@@ -775,7 +898,7 @@ export function ServiceExplorer({
                 {(liveState.reason === "error" || liveState.reason === "throttled") && <button type="button" className="font-semibold underline disabled:opacity-50" disabled={!liveState.canRetry} onClick={() => setLiveRevision((value) => value + 1)}>Retry</button>}
               </p>
             )}
-            {category === "numbers" && filtered.length > 0 && <h3 className="mt-5 text-[0.9375rem] font-semibold text-ink">{tag === "Rental" ? "Number rentals" : tag === "Single use" ? "Single-use plans" : "General plans & rentals"}</h3>}
+            {category === "numbers" && filtered.length > 0 && <h3 className="mt-5 text-[1rem] font-bold text-ink">{tag === "Rental" ? "Number rentals" : tag === "Single use" ? "Single-use plans" : "General plans & rentals"}</h3>}
             {platformGroups ? (
               <div className="mt-3 grid grid-cols-1 gap-2.5 sm:mt-4 sm:gap-3">
                 {platformGroups.map((group, index) => {
@@ -787,33 +910,39 @@ export function ServiceExplorer({
                   // omitted when collapsed rather than naming a missing element.
                   const panelId = `platform-panel-${index}`;
                   return (
-                    <section key={group.platform} className="overflow-hidden rounded-2xl border border-line bg-white">
+                    <section key={group.platform} className="overflow-hidden rounded-2xl border border-lav-200/70 bg-white shadow-xs transition-all duration-150 hover:border-lav-300 hover:shadow-soft">
                       <h3 className="m-0">
                         <button
                           type="button"
                           onClick={() => setPlatformOpen((current) => ({ ...current, [group.platform]: !open }))}
                           aria-expanded={open}
                           aria-controls={open ? panelId : undefined}
-                          className="offer-toggle flex w-full items-center gap-2.5 px-3 py-2.5 text-left transition-colors hover:bg-cream/60 focus:outline-none focus-visible:ring-2 focus-visible:ring-lav-400"
+                          className="offer-toggle flex w-full items-center gap-3 px-4 py-3.5 text-left transition-colors hover:bg-lav-50/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-lav-400"
                         >
-                          <span className="min-w-0 flex-1 break-words text-[0.9375rem] font-semibold text-ink">{group.platform}</span>
-                          <span className="shrink-0 rounded-full bg-cream px-2 py-0.5 text-micro font-semibold text-ink-2">
+                          <ListingArtwork artwork={group.items[0].artwork} name={group.platform} />
+                          <span className="min-w-0 flex-1 break-words text-[0.9375rem] font-bold text-ink">{group.platform}</span>
+                          <span className="shrink-0 rounded-full border border-lav-200/80 bg-lav-50 px-2.5 py-0.5 text-micro font-bold text-lav-800">
                             {group.items.length} {group.items.length === 1 ? "listing" : "listings"}
                           </span>
-                          <span className="shrink-0 text-micro font-semibold text-lav-700">{open ? "Hide" : "Show"}</span>
+                          <span className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-lav-100/80 px-2.5 py-1 text-micro font-bold text-lav-700 transition-colors hover:bg-lav-200">
+                            <span>{open ? "Hide" : "Show"}</span>
+                            <svg className={`h-3 w-3 transition-transform duration-200 ${open ? "rotate-180" : ""}`} viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                              <path d="M2.5 4.5L6 8L9.5 4.5" />
+                            </svg>
+                          </span>
                         </button>
                       </h3>
                       {open && (
-                        <div id={panelId} className="border-t border-line p-2.5 sm:p-3">
-                          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 sm:gap-3 xl:grid-cols-3">
+                        <div id={panelId} className="border-t border-lav-100 bg-lav-50/20 p-3.5 sm:p-4.5">
+                          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
                             {group.items.slice(0, limit).map((item) => <ServiceCard demo={demo} key={item.id} item={item} countryName={selectedCountry.name} />)}
                           </div>
                           {limit < group.items.length && (
-                            <div className="mt-3 text-center">
+                            <div className="mt-3.5 text-center">
                               <button
                                 type="button"
                                 onClick={() => setGroupVisible((current) => ({ ...current, [group.platform]: limit + PAGE_SIZE }))}
-                                className="inline-flex items-center gap-2 rounded-full border border-line bg-white px-3.5 py-2 text-micro font-semibold text-ink-2 transition-colors hover:border-lav-300 hover:text-lav-700"
+                                className="inline-flex items-center gap-2 rounded-full border border-lav-200 bg-white px-4 py-2 text-micro font-bold text-lav-800 shadow-xs transition-colors hover:border-lav-300 hover:bg-lav-50"
                               >
                                 More {group.platform} <span className="text-ink-3">({group.items.length - limit} remaining)</span>
                               </button>
@@ -831,8 +960,8 @@ export function ServiceExplorer({
               </div>
             )}
             {filtered.length === 0 && !verificationPending && (!verificationUnavailable || filtering) && (
-              <div className="rounded-2xl border border-dashed border-line bg-cream/50 p-8 text-center">
-                <p className="text-[0.875rem] font-semibold text-ink">
+              <div className="rounded-2xl border border-dashed border-lav-200 bg-lav-50/30 p-8 text-center">
+                <p className="text-[0.875rem] font-bold text-ink">
                   {verificationUnavailable ? "Matches cannot be confirmed while listings are unavailable"
                     : category === "verification" && !filtering ? `No SMS OTP verification listings were reported for ${selectedCountry.name}`
                     : category === "numbers" ? "No general plans or rentals match these filters"
@@ -847,7 +976,7 @@ export function ServiceExplorer({
             )}
             {!platformGroups && visible < filtered.length && (
               <div className="mt-5 text-center">
-                <button type="button" onClick={() => setVisible((current) => current + PAGE_SIZE)} className="inline-flex items-center gap-2 rounded-full border border-line bg-white px-4 py-2.5 text-meta font-semibold text-ink-2 transition-colors hover:border-lav-300 hover:text-lav-700">Show more <span className="text-ink-3">({filtered.length - visible} remaining)</span></button>
+                <button type="button" onClick={() => setVisible((current) => current + PAGE_SIZE)} className="inline-flex items-center gap-2 rounded-full border border-lav-200 bg-white px-5 py-2.5 text-meta font-bold text-lav-800 shadow-xs transition-colors hover:border-lav-300 hover:bg-lav-50">Show more <span className="text-ink-3">({filtered.length - visible} remaining)</span></button>
               </div>
             )}
             {!hidden.includes("verification") && category === "numbers" && (tag === "all" || tag === "Single use") && <NumberAppOffers demo={demo}

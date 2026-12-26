@@ -232,10 +232,10 @@ export function PlanPurchase({ groups, signedIn, userId, walletBalance, nextPath
                     setNeedsFunds(false);
                   }}
                   aria-pressed={isSelected}
-                  className={`group relative flex flex-col rounded-2xl border p-3 text-left transition-all duration-300 sm:rounded-3xl sm:p-5 ${
+                  className={`group relative flex flex-col rounded-2xl border p-3.5 text-left transition-all duration-300 sm:rounded-3xl sm:p-5 ${
                     isSelected
-                      ? "border-lav-300 bg-white shadow-[var(--shadow-soft)] ring-1 ring-lav-300"
-                      : "border-line bg-white/60 hover:-translate-y-0.5 hover:border-lav-200 hover:bg-white"
+                      ? "border-lav-400 bg-gradient-to-b from-white via-white to-lav-50/40 shadow-[var(--shadow-card)] ring-2 ring-lav-300/80 -translate-y-0.5"
+                      : "border-lav-200/80 bg-white/80 hover:-translate-y-0.5 hover:border-lav-300 hover:bg-white hover:shadow-soft"
                   }`}
                 >
                   <div className="flex items-start justify-between gap-2">

@@ -52,7 +52,7 @@ export function CategorySelect({ hidden = [], category, readiness, chooseCategor
         value={category}
         onChange={(event) => chooseCategory(explorerCategory(event.target.value))}
         aria-describedby={selectedCategory ? "service-category-description" : undefined}
-        className="min-h-11 w-full rounded-xl border border-line bg-white px-3.5 py-2.5 text-meta font-semibold text-ink focus:border-lav-400 focus:outline-none focus:ring-4 focus:ring-lav-100 sm:max-w-lg"
+        className="min-h-11 w-full rounded-2xl border border-lav-200/90 bg-white px-4 py-2.5 text-meta font-bold text-ink shadow-xs transition-all focus:border-lav-400 focus:outline-none focus:ring-4 focus:ring-lav-200/50 sm:max-w-lg"
       >
         <option value="all">All categories</option>
         {SERVICE_CATEGORY_GROUPS.map((group) => (

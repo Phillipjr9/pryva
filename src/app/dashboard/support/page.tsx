@@ -6,6 +6,8 @@ import { db } from "@/db";
 import { contactMessages } from "@/db/schema";
 import { requireUser } from "@/lib/identity/auth";
 import { SupportChat } from "@/components/support/SupportChat";
+import { SupportSelfServiceHub } from "@/components/support/SupportSelfServiceHub";
+import { LiveHumanSupportCard } from "@/components/support/LiveHumanSupportCard";
 import { SupportStatusPill } from "@/components/support/SupportStatusPill";
 import { listTicketsForUser } from "@/lib/support/support-tickets";
 
@@ -52,9 +54,11 @@ export default async function SupportPage() {
       <div>
         <h1 className="text-[1.5rem] font-medium tracking-tight text-ink sm:text-[1.7rem]">Support</h1>
         <p className="mt-1 text-[0.875rem] text-ink-2">
-          Describe the problem and the assistant will check your account. It can help with some issues and pass others to the support team for review.
+          Resolve common account and order issues instantly with one-click tools below, or chat with our automated support assistant.
         </p>
       </div>
+
+      <SupportSelfServiceHub />
 
       <SupportChat textOnly examples={EXAMPLES} />
 
@@ -117,6 +121,8 @@ export default async function SupportPage() {
         </div>
 
         <div className="grid gap-4">
+          <LiveHumanSupportCard />
+
           <div className="rounded-[1.5rem] border border-lav-200 bg-gradient-to-br from-lav-50 to-white p-5">
             <div className="flex items-center gap-2">
 

@@ -256,6 +256,52 @@ describe("app-specific offers in Virtual numbers & rentals", () => {
     expect(screen.queryByRole("region", { name: "Apps for single-use numbers" })).toBeNull();
   });
 
+  it("finds a service by typing, even when it is not on the loaded page", async () => {
+    // The first page holds 24 apps and no WhatsApp. Typing must search the
+    // whole catalogue, not just report that nothing loaded matches.
+    const firstPage = Array.from({ length: 24 }, (_, index) => app(`App ${String(index + 1).padStart(2, "0")}`, String(index + 1)));
+    const fetchMock = vi.fn(async (input: string) => {
+      const params = new URL(input, "https://pryva.test").searchParams;
+      const country = params.get("country")!;
+      const feed = params.get("feed");
+      const query = params.get("q");
+      const items = feed === "verification"
+        ? query ? [app("WhatsApp", "99")] : firstPage
+        : [];
+      return Response.json({ ok: true, country, live: true, partial: false, fetchedAt: "2026-11-12T12:00:00.000Z", items });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    render(<ServiceExplorer initialCountry="ng" initialCategory="numbers" />);
+    const section = await screen.findByRole("region", { name: "Apps for single-use numbers" });
+    expect(within(section).queryByRole("button", { name: /WhatsApp/ })).toBeNull();
+
+    fireEvent.change(screen.getByRole("searchbox", { name: "Search services" }), { target: { value: "WhatsApp" } });
+    // No Enter, no button: the debounced live search finds it on its own.
+    expect(await within(section).findByRole("button", { name: /WhatsApp.*1 option/ })).toBeTruthy();
+    expect(fetchMock.mock.calls.some(([url]) => new URL(url, "https://pryva.test").searchParams.get("q") === "WhatsApp")).toBe(true);
+  });
+
+  it("shows each app's own icon and a price and stock summary on its row", async () => {
+    const offers = [
+      { ...app("WhatsApp", "1"), price: 1058, stock: 7, artwork: { kind: "brand" as const, name: "whatsapp" as const } },
+      { ...app("WhatsApp", "2"), price: 900, stock: 3 },
+      { ...app("888casino", "3"), price: null, stock: null },
+    ];
+    vi.stubGlobal("fetch", catalogFetch({ ng: offers }));
+    render(<ServiceExplorer initialCountry="ng" initialCategory="numbers" />);
+    const section = await screen.findByRole("region", { name: "Apps for single-use numbers" });
+
+    // Every row carries the app's own tile, even one with no verified mark.
+    const whatsapp = await within(section).findByRole("button", { name: /WhatsApp.*2 options/ });
+    expect(whatsapp.querySelector("span")).toBeTruthy();
+    expect(within(section).getByRole("button", { name: /888casino.*1 option/ }).querySelector("span")).toBeTruthy();
+
+    // The cheapest price and combined stock are visible without expanding.
+    expect(within(section).getByText(/from ₦900/)).toBeTruthy();
+    expect(within(section).getByText(/10 left/)).toBeTruthy();
+    expect(within(section).getByText("Price unavailable")).toBeTruthy();
+  });
+
   it("does not call a missing app feed current just because another number feed works", async () => {
     vi.stubGlobal("fetch", vi.fn(async (input: string) => {
       const params = new URL(input, "https://pryva.test").searchParams;

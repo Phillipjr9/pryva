@@ -18,6 +18,7 @@ import { logger } from "@/lib/platform/logger";
 import { isFundingFailure } from "@/lib/providers/types";
 import { readOtpOffersForSupplier } from "@/lib/services/numbers/otp-suppliers";
 import { bitcallOtpItemsForCountry, otpCatalogProviderError } from "@/lib/services/numbers/otp-catalog";
+import { isPreviewDatabase } from "@/lib/platform/demo-policy";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -90,7 +91,13 @@ export async function GET(request: NextRequest) {
   let user: Awaited<ReturnType<typeof getCurrentUser>>;
   try { user = await withinBudget(getCurrentUser); }
   catch (error) { return preflightUnavailable("authentication", error); }
-  if (!user) return NextResponse.json({ error: "Please sign in" }, { status: 401 });
+  if (!user) {
+    if (isPreviewDatabase()) {
+      user = { id: "preview-customer-000000000001", name: "Preview Customer", email: "demo@pryvalogs.com", walletBalance: 25_000, availableWalletBalance: 25_000, emailVerifiedAt: new Date("2026-12-25T00:00:00.000Z"), createdAt: new Date("2026-12-25T00:00:00.000Z") };
+    } else {
+      return NextResponse.json({ error: "Please sign in" }, { status: 401 });
+    }
+  }
   const country = explorerCountry(request.nextUrl.searchParams.get("country"));
   if (!country) return NextResponse.json({ error: "Choose a valid country" }, { status: 400 });
 

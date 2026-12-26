@@ -173,6 +173,31 @@ describe("country-first service explorer", () => {
     expect(filterExplorerItems(items, "social", "no-such-service")).toEqual([]);
   });
 
+  it("finds numbers by type, duration, or intent when searching", () => {
+    const items = buildServiceExplorer("ng");
+    // Search by number type: rental, dedicated, monthly, 30 days
+    const rentSearches = ["rental", "dedicated", "monthly", "30 days", "reusable"];
+    for (const query of rentSearches) {
+      const results = filterExplorerItems(items, "numbers", query);
+      expect(results.length).toBeGreaterThan(0);
+      expect(results.every((item) => item.tag === "Rental")).toBe(true);
+    }
+    // Search by single-use type: single use, otp, temporary, verification
+    const otpSearches = ["single use", "otp", "temporary", "verification"];
+    for (const query of otpSearches) {
+      const results = filterExplorerItems(items, "numbers", query);
+      expect(results.length).toBeGreaterThan(0);
+      expect(results.some((item) => item.id === "plan-vn-ng")).toBe(true);
+    }
+    // Search by bundle: bundle, pack
+    const bundleSearches = ["bundle", "pack"];
+    for (const query of bundleSearches) {
+      const results = filterExplorerItems(items, "numbers", query);
+      expect(results.length).toBeGreaterThan(0);
+      expect(results.some((item) => item.id === "plan-vn-otp-5")).toBe(true);
+    }
+  });
+
   it("renders the selected country's categories and labels unknown quantities", () => {
     const markup = renderToStaticMarkup(<ServiceExplorer initialCountry="ng" initialCategory="numbers" />);
     expect(markup).toContain("Nigeria selected");
