@@ -688,7 +688,7 @@ export function ServiceExplorer({
             <h2 id="categories-title" className={selectedCategory ? "sr-only" : "font-semibold text-ink"}>Choose a service</h2>
             <CategorySelect hidden={hidden} category={category} readiness={readiness} chooseCategory={chooseCategory} />
           </div>
-          {(!selectedCountry || ["all", "numbers", "verification", "esim"].includes(category)) && (
+          {(!selectedCountry || ["all", "numbers", "verification", "esim", "topups", "data", "proxies", "games", "gift-cards", "subscriptions", "prepaid"].includes(category)) && (
             <div className="min-w-0">
               <h2 id="choose-country-title" className={selectedCategory ? "sr-only" : "font-semibold text-ink"}>Country for relevant offers</h2>
               <div className="mt-3 sm:mt-4">
