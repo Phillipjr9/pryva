@@ -1,0 +1,440 @@
+"use client";
+
+import { useId, useMemo, useState } from "react";
+import Link from "next/link";
+import { formatNaira } from "@/lib/services/catalog";
+import {
+  customerWalletDescription,
+  walletEntryDirection,
+  walletEntrySign,
+} from "@/lib/payments/wallet-activity";
+import {
+  ArrowUpRight,
+  Receipt,
+  Refresh,
+  ShoppingCart,
+  Wallet,
+} from "@/components/icons";
+
+export interface DashboardOrder {
+  id: string | number;
+  productName: string;
+  planLabel: string;
+  reference: string;
+  amount: number;
+  status: string;
+  createdAt: Date | string;
+  service: string;
+  refundedAt: Date | string | null;
+  duration?: string | number | null;
+  expiresAt?: Date | string | null;
+  hasOtp?: boolean;
+}
+
+export interface DashboardTransaction {
+  id: string | number;
+  userId: string;
+  type: string;
+  amount: number;
+  balanceAfter: number;
+  description: string;
+  reference: string;
+  createdAt: Date | string;
+}
+
+interface RecentActivityFeedProps {
+  orders: DashboardOrder[];
+  transactions: DashboardTransaction[];
+}
+
+type TabKey = "all" | "orders" | "wallet";
+
+function statusStyle(status: string) {
+  switch (status.toLowerCase()) {
+    case "active":
+      return "bg-emerald-50 text-emerald-700 border border-emerald-200/60";
+    case "delivered":
+      return "bg-lav-50 text-lav-700 border border-lav-200/60";
+    case "refunded":
+      return "bg-amber-50 text-amber-700 border border-amber-200/60";
+    case "review":
+      return "bg-amber-50 text-amber-800 border border-amber-200/60";
+    case "processing":
+    case "pending":
+      return "bg-sky-50 text-sky-700 border border-sky-200/60";
+    case "failed":
+    case "cancelled":
+    case "rejected":
+      return "bg-red-50 text-red-700 border border-red-200/60";
+    default:
+      return "bg-lav-50 text-lav-700 border border-lav-200/60";
+  }
+}
+
+function formatDate(dateValue: Date | string): string {
+  const d = typeof dateValue === "string" ? new Date(dateValue) : dateValue;
+  if (Number.isNaN(d.getTime())) return "";
+  return d.toLocaleDateString("en-NG", {
+    day: "numeric",
+    month: "short",
+  });
+}
+
+interface UnifiedActivityItem {
+  id: string;
+  kind: "order" | "transaction";
+  title: string;
+  subtitle: string;
+  amount: number;
+  amountFormatted: string;
+  direction: "in" | "out" | "neutral" | "unknown";
+  sign: "+" | "-" | "" | string;
+  statusLabel?: string;
+  statusClass?: string;
+  href: string;
+  timestamp: number;
+  actionNote?: string | null;
+  iconKind: "order" | "topup" | "refund" | "withdrawal" | "transaction";
+}
+
+export function RecentActivityFeed({ orders, transactions }: RecentActivityFeedProps) {
+  const [activeTab, setActiveTab] = useState<TabKey>("all");
+  const tabListId = useId();
+
+  // Map orders into feed items
+  const orderItems = useMemo<UnifiedActivityItem[]>(() => {
+    return orders.map((order) => {
+      const orderId = String(order.id);
+      const isDeliveredAccountOrEsim =
+        !order.refundedAt &&
+        order.status === "delivered" &&
+        (order.service === "accounts" || order.service === "esim");
+
+      const actionNote = isDeliveredAccountOrEsim
+        ? order.service === "accounts"
+          ? "View delivery details"
+          : "Installation details"
+        : null;
+
+      const displayStatus =
+        order.service === "numbers" && order.status === "review"
+          ? "Awaiting confirmation"
+          : order.status;
+
+      return {
+        id: `order-${orderId}`,
+        kind: "order" as const,
+        title: `${order.productName} · ${order.planLabel}`,
+        subtitle: `${order.reference} · ${formatDate(order.createdAt)}`,
+        amount: order.amount,
+        amountFormatted: formatNaira(order.amount),
+        direction: "out" as const,
+        sign: "-" as const,
+        statusLabel: displayStatus,
+        statusClass: statusStyle(order.status),
+        href: `/dashboard/orders/${encodeURIComponent(orderId)}`,
+        timestamp: new Date(order.createdAt).getTime(),
+        actionNote,
+        iconKind: "order" as const,
+      };
+    });
+  }, [orders]);
+
+  // Map transactions into feed items
+  const txItems = useMemo<UnifiedActivityItem[]>(() => {
+    return transactions.map((tx) => {
+      const txId = String(tx.id);
+      const direction = walletEntryDirection(tx.type);
+      const sign = walletEntrySign(tx.type);
+      const title = customerWalletDescription(tx.description);
+      const subtitle = `${tx.reference} · Bal. ${formatNaira(tx.balanceAfter)} · ${formatDate(tx.createdAt)}`;
+
+      let iconKind: UnifiedActivityItem["iconKind"] = "transaction";
+      let statusLabel = "Debit";
+      let statusClass = "bg-lav-50 text-lav-700 border border-lav-200/60";
+
+      if (tx.type === "deposit") {
+        iconKind = "topup";
+        statusLabel = "Top-up";
+        statusClass = "bg-emerald-50 text-emerald-700 border border-emerald-200/60";
+      } else if (tx.type === "refund") {
+        iconKind = "refund";
+        statusLabel = "Refund";
+        statusClass = "bg-amber-50 text-amber-700 border border-amber-200/60";
+      } else if (tx.type === "withdrawal") {
+        iconKind = "withdrawal";
+        statusLabel = "Payout";
+        statusClass = "bg-sky-50 text-sky-700 border border-sky-200/60";
+      } else if (direction === "in") {
+        statusLabel = "Credit";
+        statusClass = "bg-emerald-50 text-emerald-700 border border-emerald-200/60";
+      }
+
+      return {
+        id: `tx-${txId}`,
+        kind: "transaction" as const,
+        title,
+        subtitle,
+        amount: tx.amount,
+        amountFormatted: formatNaira(tx.amount),
+        direction,
+        sign,
+        statusLabel,
+        statusClass,
+        href: "/dashboard/wallet",
+        timestamp: new Date(tx.createdAt).getTime(),
+        actionNote: null,
+        iconKind,
+      };
+    });
+  }, [transactions]);
+
+  // Merged interleaved feed for the "All" tab:
+  // Combines orders and non-redundant wallet transactions (deposits, refunds, payouts, etc.)
+  // and sorts them chronologically.
+  const allItems = useMemo<UnifiedActivityItem[]>(() => {
+    // When an order and its raw purchase transaction both exist with the same reference,
+    // we keep the richer order item in the combined feed.
+    const orderReferences = new Set(orders.map((o) => o.reference));
+    const nonRedundantTxs = txItems.filter(
+      (tx) => !orderReferences.has(tx.subtitle.split(" · ")[0]) || tx.iconKind === "refund",
+    );
+
+    return [...orderItems, ...nonRedundantTxs].sort(
+      (a, b) => b.timestamp - a.timestamp,
+    );
+  }, [orderItems, txItems, orders]);
+
+  const displayedItems =
+    activeTab === "all"
+      ? allItems.slice(0, 8)
+      : activeTab === "orders"
+        ? orderItems
+        : txItems;
+
+  return (
+    <section
+      aria-label="Recent activity and orders"
+      className="rounded-[1.75rem] border border-lav-200/80 bg-gradient-to-b from-white via-[#fffdfa] to-lav-50/20 p-4 shadow-[0_4px_24px_-6px_rgba(79,59,131,0.06)] sm:p-5"
+    >
+      {/* Header with Title and Global Shortcuts */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="text-[0.9375rem] font-bold text-ink sm:text-base">
+            Recent activity
+          </h2>
+          <p className="mt-0.5 text-meta text-ink-3">
+            Your latest orders, deposits, and wallet transactions
+          </p>
+        </div>
+
+        <div className="flex items-center gap-3 text-meta font-bold text-lav-700">
+          <Link
+            prefetch={false}
+            href="/dashboard/orders"
+            className="tap hover:text-lav-800 hover:underline"
+          >
+            All orders →
+          </Link>
+          <span className="text-line" aria-hidden="true">
+            ·
+          </span>
+          <Link
+            prefetch={false}
+            href="/dashboard/wallet"
+            className="tap hover:text-lav-800 hover:underline"
+          >
+            Statement →
+          </Link>
+        </div>
+      </div>
+
+      {/* Segmented Filter Tabs */}
+      <div
+        role="tablist"
+        aria-label="Activity filter"
+        className="mt-3.5 inline-flex items-center rounded-xl bg-cream/70 p-1 border border-lav-200/60"
+      >
+        <button
+          type="button"
+          role="tab"
+          id={`${tabListId}-tab-all`}
+          aria-selected={activeTab === "all"}
+          aria-controls={`${tabListId}-panel`}
+          onClick={() => setActiveTab("all")}
+          className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition-all ${
+            activeTab === "all"
+              ? "bg-white text-lav-800 shadow-xs border border-lav-200/80"
+              : "text-ink-2 hover:text-ink hover:bg-white/50"
+          }`}
+        >
+          <span>All</span>
+          <span
+            className={`rounded-full px-1.5 py-0.2 text-[10px] font-semibold ${
+              activeTab === "all" ? "bg-lav-100 text-lav-800" : "bg-cream text-ink-3"
+            }`}
+          >
+            {allItems.length}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          role="tab"
+          id={`${tabListId}-tab-orders`}
+          aria-selected={activeTab === "orders"}
+          aria-controls={`${tabListId}-panel`}
+          onClick={() => setActiveTab("orders")}
+          className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition-all ${
+            activeTab === "orders"
+              ? "bg-white text-lav-800 shadow-xs border border-lav-200/80"
+              : "text-ink-2 hover:text-ink hover:bg-white/50"
+          }`}
+        >
+          <ShoppingCart width={13} height={13} aria-hidden="true" />
+          <span>Orders</span>
+          <span
+            className={`rounded-full px-1.5 py-0.2 text-[10px] font-semibold ${
+              activeTab === "orders" ? "bg-lav-100 text-lav-800" : "bg-cream text-ink-3"
+            }`}
+          >
+            {orderItems.length}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          role="tab"
+          id={`${tabListId}-tab-wallet`}
+          aria-selected={activeTab === "wallet"}
+          aria-controls={`${tabListId}-panel`}
+          onClick={() => setActiveTab("wallet")}
+          className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition-all ${
+            activeTab === "wallet"
+              ? "bg-white text-lav-800 shadow-xs border border-lav-200/80"
+              : "text-ink-2 hover:text-ink hover:bg-white/50"
+          }`}
+        >
+          <Wallet width={13} height={13} aria-hidden="true" />
+          <span>Wallet</span>
+          <span
+            className={`rounded-full px-1.5 py-0.2 text-[10px] font-semibold ${
+              activeTab === "wallet" ? "bg-lav-100 text-lav-800" : "bg-cream text-ink-3"
+            }`}
+          >
+            {txItems.length}
+          </span>
+        </button>
+      </div>
+
+      {/* Activity List Container */}
+      <div
+        id={`${tabListId}-panel`}
+        role="tabpanel"
+        aria-labelledby={`${tabListId}-tab-${activeTab}`}
+        className="mt-2.5"
+      >
+        {displayedItems.length === 0 ? (
+          <div className="mt-2 rounded-2xl border border-dashed border-lav-200 bg-cream/40 px-4 py-8 text-center text-[0.8125rem] text-ink-3">
+            <p className="font-medium text-ink-2">
+              {activeTab === "orders"
+                ? "No orders placed yet."
+                : activeTab === "wallet"
+                  ? "No wallet transactions recorded yet."
+                  : "No activity recorded yet."}
+            </p>
+            <p className="mt-1">
+              <Link
+                prefetch={false}
+                href="/dashboard/services"
+                className="font-bold text-lav-700 underline underline-offset-2 hover:text-lav-800"
+              >
+                Explore services in the marketplace →
+              </Link>
+            </p>
+          </div>
+        ) : (
+          <div className="divide-y divide-line/70">
+            {displayedItems.map((item) => {
+              const isCredit = item.direction === "in";
+              const isOrder = item.kind === "order";
+
+              return (
+                <Link
+                  prefetch={false}
+                  key={item.id}
+                  href={item.href}
+                  className="group -mx-2 flex flex-wrap items-center justify-between gap-3 rounded-xl px-2.5 py-3 transition-colors hover:bg-lav-50/50"
+                >
+                  {/* Left: Icon + Description */}
+                  <div className="flex min-w-0 flex-[1_1_11rem] items-center gap-3">
+                    <div
+                      className={`grid size-9 shrink-0 place-items-center rounded-xl border ${
+                        item.iconKind === "topup"
+                          ? "border-emerald-200/80 bg-emerald-50 text-emerald-700"
+                          : item.iconKind === "refund"
+                            ? "border-amber-200/80 bg-amber-50 text-amber-700"
+                            : item.iconKind === "withdrawal"
+                              ? "border-sky-200/80 bg-sky-50 text-sky-700"
+                              : "border-lav-200/80 bg-lav-50 text-lav-700"
+                      }`}
+                      aria-hidden="true"
+                    >
+                      {item.iconKind === "topup" ? (
+                        <Wallet width={16} height={16} />
+                      ) : item.iconKind === "refund" ? (
+                        <Refresh width={16} height={16} />
+                      ) : item.iconKind === "withdrawal" ? (
+                        <ArrowUpRight width={16} height={16} />
+                      ) : isOrder ? (
+                        <ShoppingCart width={16} height={16} />
+                      ) : (
+                        <Receipt width={16} height={16} />
+                      )}
+                    </div>
+
+                    <div className="min-w-0 flex-1">
+                      <p className="[overflow-wrap:anywhere] text-[0.8125rem] font-semibold text-ink group-hover:text-lav-800 sm:text-sm">
+                        {item.title}
+                      </p>
+                      <p className="[overflow-wrap:anywhere] text-meta text-ink-3">
+                        {item.actionNote && (
+                          <span className="font-semibold text-lav-700">
+                            {item.actionNote} ·{" "}
+                          </span>
+                        )}
+                        {item.subtitle}
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Right: Amount & Status Badge */}
+                  <div className="flex shrink-0 items-center gap-2.5">
+                    <span
+                      className={`text-[0.8125rem] font-bold sm:text-sm ${
+                        isCredit ? "text-emerald-600" : "text-ink"
+                      }`}
+                    >
+                      {isCredit && item.sign ? item.sign : ""}
+                      {item.amountFormatted}
+                    </span>
+
+                    {item.statusLabel && (
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-micro font-semibold capitalize ${
+                          item.statusClass ?? "bg-lav-50 text-lav-700"
+                        }`}
+                      >
+                        {item.statusLabel}
+                      </span>
+                    )}
+                  </div>
+                </Link>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}

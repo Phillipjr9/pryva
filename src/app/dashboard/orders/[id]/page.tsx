@@ -178,6 +178,9 @@ export default async function OrderDetailsPage({ params }: { params: Promise<{ i
                   installUrl={order.esimInstallUrl}
                   iccid={order.esimIccid}
                   pending={status === "processing" && order.provider !== FOXRELOAD_PROVIDER}
+                  productName={order.productName}
+                  planLabel={order.planLabel}
+                  region={order.region}
                 />
                 {order.provider === FOXRELOAD_PROVIDER && order.productSlug === "foxreload-esim" && (status === "processing" || status === "review") && <FoxEsimOrderSync orderId={order.id} />}
               </> : credentials.length > 0 ? <CredentialList accounts={credentials} format={custom?.format} /> : null}

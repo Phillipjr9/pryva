@@ -13,11 +13,11 @@ import { db } from "@/db";
 import { orders, walletTransactions } from "@/db/schema";
 import { requireUser } from "@/lib/identity/auth";
 import { formatNaira } from "@/lib/services/catalog";
-import { customerWalletDescription, walletEntryDirection, walletEntrySign } from "@/lib/payments/wallet-activity";
 
 import { LiveCodeCard, type LiveCode } from "@/components/dashboard/LiveCodeCard";
 import { BalanceHero } from "@/components/dashboard/BalanceHero";
 import { LoyaltyProgress } from "@/components/dashboard/LoyaltyProgress";
+import { RecentActivityFeed } from "@/components/dashboard/RecentActivityFeed";
 import { readLoyaltyProgress } from "@/lib/services/loyalty/progress";
 import { logger } from "@/lib/platform/logger";
 import { readServiceReadiness } from "@/lib/services/service-readiness";
@@ -45,17 +45,6 @@ const quickBuys = [
   { label: "Temporary email inbox", note: "Free disposable email", href: "/dashboard/inbox", category: "email" },
   { label: "Bulk orders", note: "Order multiple numbers", href: "/dashboard/bulk-orders", category: "tools" },
 ] as const;
-
-function statusStyle(status: string) {
-  switch (status) {
-    case "active":
-      return "bg-emerald-50 text-emerald-700";
-    case "refunded":
-      return "bg-amber-50 text-amber-700";
-    default:
-      return "bg-lav-50 text-lav-700";
-  }
-}
 
 function firstName(name: string | null | undefined) {
   const first = (name ?? "").trim().split(/\s+/)[0];
@@ -139,13 +128,13 @@ export default async function DashboardOverviewPage() {
         .from(orders)
         .where(eq(orders.userId, user.id))
         .orderBy(desc(orders.createdAt), desc(orders.id))
-        .limit(4),
+        .limit(8),
       db
         .select()
         .from(walletTransactions)
         .where(eq(walletTransactions.userId, user.id))
         .orderBy(desc(walletTransactions.createdAt), desc(walletTransactions.id))
-        .limit(4),
+        .limit(8),
       liveQuery,
       db.select({ value: count() }).from(orders).where(eq(orders.userId, user.id)),
       countActiveRentedNumbers(user.id, new Date(now)),
@@ -297,128 +286,58 @@ export default async function DashboardOverviewPage() {
             </div>
           </details>
         </section>
-        <section className="rounded-[1.75rem] border border-lav-200/80 bg-gradient-to-b from-white via-[#fffdfa] to-lav-50/20 p-5 shadow-[0_4px_24px_-6px_rgba(79,59,131,0.06)] lg:order-1">
-          <div className="flex items-center justify-between">
-            <h2 className="text-[0.9375rem] sm:text-base font-bold text-ink">Recent orders</h2>
-            <Link prefetch={false}
-              href="/dashboard/orders"
-              className="tap inline-flex items-center gap-1 text-meta font-bold text-lav-700 hover:text-lav-800"
-            >
-              View all →
-            </Link>
-          </div>
-
-          {recentOrders.length === 0 ? (
-            <p className="mt-3 rounded-2xl border border-dashed border-lav-200 bg-cream/40 px-4 py-8 text-center text-[0.8125rem] text-ink-3">
-              No orders yet. <Link href="/dashboard/services" className="font-bold text-lav-700 underline underline-offset-2">Explore the marketplace</Link>
-            </p>
-          ) : (
-            <div className="mt-2 divide-y divide-line/80">
-              {recentOrders.map((order) => {
-                const orderId = typeof order.id === "string" ? order.id : String(order.id ?? "");
-                return (
-                  <Link prefetch={false}
-                    key={orderId}
-                    href={`/dashboard/orders/${encodeURIComponent(orderId)}`}
-                    className="flex flex-wrap items-center justify-between gap-3 py-3 transition-colors hover:bg-lav-50/40"
-                  >
-                    <div className="min-w-0 flex-[1_1_10rem]">
-                      <p className="[overflow-wrap:anywhere] text-[0.8125rem] sm:text-sm font-semibold text-ink">
-                        {order.productName} · {order.planLabel}
-                      </p>
-                      <p className="[overflow-wrap:anywhere] text-meta text-ink-3">
-                        {!order.refundedAt && order.status === "delivered" && (order.service === "accounts" || order.service === "esim") && <span className="font-semibold text-lav-700">{order.service === "accounts" ? "View delivery" : "Installation details"} · </span>}
-                        {order.reference} ·{" "}
-                        {new Date(order.createdAt).toLocaleDateString("en-NG", {
-                          day: "numeric",
-                          month: "short",
-                        })}
-                      </p>
-                    </div>
-                    <div className="flex shrink-0 items-center gap-2.5">
-                      <span className="text-[0.8125rem] font-semibold">{formatNaira(order.amount)}</span>
-                      <span
-                        className={`rounded-full px-2 py-0.5 text-micro font-semibold capitalize ${statusStyle(order.status)}`}
-                      >
-                        {order.service === "numbers" && order.status === "review" ? "Awaiting confirmation" : order.status}
-                      </span>
-                    </div>
-                  </Link>
-                );
-              })}
-            </div>
-          )}
-        </section>
+        <div className="min-w-0 lg:order-1">
+          <RecentActivityFeed orders={recentOrders} transactions={recentTx} />
+        </div>
 
       </div>
 
       <LoyaltyProgress progress={loyalty} />
 
-      {/* 5 — the ledger, and a way out if something is wrong */}
-      <div className="grid min-w-0 grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,0.75fr)]">
-        <section className="rounded-[1.5rem] border border-line bg-[#fffdfa] p-5">
-          <div className="flex items-center justify-between">
-            <h2 className="text-[0.9375rem] sm:text-base font-semibold">Wallet activity</h2>
-            <Link prefetch={false}
-              href="/dashboard/wallet"
-              className="tap text-meta font-semibold text-lav-700 hover:underline"
-            >
-              Statement
-            </Link>
+      {/* Support & quick assistance */}
+      <section className="grid gap-3.5 rounded-[1.75rem] border border-lav-200/80 bg-gradient-to-br from-lav-50/60 via-white to-cream/40 p-5 sm:p-6 shadow-xs">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-[0.9375rem] sm:text-base font-bold text-ink">Need help with an order or transaction?</h2>
+            <p className="mt-0.5 text-meta text-ink-2">
+              If an activation code doesn&apos;t arrive or a transaction needs review, our support team is available 24/7.
+            </p>
           </div>
-          {recentTx.length === 0 ? (
-            <p className="mt-3 text-[0.8125rem] text-ink-3">No transactions yet.</p>
-          ) : (
-            <div className="mt-2 divide-y divide-line/80">
-              {recentTx.map((tx) => (
-                <div key={tx.id} className="flex items-start justify-between gap-2 py-2.5">
-                  <div className="min-w-0 flex-[1_1_10rem]">
-                    <p className="[overflow-wrap:anywhere] text-[0.8125rem] font-medium text-ink">{customerWalletDescription(tx.description)}</p>
-                    <p className="text-micro text-ink-3">
-                      {tx.reference} · Bal. {formatNaira(tx.balanceAfter)}
-                    </p>
-                  </div>
-                  <span
-                    className={`shrink-0 text-[0.8125rem] font-semibold ${
-                      walletEntryDirection(tx.type) === "in" ? "text-emerald-600" : "text-ink-2"
-                    }`}
-                  >
-                    {walletEntrySign(tx.type)}
-                    {formatNaira(tx.amount)}
-                  </span>
-                </div>
-              ))}
-            </div>
-          )}
-        </section>
-
-        <section className="grid gap-2.5 rounded-[1.5rem] border border-lav-200 bg-gradient-to-br from-lav-50 to-white p-5">
-          <p className="flex items-center gap-2 text-[0.9375rem] font-semibold text-ink">
-             Need help with an order?
-          </p>
-          <p className="text-[0.8125rem] leading-relaxed text-ink-2">
-            If a code doesn&apos;t arrive, contact support with your order reference. Refund eligibility
-            and the delivery outcome need to be reviewed.
-          </p>
-          <div className="mt-1 grid gap-1.5">
-            <Link prefetch={false}
-              href="/dashboard/orders"
-              className="tap-row flex items-center justify-between rounded-lg bg-white/80 px-3 py-2 text-meta font-medium text-ink-2 hover:text-lav-700"
-            >
-              Find an order code
-            </Link>
-            <Link prefetch={false}
-              href="/dashboard/support"
-              className="tap-row flex items-center justify-between rounded-lg bg-white/80 px-3 py-2 text-meta font-medium text-ink-2 hover:text-lav-700"
-            >
-              <span className="inline-flex items-center gap-1.5">
-                 Message support
-              </span>
-
-            </Link>
-          </div>
-        </section>
-      </div>
+          <Link
+            prefetch={false}
+            href="/dashboard/support"
+            className="tap inline-flex items-center gap-1.5 rounded-xl bg-lav-700 px-4 py-2 text-xs font-bold text-white shadow-xs transition-all hover:bg-lav-800"
+          >
+            Message support →
+          </Link>
+        </div>
+        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+          <Link
+            prefetch={false}
+            href="/dashboard/orders"
+            className="flex items-center justify-between rounded-xl border border-lav-100 bg-white/90 p-3 text-meta font-semibold text-ink-2 shadow-xs transition-all hover:border-lav-300 hover:text-lav-700"
+          >
+            <span>Find an order code</span>
+            <span aria-hidden="true" className="text-lav-700">→</span>
+          </Link>
+          <Link
+            prefetch={false}
+            href="/dashboard/wallet"
+            className="flex items-center justify-between rounded-xl border border-lav-100 bg-white/90 p-3 text-meta font-semibold text-ink-2 shadow-xs transition-all hover:border-lav-300 hover:text-lav-700"
+          >
+            <span>View wallet statement</span>
+            <span aria-hidden="true" className="text-lav-700">→</span>
+          </Link>
+          <Link
+            prefetch={false}
+            href="/dashboard/support"
+            className="flex items-center justify-between rounded-xl border border-lav-100 bg-white/90 p-3 text-meta font-semibold text-ink-2 shadow-xs transition-all hover:border-lav-300 hover:text-lav-700"
+          >
+            <span>Open a support ticket</span>
+            <span aria-hidden="true" className="text-lav-700">→</span>
+          </Link>
+        </div>
+      </section>
 
       <p className="text-center text-meta text-ink-3">
         {totalOrders} order{totalOrders === 1 ? "" : "s"} with Pryva

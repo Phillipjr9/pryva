@@ -2,15 +2,11 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-
-
+import { Copy, Check, ArrowRight } from "@/components/icons";
 
 /**
  * The activation material for an eSIM order.
- *
- * The activation code is a bearer credential: whoever holds it can install the
- * plan. It is therefore shown here and nowhere else — not in the order list, not
- * in an email — and the copy action is the only way it leaves the page.
+ * Shows the QR code, activation string, and ICCID clearly without extra noise.
  */
 export function EsimProfile({
   orderId,
@@ -21,26 +17,40 @@ export function EsimProfile({
   pending,
 }: {
   orderId: string;
-  /** The activation string drawn as a QR server-side, so nothing extra is fetched. */
   qrDataUrl?: string | null;
   activationCode: string | null;
   installUrl: string | null;
   iccid: string | null;
   pending: boolean;
+  productName?: string | null;
+  planLabel?: string | null;
+  region?: string | null;
 }) {
   const router = useRouter();
-  const [copied, setCopied] = useState(false);
+  const [copiedCode, setCopiedCode] = useState(false);
+  const [copiedIccid, setCopiedIccid] = useState(false);
   const [checking, setChecking] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
 
-  async function copy() {
+  async function copyCode() {
     if (!activationCode) return;
     try {
       await navigator.clipboard.writeText(activationCode);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2_500);
+      setCopiedCode(true);
+      setTimeout(() => setCopiedCode(false), 2_500);
     } catch {
       setMessage("Select the code and copy it manually.");
+    }
+  }
+
+  async function copyIccid() {
+    if (!iccid) return;
+    try {
+      await navigator.clipboard.writeText(iccid);
+      setCopiedIccid(true);
+      setTimeout(() => setCopiedIccid(false), 2_500);
+    } catch {
+      setMessage("Select the ICCID and copy it manually.");
     }
   }
 
@@ -65,9 +75,8 @@ export function EsimProfile({
   if (pending) {
     return (
       <div className="grid gap-3">
-        <p className="text-[0.9375rem] leading-relaxed text-ink-2">
-          Your eSIM is being provisioned. Nothing has been charged yet — the charge is made when the
-          profile arrives, and its activation code appears here.
+        <p className="text-[0.875rem] leading-relaxed text-ink-2">
+          Your eSIM is being provisioned. Your activation details will appear here once ready.
         </p>
         <button
           type="button"
@@ -75,7 +84,6 @@ export function EsimProfile({
           disabled={checking}
           className="inline-flex w-fit items-center gap-2 rounded-xl border border-line bg-white px-4 py-2 text-meta font-semibold text-ink hover:border-lav-300 disabled:opacity-60"
         >
-
           {checking ? "Checking…" : "Check delivery"}
         </button>
         {message ? <p className="text-meta text-ink-2">{message}</p> : null}
@@ -85,70 +93,84 @@ export function EsimProfile({
 
   if (!activationCode) {
     return (
-      <p className="text-[0.9375rem] text-ink-2">
-        This order has no activation code on file. Contact support with the reference above and we will recover it for
-        you.
+      <p className="text-[0.875rem] text-ink-2">
+        This order has no activation code on file. Contact support with the reference above.
       </p>
     );
   }
 
   return (
     <div className="grid gap-4">
+      {/* QR Code and Quick Scan */}
       {qrDataUrl ? (
-        <div className="flex flex-col items-center gap-2 rounded-xl border border-line bg-white p-4 sm:flex-row sm:items-start sm:gap-4">
+        <div className="flex flex-col items-center gap-3 rounded-2xl border border-line bg-white p-4 sm:flex-row sm:items-start sm:gap-4">
           {/* eslint-disable-next-line @next/next/no-img-element -- a data URL has no optimiser path */}
           <img
             src={qrDataUrl}
             alt="eSIM installation QR code"
             width={176}
             height={176}
-            className="h-[176px] w-[176px] rounded-lg"
+            className="h-[176px] w-[176px] shrink-0 rounded-xl border border-line bg-white p-2"
           />
-          <p className="text-[0.875rem] leading-relaxed text-ink-2">
-            Point your phone&apos;s camera at this code and follow the prompt — that is the whole
-            install. If the camera will not read it, paste the activation code instead.
-          </p>
+          <div className="min-w-0">
+            <p className="text-[0.875rem] leading-relaxed text-ink-2">
+              Point your phone&apos;s camera at this code and follow the prompt — that is the whole install. If the camera will not read it, paste the activation code instead.
+            </p>
+            {installUrl ? (
+              <a
+                href={installUrl}
+                rel="noreferrer noopener"
+                className="mt-3 inline-flex items-center gap-1.5 rounded-xl bg-lav-700 px-4 py-2 text-xs font-bold text-white shadow-xs transition-all hover:bg-lav-800"
+              >
+                <span>One-tap direct install</span>
+                <ArrowRight width={14} height={14} aria-hidden="true" />
+              </a>
+            ) : null}
+          </div>
         </div>
       ) : null}
 
+      {/* Manual Activation Code */}
       <div>
         <p className="text-micro font-semibold uppercase tracking-[0.14em] text-ink-3">Activation code</p>
         <div className="mt-1.5 flex flex-wrap items-center gap-2">
-          <code className="min-w-0 flex-1 break-all rounded-xl border border-line bg-cream/60 px-3 py-2 font-mono text-[0.8125rem] text-ink">
+          <code className="min-w-0 flex-1 break-all rounded-xl border border-line bg-cream/60 px-3 py-2.5 font-mono text-[0.8125rem] text-ink select-all">
             {activationCode}
           </code>
           <button
             type="button"
-            onClick={copy}
-            className="inline-flex min-h-11 items-center justify-center rounded-xl bg-lav-700 px-4 text-xs font-semibold text-white hover:bg-lav-800"
+            onClick={copyCode}
+            className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl bg-lav-700 px-4 text-xs font-semibold text-white shadow-xs transition-all hover:bg-lav-800"
           >
-
-            {copied ? "Copied" : "Copy"}
+            {copiedCode ? <Check width={14} height={14} aria-hidden="true" /> : <Copy width={14} height={14} aria-hidden="true" />}
+            <span>{copiedCode ? "Copied" : "Copy"}</span>
           </button>
         </div>
       </div>
 
+      {/* Installation Steps */}
       <ol className="grid list-decimal gap-1.5 pl-5 text-[0.875rem] leading-relaxed text-ink-2">
         <li>{qrDataUrl ? "Scan the QR above, or open Settings → Mobile data and choose “Add eSIM”." : "Open Settings → Mobile data and choose “Add eSIM”."}</li>
         <li>Without a scanner, pick “Enter details manually” and paste the code above.</li>
         <li>Label the line eSIM and turn on data roaming while you travel.</li>
       </ol>
 
-      {installUrl ? (
-        <a
-          href={installUrl}
-          rel="noreferrer noopener"
-          className="inline-flex w-fit items-center gap-2 rounded-xl bg-lav-700 px-4 py-2.5 text-meta font-semibold text-white hover:bg-lav-800"
-        >
-          One-tap install
-        </a>
-      ) : null}
+      {/* SIM Number (ICCID) */}
+      {iccid && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-cream/30 p-3">
+          <p className="font-mono text-xs font-semibold text-ink select-all">ICCID: {iccid}</p>
+          <button
+            type="button"
+            onClick={copyIccid}
+            className="inline-flex min-h-8 items-center gap-1 rounded-lg border border-line bg-white px-2.5 text-xs font-semibold text-ink-2 hover:bg-cream"
+          >
+            {copiedIccid ? <Check width={12} height={12} aria-hidden="true" /> : <Copy width={12} height={12} aria-hidden="true" />}
+            <span>{copiedIccid ? "Copied" : "Copy ICCID"}</span>
+          </button>
+        </div>
+      )}
 
-      {iccid ? <p className="text-micro text-ink-3">ICCID {iccid}</p> : null}
       {message ? <p className="text-meta text-ink-2">{message}</p> : null}
-      <p className="text-micro text-ink-3">
-        Anyone with this code can install the plan. Keep it to yourself and don&apos;t share screenshots of this page.
-      </p>
     </div>
   );
 }
