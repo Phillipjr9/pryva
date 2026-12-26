@@ -2,6 +2,7 @@ import { storefrontHidden } from "@/lib/services/storefront";
 import { maintenanceNotice } from "@/components/purchase/MaintenanceNotice";
 import { ServiceIcon } from "@/components/ServiceIcon";
 import { ServiceHeader } from "@/components/ServiceHeader";
+import { CountryFlag } from "@/components/CountryFlag";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -42,18 +43,26 @@ export default async function DashboardPlanPage({
   return (
     <div className="grid min-w-0 gap-6">
       <ServiceHeader icon={<ServiceIcon service="numbers" size="sm" decorative />} title={plan.name} href={back} back="Back to services">
-        {country.name} selected · {plan.planLabel} · {plan.duration}
+        <span className="inline-flex items-center gap-1.5 font-medium text-ink">
+          <CountryFlag code={country.code} size={16} decorative />
+          {country.name}
+        </span>
+        {" · "}{plan.planLabel} · {plan.duration}
       </ServiceHeader>
 
       {await maintenanceNotice(plan.slug.startsWith("rent-") ? "rentals" : "otp")}
       {fulfillable ? (
         <>
-          <div role="note" className="rounded-2xl border border-line bg-white p-4 text-meta leading-relaxed text-ink-2">
-            Availability is checked before an order is charged. Your verification code
-            appears in the order details as soon as it arrives.
+          <div role="note" className="flex items-start gap-3 rounded-2xl border border-line bg-white p-4 text-meta leading-relaxed text-ink-2 shadow-xs">
+            <span className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-lav-100 text-lav-700 font-semibold text-micro">
+              i
+            </span>
+            <span>
+              Availability is checked before an order is charged. Your verification code
+              appears in the order details as soon as it arrives.
+            </span>
           </div>
           <PlanPurchase
-            textOnly
             groups={[{ label: plan.planLabel, plans: [plan] }]}
             signedIn
             userId={user.id}

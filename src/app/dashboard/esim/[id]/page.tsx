@@ -1,4 +1,7 @@
 import { maintenanceNotice } from "@/components/purchase/MaintenanceNotice";
+import { ServiceGlyph } from "@/components/ServiceGlyph";
+import { CountryFlag } from "@/components/CountryFlag";
+import { hasCountryFlag } from "@/lib/platform/countries";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -61,9 +64,11 @@ export default async function EsimPlanPage({ params }: { params: Promise<{ id: s
         ← Back to eSIM plans
       </Link>
 
-      <div className="flex items-start gap-3">
+      <div className="flex items-start gap-3.5">
+        <ServiceGlyph service="esim" size="sm" decorative />
         <div className="min-w-0">
-          <div className="inline-flex items-center gap-2 text-micro font-bold uppercase tracking-[0.16em] text-lav-700">
+          <div className="inline-flex items-center gap-1.5 text-micro font-bold uppercase tracking-[0.16em] text-lav-700">
+            {hasCountryFlag(offer.region) && <CountryFlag region={offer.region} size={16} decorative />}
             <span>{offer.region}</span>
           </div>
           <h1 className="mt-1 text-[1.5rem] font-medium tracking-tight text-ink sm:text-[1.7rem]">{offer.name}</h1>
