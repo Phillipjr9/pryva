@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import type { PublicUser } from "@/lib/identity/auth";
 import { EmailChangeCard } from "@/components/dashboard/EmailChangeCard";
 import { PasswordInput } from "@/components/ui/PasswordInput";
+import { ThemeSegmentedPicker } from "@/components/theme/ThemeProvider";
 
 interface SettingsFormProps {
   user: PublicUser;
@@ -102,6 +103,10 @@ export function SettingsForm({ user, canSendVerification }: SettingsFormProps) {
           {changed && <button type="button" disabled={savingProfile} onClick={() => { setName(savedName); setProfileNotice(null); }} className="btn min-h-11 border border-line bg-white !px-4 !text-[0.8125rem] text-ink-2 hover:border-lav-300">Discard changes</button>}
         </div>
       </form>
+    </Section>
+
+    <Section id="appearance" title="Appearance" note="Choose how PryvaLogs looks on your screen. You can use light, dark, or follow your device settings.">
+      <ThemeSegmentedPicker />
     </Section>
 
     <EmailChangeCard currentEmail={user.email} />
