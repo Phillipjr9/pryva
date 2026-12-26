@@ -1,8 +1,14 @@
 import * as icons from "simple-icons";
 
+type SimpleIcon = { slug: string; svg: string };
+
 // Serve only marks bundled in the pinned Simple Icons package (CC0). No remote
 // image requests, arbitrary URLs, or supplier-provided SVG enter this endpoint.
-const marks = new Map(Object.values(icons).map((icon) => [icon.slug, icon.svg]));
+const marks = new Map<string, string>(
+  (Object.values(icons) as unknown as SimpleIcon[])
+    .filter((icon): icon is SimpleIcon => Boolean(icon && typeof icon.slug === "string" && typeof icon.svg === "string"))
+    .map((icon) => [icon.slug, icon.svg]),
+);
 
 export async function GET(_request: Request, { params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;

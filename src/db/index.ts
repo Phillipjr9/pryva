@@ -767,9 +767,7 @@ export const pool: Pool | null =
               : createAwsIamPool(),
           );
 
-        if (process.env.NODE_ENV !== "production") {
-          globalForDb.__arenaNextJsPostgresqlPool = runtimePool;
-        }
+        globalForDb.__arenaNextJsPostgresqlPool = runtimePool;
 
         return runtimePool;
       })()
