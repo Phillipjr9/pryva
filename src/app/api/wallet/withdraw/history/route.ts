@@ -4,6 +4,7 @@ import { db } from "@/db";
 import { withdrawals } from "@/db/schema";
 import { eq, desc, sql } from "drizzle-orm";
 import { requireAuthApi } from "@/lib/identity/auth";
+import { reconcileUserInFlightWithdrawals } from "@/lib/payments/payouts";
 
 export const dynamic = "force-dynamic";
 
@@ -29,6 +30,13 @@ export async function GET(request: NextRequest) {
     const limit = Number(limitText);
     if (page < 1 || page > 10_000 || limit < 1 || limit > 100) return NextResponse.json({ error: "Invalid pagination" }, { status: 400 });
     const offset = (page - 1) * limit;
+
+    // Reconcile user's in-flight withdrawals on history fetch
+    try {
+      await reconcileUserInFlightWithdrawals(user.id);
+    } catch {
+      // Non-blocking for reading history
+    }
 
     // Get user's withdrawals
     const userWithdrawals = await db

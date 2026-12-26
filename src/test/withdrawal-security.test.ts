@@ -14,7 +14,10 @@ vi.mock("@/lib/identity/auth", () => ({ getCurrentUser: mocks.currentUser }));
 vi.mock("@/lib/platform/logger", () => ({ logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
 vi.mock("@/lib/payments/paystack", () => ({ isPaystackConfigured: () => true }));
 // Payouts leave as part of the request now; the provider is not this file's subject.
-vi.mock("@/lib/payments/payouts", () => ({ sendPayout: vi.fn(async () => ({ outcome: "sent", transferCode: "TRF-test", providerStatus: "pending" })) }));
+vi.mock("@/lib/payments/payouts", () => ({
+  sendPayout: vi.fn(async () => ({ outcome: "sent", transferCode: "TRF-test", providerStatus: "pending" })),
+  reconcileUserInFlightWithdrawals: vi.fn(async () => ({ settled: false, remainingInFlight: 0 })),
+}));
 vi.mock("@/lib/platform/rate-limit", () => ({
   purchaseRateLimiter: async () => ({ allowed: true }),
   createRateLimiter: () => async () => ({ allowed: true }),
