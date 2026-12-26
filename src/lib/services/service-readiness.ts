@@ -46,7 +46,7 @@ const DETAIL: Record<ServiceId, Copy> = {
   esim: ({ preview, supplier }) =>
     preview
       ? "eSIM ordering is unavailable in this environment."
-      : supplier("bitcall")
+      : supplier("bitcall") || supplier("fleexa")
         ? "Some travel data plans are priced live and issued as an activation code; check each listing before ordering."
         : "Some travel data listings can be browsed, but ordering is not currently available for every plan.",
   proxies: ({ preview, supplier }) => preview

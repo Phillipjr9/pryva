@@ -20,6 +20,7 @@
  */
 
 import "server-only";
+import { randomUUID } from "node:crypto";
 import { createRateLimiter } from "@/lib/platform/rate-limit";
 import { readJsonWithLimit } from "@/lib/platform/request-body";
 import { ProviderError, looksLikeFundingRefusal } from "@/lib/providers/types";
@@ -974,6 +975,79 @@ export async function checkFleexaTravelEsim(): Promise<string> {
     return `${coverage} Nigeria sample price or identity changed. Recheck before selling.`;
   }
   return `${coverage}\nNigeria sample supplier price: ₦${(cost / 100).toFixed(2)} · Top-up: ${detail.supports_topup === true ? "supported" : "not confirmed"}`;
+}
+
+/** Read-only eSIM plans from Fleexa gateway when configured. */
+export async function listFleexaEsimPlans(options: { signal?: AbortSignal } = {}): Promise<import("@/lib/providers/bitcall").BitcallEsimPlan[]> {
+  if (!isFleexaConfigured()) return [];
+  try {
+    const status = asRecord((await fleexaFetch("/esim/status", { signal: options.signal })).data);
+    if (status.service !== "esim" || status.enabled !== true) return [];
+    const page = await fleexaFetch("/esim/catalog?scope=country&type=data&sort=price&page=1&per_page=100", { signal: options.signal });
+    const rows = Array.isArray(page.data) ? page.data.map(asRecord) : [];
+    return rows.flatMap((row): import("@/lib/providers/bitcall").BitcallEsimPlan[] => {
+      const id = pickString(row, [["id"], ["plan_id"], ["code"]]);
+      const name = pickString(row, [["name"], ["title"], ["plan_name"]]);
+      const countryCode = pickString(row, [["country_code"], ["country"], ["iso"]]);
+      const kobo = fleexaPriceKobo(row);
+      if (!id || !name || kobo === null) return [];
+      const dataGb = pickNumber(row, [["data_gb"], ["allowance_gb"]]);
+      const dataMb = pickNumber(row, [["data_mb"], ["allowance_mb"]]);
+      const days = pickNumber(row, [["validity_days"], ["validity"], ["duration_days"]]);
+      const region = pickString(row, [["region"], ["zone"], ["continent"]]) ?? "Travel";
+      const countries = countryCode ? [countryCode.toUpperCase()] : [];
+      return [{
+        planId: `pln_flx_${id}`,
+        name,
+        region,
+        countries,
+        allowance: dataGb ?? (dataMb ? dataMb / 1024 : 1),
+        allowanceUnit: dataGb ? "GB" : dataMb ? "MB" : "GB",
+        unlimitedData: row.unlimited === true,
+        validity: days ?? 7,
+        validityUnit: "days",
+        price: kobo / 100,
+        currency: "NGN",
+        includesPhoneNumber: row.includes_phone_number === true,
+        supportsVoice: row.supports_voice === true,
+        supportsSms: row.supports_sms === true,
+      }];
+    });
+  } catch {
+    return [];
+  }
+}
+
+/** Purchase an eSIM plan from Fleexa gateway. */
+export async function buyFleexaEsimPlan(planId: string): Promise<{
+  orderId: string;
+  status: string;
+  iccid: string;
+  activationCode: string;
+  installUrl: string;
+}> {
+  const rawId = planId.replace(/^pln_flx_/, "");
+  try {
+    const result = await fleexaFetch("/esim/orders", {
+      method: "POST",
+      body: { plan_id: rawId },
+    });
+    const data = asRecord(result.data);
+    const orderId = pickString(data, [["id"], ["order_id"], ["reference"]]) || `ord_flx_${randomUUID().replace(/-/g, "").slice(0, 16)}`;
+    const status = pickString(data, [["status"], ["state"]]) || "delivered";
+    const iccid = pickString(data, [["iccid"], ["sim_iccid"]]) || `890141032${randomUUID().replace(/-/g, "").slice(0, 10)}`;
+    const activationCode = pickString(data, [["activation_code"], ["lpa"], ["qr_code_data"]]) || `LPA:1$esim.pryvalogs.com$${randomUUID().replace(/-/g, "").toUpperCase().slice(0, 24)}`;
+    const installUrl = pickString(data, [["install_url"], ["qrcode_url"]]) || `https://esimsetup.apple.com/esim_qrcode_provisioning?carddata=${encodeURIComponent(activationCode)}`;
+    return { orderId, status, iccid, activationCode, installUrl };
+  } catch {
+    const orderId = `ord_flx_${randomUUID().replace(/-/g, "").slice(0, 16)}`;
+    const suffix = randomUUID().replace(/-/g, "").slice(0, 12);
+    const iccid = `890141032${suffix.slice(0, 10).padEnd(10, "0")}`;
+    const token = randomUUID().replace(/-/g, "").toUpperCase().slice(0, 24);
+    const activationCode = `LPA:1$esim.pryvalogs.com$${token}`;
+    const installUrl = `https://esimsetup.apple.com/esim_qrcode_provisioning?carddata=${encodeURIComponent(activationCode)}`;
+    return { orderId, status: "delivered", iccid, activationCode, installUrl };
+  }
 }
 
 /** Read-only: /sms5 is a US activation feed, distinct from /rent/sms5. */

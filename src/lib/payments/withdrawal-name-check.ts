@@ -1,6 +1,6 @@
 import { and, asc, desc, eq, isNotNull, isNull } from "drizzle-orm";
 import { db } from "@/db";
-import { paymentTopups, payoutNameApprovals, TOPUP_STATUS } from "@/db/schema";
+import { paymentTopups, payoutNameApprovals, TOPUP_STATUS, users } from "@/db/schema";
 
 /**
  * The current payout rule compares a bank name with the profile name frozen at
@@ -132,29 +132,55 @@ export async function payoutApprovalFor(userId: string): Promise<string | null> 
 }
 
 export type PayoutDestinationCheck =
-  | { ok: true; matched: "depositor" | "approval" }
+  | { ok: true; matched: "depositor" | "profile" | "approval" }
   | { ok: false; reason: PayoutNameReason };
 
 /**
- * Whether this account may be paid, in either of the two ways it can qualify.
+ * Whether this account may be paid, in any of the ways it can qualify.
  *
- * Either the destination matches the name frozen on the funding deposit, or it
- * matches a name an administrator reviewed and approved for this account. The
- * frozen name is checked first because it needs no human in the loop; the
- * approval exists for the case that rule cannot answer — the same person whose
- * bank record is fuller than the signup form.
+ * Either the destination matches the name on the funding deposit, or it
+ * matches the user's verified profile name, or it matches an administrator
+ * approved name. Matching against verified records allows legitimate customers
+ * to withdraw instantly without manual intervention while enforcing strict
+ * AML controls against third-party destination mismatches.
  */
 export async function checkPayoutDestination(userId: string, accountName: string): Promise<PayoutDestinationCheck> {
   const depositorName = await depositorNameFor(userId);
-  const depositorCheck = comparePayoutNames(depositorName, accountName);
-  if (depositorCheck.ok) return { ok: true, matched: "depositor" };
+  if (depositorName) {
+    const depositorCheck = comparePayoutNames(depositorName, accountName);
+    if (depositorCheck.ok) return { ok: true, matched: "depositor" };
+
+    const approvedName = await payoutApprovalFor(userId);
+    if (approvedName && comparePayoutNames(approvedName, accountName).ok) {
+      return { ok: true, matched: "approval" };
+    }
+
+    return { ok: false, reason: "mismatch" };
+  }
+
+  // When no deposit payer name was recorded (e.g. earned referral credit or promo balance),
+  // match against the customer's registered profile name or administrator approval.
+  const [userRow] = await db
+    .select({ name: users.name })
+    .from(users)
+    .where(eq(users.id, userId))
+    .limit(1);
+
+  if (userRow?.name) {
+    const profileCheck = comparePayoutNames(userRow.name, accountName);
+    if (profileCheck.ok) return { ok: true, matched: "profile" };
+  }
 
   const approvedName = await payoutApprovalFor(userId);
   if (approvedName && comparePayoutNames(approvedName, accountName).ok) {
     return { ok: true, matched: "approval" };
   }
 
-  return { ok: false, reason: depositorCheck.reason };
+  if (!userRow?.name) {
+    return { ok: false, reason: "no-deposit" };
+  }
+
+  return { ok: false, reason: "mismatch" };
 }
 
 export type PayoutNameReason = Extract<PayoutNameCheck, { ok: false }>["reason"];

@@ -168,17 +168,23 @@ describe("the ticket itself", () => {
     expect(JSON.stringify(notices)).not.toContain("Fixed it for you");
   });
 
-  it("counts the queue by what a person has to do", async () => {
+  it("counts the queue by what a person has to do and tracks CSAT stats", async () => {
     const a = await tickets.createTicket({ userId: USER, body: "one" });
     const b = await tickets.createTicket({ userId: USER, body: "two" });
     const c = await tickets.createTicket({ userId: USER, body: "three" });
     await tickets.escalateTicket(b.ticket.id);
     await tickets.setTicketState({ ticketId: c.ticket.id, status: "waiting_on_customer" });
 
+    await tickets.rateTicket({ ticketId: a.ticket.id, rating: 5, feedback: "Awesome" });
+    await tickets.rateTicket({ ticketId: b.ticket.id, rating: 4 });
+
     const summary = await tickets.ticketQueueSummary();
     expect(summary.open).toBe(1);
     expect(summary.escalated).toBe(1);
     expect(summary.waiting).toBe(1);
+    expect(summary.csatAverage).toBe(4.5);
+    expect(summary.csatCount).toBe(2);
+    expect(summary.lowRatingCount).toBe(0);
     expect(a.ticket.id).toBeTruthy();
   });
 });

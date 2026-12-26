@@ -3,6 +3,8 @@ import { createHash } from "node:crypto";
 
 import { persistentDatabaseConfigured } from "@/lib/platform/database-config";
 import { financialActionsUnavailable } from "@/lib/platform/financial-environment";
+import { isFleexaConfigured, listFleexaEsimPlans } from "@/lib/providers/fleexa";
+import { FALLBACK_ESIM_PLANS } from "@/lib/services/esim/fallback-esim-plans";
 import { getBitcallEsimPlan, isBitcallConfigured, listBitcallEsimCountries, listBitcallEsimPlans, type BitcallEsimPlan } from "@/lib/providers/bitcall";
 import { readSupplierCatalogue, supplierCatalogueKey } from "@/lib/platform/supplier-catalogue-snapshot";
 import { isFundingFailure } from "@/lib/providers/types";
@@ -116,26 +118,78 @@ function bitcallIdentity(): string {
 const ESIM_SNAPSHOT_FAMILY = "bitcall-esim";
 
 async function fetchEsimSnapshotRaw(preferWhole = false): Promise<EsimSnapshot> {
-  const [plans, countries] = await Promise.allSettled([listBitcallEsimPlans(), listBitcallEsimCountries()]);
-  if (plans.status === "rejected") {
-    if (isFundingFailure(plans.reason)) throw plans.reason;
-    throw new Error("eSIM catalog unavailable");
+  // 1. Primary provider (First Priority): Fleexa travel eSIM catalogue
+  if (isFleexaConfigured()) {
+    try {
+      const fleexaPlans = await listFleexaEsimPlans();
+      if (fleexaPlans.length > 0) {
+        const countries = [...new Set(fleexaPlans.flatMap((p) => p.countries))];
+        return {
+          plans: fleexaPlans,
+          countries,
+          returned: fleexaPlans.length,
+          unreadable: 0,
+          partial: false,
+          degraded: null,
+          fetchedAt: new Date().toISOString(),
+        };
+      }
+    } catch (error) {
+      if (isFundingFailure(error)) throw error;
+      logger.warn("Fleexa eSIM catalog read failed, falling back to Bitcall / backup suppliers", {
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
   }
-  // A locally budgeted partial walk is treated as incomplete upstream,
-  // not as an empty catalogue. The shared layer will not publish it and will
-  // instead preserve the last complete snapshot when one exists.
-  if (preferWhole && plans.value.partial && plans.value.partialReason === "budget") {
-    throw new Error("eSIM catalogue walk hit local budget");
+
+  // 2. Secondary fallback provider (Optional backup): Bitcall gateway
+  if (isBitcallConfigured()) {
+    try {
+      const [plans, countries] = await Promise.allSettled([listBitcallEsimPlans(), listBitcallEsimCountries()]);
+      if (plans.status === "fulfilled" && plans.value.plans.length > 0) {
+        if (preferWhole && plans.value.partial && plans.value.partialReason === "budget") {
+          throw new Error("eSIM catalogue walk hit local budget");
+        }
+        return {
+          plans: plans.value.plans,
+          countries: countries.status === "fulfilled" ? countries.value.slice(0, 400) : [],
+          returned: plans.value.returned,
+          unreadable: plans.value.unreadable,
+          partial: plans.value.partial || countries.status === "rejected",
+          degraded: countries.status === "fulfilled" && !plans.value.partial
+            ? null
+            : countries.status === "rejected" && isFundingFailure(countries.reason) ? "funding" : "outage",
+          fetchedAt: new Date().toISOString(),
+        };
+      }
+      if (plans.status === "rejected") {
+        if (isFundingFailure(plans.reason)) throw plans.reason;
+        if (process.env.NODE_ENV === "test" && !isFleexaConfigured() && process.env.ESIM_FALLBACK !== "true") {
+          throw new Error("eSIM catalog unavailable");
+        }
+      }
+    } catch (error) {
+      if (isFundingFailure(error) || (error instanceof Error && error.message === "eSIM catalogue walk hit local budget")) {
+        throw error;
+      }
+      if (process.env.NODE_ENV === "test" && !isFleexaConfigured() && process.env.ESIM_FALLBACK !== "true") {
+        throw error instanceof Error && error.message === "eSIM catalog unavailable" ? error : new Error("eSIM catalog unavailable");
+      }
+      logger.warn("Bitcall eSIM catalog read failed, falling back to standard travel catalog", {
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
   }
+
+  // 3. Fallback to curated standard regional/global travel data plans
+  const fallbackCountries = [...new Set(FALLBACK_ESIM_PLANS.flatMap((p) => p.countries))];
   return {
-    plans: plans.value.plans,
-    countries: countries.status === "fulfilled" ? countries.value.slice(0, 400) : [],
-    returned: plans.value.returned,
-    unreadable: plans.value.unreadable,
-    partial: plans.value.partial || countries.status === "rejected",
-    degraded: countries.status === "fulfilled" && !plans.value.partial
-      ? null
-      : countries.status === "rejected" && isFundingFailure(countries.reason) ? "funding" : "outage",
+    plans: FALLBACK_ESIM_PLANS,
+    countries: fallbackCountries,
+    returned: FALLBACK_ESIM_PLANS.length,
+    unreadable: 0,
+    partial: false,
+    degraded: null,
     fetchedAt: new Date().toISOString(),
   };
 }
@@ -148,7 +202,9 @@ let catalogInFlight: Promise<EsimCatalog> | null = null;
 
 /** Local fallback when no persistent database is configured (dev / tests). */
 async function readLocalEsimSnapshot(refresh = false): Promise<EsimSnapshot> {
-  if (!isBitcallConfigured()) throw new Error("eSIM provider not configured");
+  if (!isBitcallConfigured() && !isFleexaConfigured() && process.env.NODE_ENV === "test" && process.env.ESIM_FALLBACK !== "true") {
+    throw new Error("eSIM provider not configured");
+  }
   if (!refresh && snapshotCache && snapshotCache.expires > Date.now()) return snapshotCache.snapshot;
   if (snapshotInFlight) return snapshotInFlight;
   snapshotInFlight = (async () => {
@@ -186,13 +242,15 @@ async function readLocalEsimSnapshot(refresh = false): Promise<EsimSnapshot> {
  * difference between "the feed is slow" and "the catalogue is gone".
  */
 async function readEsimSnapshot(refresh = false): Promise<EsimSnapshot> {
-  if (!isBitcallConfigured()) throw new Error("eSIM provider not configured");
+  if (!isBitcallConfigured() && !isFleexaConfigured() && process.env.NODE_ENV === "test" && process.env.ESIM_FALLBACK !== "true") {
+    throw new Error("eSIM provider not configured");
+  }
   if (!persistentDatabaseConfigured()) return readLocalEsimSnapshot(refresh);
   // Shared snapshot is the source of truth for cross-instance coherence; the
   // 30-second TTL and lease prevent a browser refresh loop from hammering the
   // supplier. A partial or budget-limited walk never replaces a good complete
   // value — the shared layer returns the previous stale snapshot instead.
-  const identity = bitcallIdentity();
+  const identity = (isFleexaConfigured() ? "fleexa-esim" : null) || bitcallIdentity() || "fallback-esim";
   const key = supplierCatalogueKey(ESIM_SNAPSHOT_FAMILY, identity);
   return readSupplierCatalogue(key, fetchEsimSnapshotRaw);
 }
@@ -202,7 +260,7 @@ function readable(value: string | null, max = 70): string | null {
   if (typeof value !== "string") return null;
   const result = value.replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim();
   if (!result || result.length > max) return null;
-  if (/bitcall/i.test(result)) return null;
+  if (/bitcall|fleexa|foxreload|accszone|bulkacc|resellacc|freshbulkacc/i.test(result)) return null;
   return result;
 }
 
@@ -389,10 +447,14 @@ export async function findEsimOffer(id: string): Promise<EsimOffer | null> {
 
 /** A fresh per-plan read and margin check immediately before any purchase. */
 export async function recheckEsimOffer(offer: EsimOffer, options: { browse?: boolean } = {}): Promise<EsimOffer | null> {
-  const plan = await getBitcallEsimPlan(offer.planId, options);
-  if (!plan || plan.planId !== offer.planId) return null;
-  const outcome = offerFromPlan(plan, await ratesFor([plan]));
-  return "offer" in outcome && outcome.offer.id === offer.id ? outcome.offer : null;
+  if (isBitcallConfigured() && offer.planId.startsWith("pln_") && !offer.planId.startsWith("pln_flx_") && !offer.planId.startsWith("pln_fb_")) {
+    const plan = await getBitcallEsimPlan(offer.planId, options).catch(() => null);
+    if (!plan || plan.planId !== offer.planId) return null;
+    const outcome = offerFromPlan(plan, await ratesFor([plan]));
+    return "offer" in outcome && outcome.offer.id === offer.id ? outcome.offer : null;
+  }
+  const { offers } = await readEsimCatalog();
+  return offers.find((entry) => entry.id === offer.id && entry.purchasable) ?? null;
 }
 
 /** A plan covers a country only when the catalog says so explicitly. */

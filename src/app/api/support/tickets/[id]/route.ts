@@ -34,7 +34,16 @@ export async function GET(_request: NextRequest, { params }: Params) {
   const messages = await getThread(ticket.id);
   return NextResponse.json(
     {
-      ticket: { id: ticket.id, subject: ticket.subject, status: ticket.status, priority: ticket.priority },
+      ticket: {
+        id: ticket.id,
+        subject: ticket.subject,
+        status: ticket.status,
+        priority: ticket.priority,
+        rating: ticket.rating,
+        feedback: ticket.feedback,
+        resolvedAt: ticket.resolvedAt,
+        transcriptSentAt: ticket.transcriptSentAt,
+      },
       // `trace` is deliberately absent: it is the operator's copy of the
       // assistant's reasoning, not part of the conversation.
       messages: messages.map((message) => ({

@@ -142,7 +142,13 @@ export type SupportFacts = {
 
 /* ---------------------------------------------------------------- remedies -- */
 
-export const REMEDY_IDS = ["resend_verification", "recheck_topup", "cancel_schedule"] as const;
+export const REMEDY_IDS = [
+  "resend_verification",
+  "recheck_topup",
+  "cancel_schedule",
+  "resend_esim_delivery",
+  "recheck_otp_refund",
+] as const;
 export type RemedyId = (typeof REMEDY_IDS)[number];
 
 /**
@@ -153,7 +159,9 @@ export type RemedyId = (typeof REMEDY_IDS)[number];
 export type RemedyTarget =
   | { kind: "verification_email"; email: string }
   | { kind: "topup"; reference: string; amount: number }
-  | { kind: "schedule"; id: string; label: string };
+  | { kind: "schedule"; id: string; label: string }
+  | { kind: "esim_delivery"; orderId: string; reference: string; email: string }
+  | { kind: "otp_refund"; orderId: string; reference: string; amount: number };
 
 export type RemedyPlan =
   | { ok: true; remedy: RemedyId; target: RemedyTarget; label: string }

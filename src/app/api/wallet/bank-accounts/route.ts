@@ -197,7 +197,8 @@ export async function DELETE(request: NextRequest) {
  * clears the warning, because then the account can be paid.
  */
 async function payoutWarningFor(userId: string, accountName: string): Promise<string | null> {
-  if (!(await depositorNameFor(userId)) && !(await payoutApprovalFor(userId))) return null;
   const check = await checkPayoutDestination(userId, accountName);
-  return check.ok ? null : PAYOUT_NAME_MESSAGES[check.reason];
+  if (check.ok) return null;
+  if (check.reason === "no-deposit") return null;
+  return PAYOUT_NAME_MESSAGES[check.reason];
 }

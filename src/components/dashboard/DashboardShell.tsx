@@ -9,7 +9,7 @@ import { CommandPaletteTrigger } from "@/components/command/CommandPaletteTrigge
 import { NotificationBell } from "@/components/notifications/NotificationBell";
 import { NavIcon, type NavArt } from "@/components/dashboard/NavIcon";
 import { BrandLockup } from "@/components/brand/BrandLockup";
-import { Menu } from "@/components/icons";
+import { ChevronDown, Menu } from "@/components/icons";
 import { formatNaira } from "@/lib/services/catalog";
 import { EXPLORER_COUNTRIES } from "@/lib/content/explorer-countries";
 import type { ExplorerCategory } from "@/lib/services/service-explorer";
@@ -228,6 +228,24 @@ export function DashboardShell({
   const isItemActive = (item: NavItem) => isRouteActive(pathname, item.href) &&
     (item.href !== "/dashboard/services" || (item.category ? item.category === selectedCategory : !selectedCategory));
 
+  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({
+    Manage: true,
+    Buy: true,
+    You: true,
+  });
+
+  useEffect(() => {
+    for (const group of groups) {
+      if (group.items.some(isItemActive)) {
+        setOpenGroups((prev) => ({ ...prev, [group.label]: true }));
+      }
+    }
+  }, [pathname, selectedCategory]);
+
+  function toggleGroup(label: string) {
+    setOpenGroups((prev) => ({ ...prev, [label]: !prev[label] }));
+  }
+
   function renderNavItem(item: NavItem) {
     const active = isItemActive(item);
     const categoryParams = new URLSearchParams();
@@ -300,20 +318,38 @@ export function DashboardShell({
         chip is the single source in the shell.
       */}
       <nav aria-label="Dashboard navigation" className="nav-scroll mt-5 grid min-h-0 flex-1 content-start gap-4 overflow-y-auto">
-        {groups.map((group) => (
-          <div key={group.label} className="grid gap-0.5">
-            <p className="px-3 text-micro font-semibold uppercase tracking-[0.16em] text-ink-3">
-              {group.label}
-            </p>
-            {(group.label === "Buy" ? group.items.slice(0, primaryBuyCount) : group.items).map(renderNavItem)}
-            {group.label === "Buy" && (
-              <details key={pathname + (selectedCategory ?? "")} open={group.items.slice(primaryBuyCount).some(isItemActive)} className="group/more">
-                <summary className="cursor-pointer rounded-xl px-3 py-2 text-[0.8125rem] font-semibold text-lav-700 hover:bg-white focus-visible:outline-2 focus-visible:outline-lav-500">More services</summary>
-                <div className="grid gap-0.5">{group.items.slice(primaryBuyCount).map(renderNavItem)}</div>
-              </details>
-            )}
-          </div>
-        ))}
+        {groups.map((group) => {
+          const isOpen = openGroups[group.label] ?? true;
+          return (
+            <div key={group.label} className="grid gap-0.5">
+              <button
+                type="button"
+                onClick={() => toggleGroup(group.label)}
+                aria-expanded={isOpen}
+                className="flex w-full items-center justify-between px-3 py-1 text-left text-micro font-semibold uppercase tracking-[0.16em] text-ink-3 hover:text-ink transition-colors group/header"
+              >
+                <span className="flex items-center gap-1.5">
+                  <span>{group.label}</span>
+                  <span className="rounded-full bg-cream px-1.5 py-0.2 text-[0.65rem] font-bold text-ink-3 group-hover/header:bg-lav-100 group-hover/header:text-lav-800">
+                    {group.items.length}
+                  </span>
+                </span>
+                <ChevronDown className={`h-3 w-3 text-ink-3 transition-transform duration-200 group-hover/header:text-ink ${isOpen ? "rotate-180" : ""}`} />
+              </button>
+              {isOpen && (
+                <div className="grid gap-0.5">
+                  {(group.label === "Buy" ? group.items.slice(0, primaryBuyCount) : group.items).map(renderNavItem)}
+                  {group.label === "Buy" && (
+                    <details key={pathname + (selectedCategory ?? "")} open={group.items.slice(primaryBuyCount).some(isItemActive)} className="group/more">
+                      <summary className="cursor-pointer rounded-xl px-3 py-2 text-[0.8125rem] font-semibold text-lav-700 hover:bg-white focus-visible:outline-2 focus-visible:outline-lav-500">More services</summary>
+                      <div className="grid gap-0.5">{group.items.slice(primaryBuyCount).map(renderNavItem)}</div>
+                    </details>
+                  )}
+                </div>
+              )}
+            </div>
+          );
+        })}
       </nav>
 
       <div className="mt-auto border-t border-line pt-4">
