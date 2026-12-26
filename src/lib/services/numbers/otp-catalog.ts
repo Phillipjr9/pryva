@@ -129,6 +129,7 @@ export type BitcallOtpCheckoutOffer = {
   plan: Plan;
   priceNgn: number;
   purchasable: boolean;
+  stock?: number | null;
 };
 
 /** Resolve the opaque listing ID back to a current provider-published offer. */
@@ -160,6 +161,7 @@ export async function findOtpCheckoutOffer(
       plan: { ...plan, price },
       priceNgn: price,
       purchasable: sellable,
+      stock: safeUnitCount(offer.stock),
     },
     errorCode: null,
   };
