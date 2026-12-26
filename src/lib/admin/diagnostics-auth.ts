@@ -1,4 +1,5 @@
 import "server-only";
+import { timingSafeEqual } from "node:crypto";
 
 import type { NextRequest } from "next/server";
 
@@ -56,7 +57,11 @@ export function diagnosticsDenial(request: NextRequest): DiagnosticsDenial | nul
   if (!header) return "missing-header";
   const secrets = configuredSecrets();
   if (secrets.length === 0) return "no-secret-configured";
-  return secrets.some((secret) => header === `Bearer ${secret}`) ? null : "secret-mismatch";
+  const provided = Buffer.from(header);
+  return secrets.some((secret) => {
+    const expected = Buffer.from(`Bearer ${secret}`);
+    return provided.length === expected.length && timingSafeEqual(provided, expected);
+  }) ? null : "secret-mismatch";
 }
 
 export function diagnosticsAuthorized(request: NextRequest): boolean {
