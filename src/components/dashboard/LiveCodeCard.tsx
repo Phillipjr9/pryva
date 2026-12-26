@@ -6,6 +6,7 @@ import { DeliveryCopy } from "./DeliveryCopy";
 import Link from "next/link";
 
 import { formatNaira } from "@/lib/services/catalog";
+import { playDeliveryChime, notifyOrderDelivery } from "@/lib/platform/browser-notifications";
 
 export type LiveCode = {
   id: string;
@@ -118,6 +119,14 @@ function DeliveryWatch({ id, expiresAt }: { id: string; expiresAt: string }) {
         if (next === "ready" || next === "closed" || next === "unavailable") {
           stopped = true;
           setState(next);
+          if (next === "ready") {
+            playDeliveryChime();
+            notifyOrderDelivery({
+              title: "PryvaLogs · Verification Code Received",
+              body: "Your activation code is ready on your dashboard.",
+              tag: `delivery-${id}`,
+            });
+          }
           return;
         }
         if (next !== "waiting") throw new Error();
