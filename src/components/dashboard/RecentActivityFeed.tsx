@@ -275,7 +275,7 @@ export function RecentActivityFeed({ orders, transactions }: RecentActivityFeedP
   return (
     <section
       aria-label="Recent activity and orders"
-      className="rounded-[1.75rem] border border-lav-200/80 bg-gradient-to-b from-white via-[#fffdfa] to-lav-50/20 p-4 shadow-[0_4px_24px_-6px_rgba(79,59,131,0.06)] sm:p-5"
+      className="rounded-[1.75rem] border border-lav-200/80 dark:border-line bg-gradient-to-b from-white via-[#fffdfa] to-lav-50/20 dark:from-[#140f22] dark:via-[#140f22] dark:to-lav-950/20 p-4 shadow-[0_4px_24px_-6px_rgba(79,59,131,0.06)] sm:p-5"
     >
       {/* Header with Title and Global Shortcuts */}
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -313,7 +313,7 @@ export function RecentActivityFeed({ orders, transactions }: RecentActivityFeedP
       <div
         role="tablist"
         aria-label="Activity filter"
-        className="mt-3.5 inline-flex items-center rounded-xl bg-cream/70 p-1 border border-lav-200/60"
+        className="mt-3.5 inline-flex items-center rounded-xl bg-cream/70 dark:bg-lav-50/40 p-1 border border-lav-200/60 dark:border-line"
       >
         <button
           type="button"
@@ -324,14 +324,14 @@ export function RecentActivityFeed({ orders, transactions }: RecentActivityFeedP
           onClick={() => setActiveTab("all")}
           className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition-all ${
             activeTab === "all"
-              ? "bg-white text-lav-800 shadow-xs border border-lav-200/80"
-              : "text-ink-2 hover:text-ink hover:bg-white/50"
+              ? "bg-white dark:bg-[#1c152e] text-lav-800 dark:text-lav-200 shadow-xs border border-lav-200/80 dark:border-lav-500/30"
+              : "text-ink-2 hover:text-ink hover:bg-white/50 dark:hover:bg-lav-100/30"
           }`}
         >
           <span>All</span>
           <span
             className={`rounded-full px-1.5 py-0.2 text-[10px] font-semibold ${
-              activeTab === "all" ? "bg-lav-100 text-lav-800" : "bg-cream text-ink-3"
+              activeTab === "all" ? "bg-lav-100 dark:bg-lav-800/60 text-lav-800 dark:text-lav-200" : "bg-cream dark:bg-lav-100/30 text-ink-3"
             }`}
           >
             {allItems.length}
@@ -347,15 +347,15 @@ export function RecentActivityFeed({ orders, transactions }: RecentActivityFeedP
           onClick={() => setActiveTab("orders")}
           className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition-all ${
             activeTab === "orders"
-              ? "bg-white text-lav-800 shadow-xs border border-lav-200/80"
-              : "text-ink-2 hover:text-ink hover:bg-white/50"
+              ? "bg-white dark:bg-[#1c152e] text-lav-800 dark:text-lav-200 shadow-xs border border-lav-200/80 dark:border-lav-500/30"
+              : "text-ink-2 hover:text-ink hover:bg-white/50 dark:hover:bg-lav-100/30"
           }`}
         >
           <ShoppingCart width={13} height={13} aria-hidden="true" />
           <span>Orders</span>
           <span
             className={`rounded-full px-1.5 py-0.2 text-[10px] font-semibold ${
-              activeTab === "orders" ? "bg-lav-100 text-lav-800" : "bg-cream text-ink-3"
+              activeTab === "orders" ? "bg-lav-100 dark:bg-lav-800/60 text-lav-800 dark:text-lav-200" : "bg-cream dark:bg-lav-100/30 text-ink-3"
             }`}
           >
             {orderItems.length}
@@ -371,15 +371,15 @@ export function RecentActivityFeed({ orders, transactions }: RecentActivityFeedP
           onClick={() => setActiveTab("wallet")}
           className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition-all ${
             activeTab === "wallet"
-              ? "bg-white text-lav-800 shadow-xs border border-lav-200/80"
-              : "text-ink-2 hover:text-ink hover:bg-white/50"
+              ? "bg-white dark:bg-[#1c152e] text-lav-800 dark:text-lav-200 shadow-xs border border-lav-200/80 dark:border-lav-500/30"
+              : "text-ink-2 hover:text-ink hover:bg-white/50 dark:hover:bg-lav-100/30"
           }`}
         >
           <Wallet width={13} height={13} aria-hidden="true" />
           <span>Wallet</span>
           <span
             className={`rounded-full px-1.5 py-0.2 text-[10px] font-semibold ${
-              activeTab === "wallet" ? "bg-lav-100 text-lav-800" : "bg-cream text-ink-3"
+              activeTab === "wallet" ? "bg-lav-100 dark:bg-lav-800/60 text-lav-800 dark:text-lav-200" : "bg-cream dark:bg-lav-100/30 text-ink-3"
             }`}
           >
             {txItems.length}
@@ -493,7 +493,7 @@ export function RecentActivityFeed({ orders, transactions }: RecentActivityFeedP
                     prefetch={false}
                     key={item.id}
                     href={item.href}
-                    className="group -mx-2 flex items-center justify-between gap-3 rounded-xl px-2.5 py-3 transition-colors hover:bg-lav-50/50"
+                    className="group -mx-2 flex items-center justify-between gap-3 rounded-xl px-2.5 py-3 transition-colors hover:bg-lav-50/50 dark:hover:bg-lav-50/20"
                   >
                     {innerContent}
                   </Link>
@@ -520,7 +520,7 @@ export function RecentActivityFeed({ orders, transactions }: RecentActivityFeedP
                       });
                     }
                   }}
-                  className="group -mx-2 flex w-[calc(100%+1rem)] items-center justify-between gap-3 rounded-xl px-2.5 py-3 text-left transition-colors hover:bg-lav-50/50 cursor-pointer focus-visible:outline-2 focus-visible:outline-lav-600 focus-visible:outline-offset-1"
+                  className="group -mx-2 flex w-[calc(100%+1rem)] items-center justify-between gap-3 rounded-xl px-2.5 py-3 text-left transition-colors hover:bg-lav-50/50 dark:hover:bg-lav-50/20 cursor-pointer focus-visible:outline-2 focus-visible:outline-lav-600 focus-visible:outline-offset-1"
                   aria-haspopup="dialog"
                 >
                   {innerContent}

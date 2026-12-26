@@ -139,7 +139,7 @@ export function QuickThemeToggle({ className = "" }: { className?: string }) {
       onClick={() => setTheme(resolvedTheme === "dark" ? "light" : "dark")}
       aria-label={`Switch to ${resolvedTheme === "dark" ? "light" : "dark"} mode`}
       title={`Switch to ${resolvedTheme === "dark" ? "light" : "dark"} mode`}
-      className={`tap-row grid size-9.5 place-items-center rounded-xl border border-line bg-white/80 text-ink-2 shadow-xs backdrop-blur-xs transition-colors hover:border-lav-300 hover:bg-lav-50 hover:text-ink focus-visible:outline-2 focus-visible:outline-lav-600 ${className}`}
+      className={`tap-row grid size-9.5 place-items-center rounded-xl border border-line bg-white/80 dark:bg-lav-50/40 text-ink-2 shadow-xs backdrop-blur-xs transition-colors hover:border-lav-300 hover:bg-lav-50 dark:hover:bg-lav-100/50 hover:text-ink focus-visible:outline-2 focus-visible:outline-lav-600 ${className}`}
     >
       {resolvedTheme === "dark" ? (
         <Sun width={17} height={17} className="text-amber-400" />
