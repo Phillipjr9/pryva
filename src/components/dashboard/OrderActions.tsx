@@ -41,8 +41,19 @@ function timeLeft(target: string | null, now: number): string | null {
   if (!target) return null;
   const diff = new Date(target).getTime() - now;
   if (!Number.isFinite(diff) || diff <= 0) return null;
-  const minutes = Math.floor(diff / 60000);
-  const seconds = Math.floor((diff % 60000) / 1000);
+  const totalSeconds = Math.floor(diff / 1000);
+  if (totalSeconds >= 86400) {
+    const days = Math.floor(totalSeconds / 86400);
+    const hours = Math.floor((totalSeconds % 86400) / 3600);
+    return `${days}d ${hours}h left`;
+  }
+  if (totalSeconds >= 3600) {
+    const hours = Math.floor(totalSeconds / 3600);
+    const minutes = Math.floor((totalSeconds % 3600) / 60);
+    return `${hours}h ${minutes}m left`;
+  }
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
   return `${minutes}m ${String(seconds).padStart(2, "0")}s`;
 }
 
@@ -204,17 +215,24 @@ export function OrderActions({
 
         {active && remaining && service === "numbers" && (
           <p className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-lav-50 px-3 py-1.5 text-meta font-medium text-lav-700">
-             {singleNumberRefundCandidate ? "Delivery window closes in" : "Expires in"} {remaining}
+            {singleNumberRefundCandidate ? "Delivery window closes in" : "Rental active ·"} {remaining}
           </p>
         )}
 
         {referenceCode ? (
           <div className="mt-3.5 rounded-2xl border border-line bg-cream/60 p-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <pre className="min-w-0 select-all whitespace-pre-wrap break-all font-sans text-[0.875rem] leading-relaxed text-ink">
-                {referenceCode}
-              </pre>
-              <DeliveryCopy value={referenceCode} label={service === "numbers" ? "Copy number" : "Copy"} />
+              <div className="min-w-0">
+                {service === "esim" && (
+                  <p className="text-micro font-bold uppercase tracking-[0.14em] text-ink-3 mb-1">
+                    SIM Number (ICCID)
+                  </p>
+                )}
+                <pre className="min-w-0 select-all whitespace-pre-wrap break-all font-sans text-[0.875rem] leading-relaxed text-ink">
+                  {referenceCode}
+                </pre>
+              </div>
+              <DeliveryCopy value={referenceCode} label={service === "numbers" ? "Copy number" : service === "esim" ? "Copy ICCID" : "Copy"} />
             </div>
           </div>
         ) : !children ? (

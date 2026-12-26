@@ -1,6 +1,6 @@
 "use client";
 
-
+import { Printer } from "@/components/icons";
 
 /**
  * Print, which is also "Save as PDF" in every browser's print dialogue.
@@ -15,10 +15,10 @@ export function PrintButton() {
     <button
       type="button"
       onClick={() => window.print()}
-      className="inline-flex items-center gap-2 rounded-xl bg-lav-700 px-4 py-2.5 text-meta font-semibold text-white transition-colors hover:bg-lav-800 print:hidden"
+      className="tap inline-flex items-center gap-2 rounded-xl bg-lav-700 px-4 py-2.5 text-meta font-bold text-white shadow-xs transition-all hover:bg-lav-800 print:hidden"
     >
-
-      Print or save as PDF
+      <Printer width={16} height={16} aria-hidden="true" />
+      <span>Print or save as PDF</span>
     </button>
   );
 }
