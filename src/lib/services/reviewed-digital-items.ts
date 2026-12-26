@@ -19,7 +19,7 @@ export function reviewedDigitalItems(offers: readonly Offer[], starsEnabled: boo
       action: { label: "Check price and availability", href: `/dashboard/digital-${offer.kind}?product=${encodeURIComponent(offer.id)}` },
     };
   });
-  if (starsEnabled) items.push({
+  if (starsEnabled && !items.some((it) => it.id === "telegram-stars-featured")) items.push({
     id: "telegram-stars-featured", category: "topups", name: "Telegram Stars", description: "Account top-up", tag: "Account top-up",
     artwork: { kind: "brand", name: "telegram" }, source: "catalog", coverage: "not-country-specific", stock: null, myUnits: null, price: null,
     detail: "Price and availability confirmed before payment", action: { label: "Check price and availability", href: "/dashboard/telegram-stars" },

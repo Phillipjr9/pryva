@@ -312,6 +312,13 @@ function planItems(country: ExplorerCountry): ExplorerItem[] {
 function additionalItems(_country: ExplorerCountry): ExplorerItem[] {
   const other: ExplorerItem[] = [
     {
+      id: "telegram-stars-featured", category: "topups", name: "Telegram Stars",
+      description: "Direct account top-up for Telegram Stars & bot payments", tag: "Account top-up",
+      artwork: { kind: "brand", name: "telegram" }, source: "catalog", coverage: "not-country-specific",
+      stock: null, myUnits: null, price: null,
+      action: { label: "Buy Telegram Stars", href: "/dashboard/telegram-stars" },
+    },
+    {
       id: "call-of-duty-browser", category: "games", name: "Call of Duty: Mobile CP",
       description: "Browse game top-ups by account region", tag: "Game top-up",
       artwork: { kind: "digital-product", art: null }, source: "tool", coverage: "unconfirmed",
