@@ -6,7 +6,45 @@ import Link from "next/link";
 
 import { AssistantPresence, type PresenceState } from "@/components/support/AssistantPresence";
 import { SupportStatusPill } from "@/components/support/SupportStatusPill";
-import { AlertCircle, Loader2, Send, Sparkle, User } from "@/components/icons";
+import { AlertCircle, Bell, Loader2, Send, Sparkle, User } from "@/components/icons";
+
+/**
+ * Synthesizes a soft, pleasant notification chime for incoming agent replies.
+ */
+function playNotificationChime() {
+  if (typeof window === "undefined") return;
+  try {
+    const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    if (ctx.state === "suspended") {
+      void ctx.resume();
+    }
+    const osc1 = ctx.createOscillator();
+    const osc2 = ctx.createOscillator();
+    const gain = ctx.createGain();
+
+    osc1.type = "sine";
+    osc2.type = "sine";
+    osc1.frequency.setValueAtTime(587.33, ctx.currentTime); // D5
+    osc2.frequency.setValueAtTime(880, ctx.currentTime + 0.08); // A5
+
+    gain.gain.setValueAtTime(0, ctx.currentTime);
+    gain.gain.linearRampToValueAtTime(0.12, ctx.currentTime + 0.02);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.35);
+
+    osc1.connect(gain);
+    osc2.connect(gain);
+    gain.connect(ctx.destination);
+
+    osc1.start(ctx.currentTime);
+    osc1.stop(ctx.currentTime + 0.1);
+    osc2.start(ctx.currentTime + 0.08);
+    osc2.stop(ctx.currentTime + 0.35);
+  } catch {
+    // Ignore audio permission or playback errors safely
+  }
+}
 
 /**
  * The support conversation.
@@ -168,8 +206,12 @@ export function SupportChat({
   const [status, setStatus] = useState<string | null>(null);
   const [escalated, setEscalated] = useState(initiallyEscalated);
   const [escalating, setEscalating] = useState(false);
+  const [soundEnabled, setSoundEnabled] = useState(true);
+  const [newReplyNotice, setNewReplyNotice] = useState<string | null>(null);
   const messageId = useId();
   const logRef = useRef<HTMLDivElement | null>(null);
+  const initialTitleRef = useRef<string | null>(null);
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     const question = draftFromHash(window.location.hash);
@@ -180,11 +222,96 @@ export function SupportChat({
   }, []);
 
   useEffect(() => {
+    function resetDocTitle() {
+      if (!document.hidden && initialTitleRef.current) {
+        document.title = initialTitleRef.current;
+        initialTitleRef.current = null;
+      }
+    }
+    document.addEventListener("visibilitychange", resetDocTitle);
+    window.addEventListener("focus", resetDocTitle);
+    return () => {
+      document.removeEventListener("visibilitychange", resetDocTitle);
+      window.removeEventListener("focus", resetDocTitle);
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    };
+  }, []);
+
+  useEffect(() => {
     // Only scroll the transcript itself. scrollIntoView also scrolls ancestors,
     // which used to shift the floating panel and the page as soon as it opened.
     const log = logRef.current;
     if (log && (messages.length > 0 || sending)) log.scrollTop = log.scrollHeight;
   }, [messages.length, sending]);
+
+  // Gentle background polling for human operator replies and live status changes
+  useEffect(() => {
+    if (!ticketId || closed || status === "closed") return;
+
+    let cancelled = false;
+    const interval = setInterval(async () => {
+      if (document.hidden) return;
+
+      try {
+        const res = await fetch(`/api/support/tickets/${ticketId}`, {
+          headers: { "Cache-Control": "no-cache" },
+        });
+        if (!res.ok || cancelled) return;
+        const data = await res.json().catch(() => null);
+        if (!data || !Array.isArray(data.messages)) return;
+
+        if (data.ticket?.status && typeof data.ticket.status === "string") {
+          setStatus(data.ticket.status);
+          if (data.ticket.status === "escalated") setEscalated(true);
+        }
+
+        setMessages((current) => {
+          const serverMessages: ChatMessage[] = data.messages.map((m: { id: string; role: ChatRole; body: string; createdAt: string }) => ({
+            id: m.id,
+            role: m.role,
+            body: m.body,
+            createdAt: m.createdAt,
+          }));
+
+          const pendingMessages = current.filter((m) => m.pending);
+          const nonPending = current.filter((m) => !m.pending && !m.id.startsWith("local-"));
+          const hasDifferentCount = nonPending.length !== serverMessages.length;
+          const lastServerMsgId = serverMessages[serverMessages.length - 1]?.id;
+          const lastCurrentMsgId = nonPending.slice(-1)[0]?.id;
+
+          if (hasDifferentCount || lastServerMsgId !== lastCurrentMsgId) {
+            // Check if there are newly arrived non-customer replies
+            const newIncoming = serverMessages.filter(
+              (m) => m.role !== "customer" && !current.some((c) => c.id === m.id),
+            );
+            if (newIncoming.length > 0) {
+              if (soundEnabled) {
+                playNotificationChime();
+              }
+              if (document.hidden) {
+                if (!initialTitleRef.current) initialTitleRef.current = document.title;
+                document.title = "(1) New reply · Support";
+              }
+              setNewReplyNotice("New reply from support team");
+              if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+              toastTimerRef.current = setTimeout(() => {
+                setNewReplyNotice(null);
+              }, 6000);
+            }
+            return [...serverMessages, ...pendingMessages];
+          }
+          return current;
+        });
+      } catch {
+        // Silently ignore transient network drops during background polling
+      }
+    }, 5000);
+
+    return () => {
+      cancelled = true;
+      clearInterval(interval);
+    };
+  }, [ticketId, closed, status, soundEnabled]);
 
   const send = useCallback(async () => {
     const text = draft.trim();
@@ -290,11 +417,48 @@ export function SupportChat({
         aria-label="Support conversation"
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-[0.9375rem] font-semibold text-ink">
-            {ticketId ? "Conversation" : "What is going wrong?"}
-          </h2>
+          <div className="flex items-center gap-2">
+            <h2 className="text-[0.9375rem] font-semibold text-ink">
+              {ticketId ? "Conversation" : "What is going wrong?"}
+            </h2>
+            {ticketId && (
+              <button
+                type="button"
+                onClick={() => setSoundEnabled((prev) => !prev)}
+                title={soundEnabled ? "Mute notification sounds" : "Enable notification sounds"}
+                aria-label={soundEnabled ? "Mute notification sounds" : "Enable notification sounds"}
+                className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[0.7rem] font-medium transition-colors ${
+                  soundEnabled
+                    ? "bg-lav-50 text-lav-800 ring-1 ring-lav-200 hover:bg-lav-100"
+                    : "bg-zinc-100 text-zinc-500 ring-1 ring-zinc-200 hover:bg-zinc-200"
+                }`}
+              >
+                <Bell className="h-3 w-3" />
+                <span>{soundEnabled ? "Sound on" : "Muted"}</span>
+              </button>
+            )}
+          </div>
           {status ? <SupportStatusPill status={status} /> : null}
         </div>
+
+        {newReplyNotice ? (
+          <div
+            role="status"
+            className="mt-2.5 flex items-center justify-between rounded-xl border border-lav-200 bg-lav-50 px-3 py-1.5 text-meta text-lav-900 animate-in fade-in"
+          >
+            <div className="flex items-center gap-1.5 font-medium">
+              <Bell className="h-3.5 w-3.5 text-lav-700" />
+              <span>{newReplyNotice}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setNewReplyNotice(null)}
+              className="text-micro font-semibold text-lav-700 hover:text-lav-900"
+            >
+              Dismiss
+            </button>
+          </div>
+        ) : null}
 
         <div
           ref={logRef}

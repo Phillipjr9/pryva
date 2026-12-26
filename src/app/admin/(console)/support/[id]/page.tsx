@@ -6,7 +6,7 @@ import { SupportStatusPill } from "@/components/support/SupportStatusPill";
 import { formatCurrency } from "@/lib/platform/format";
 import { getSupportContext } from "@/lib/support/support-context";
 import { getThread, getTicket } from "@/lib/support/support-tickets";
-import { ArrowLeft, Sparkle, User } from "@/components/icons";
+import { ArrowLeft, Sparkle, Star, User } from "@/components/icons";
 
 import { AdminTicketControls } from "./AdminTicketControls";
 
@@ -72,6 +72,37 @@ export default async function AdminSupportTicketPage({ params }: { params: Promi
         {ticket.handledBy ? ` · handled by ${ticket.handledBy}` : ""}
         {ticket.assistantConfidence !== null ? ` · assistant ${ticket.assistantConfidence}% confident` : ""}
       </p>
+
+      {ticket.rating ? (
+        <div className="mt-4 rounded-2xl border border-amber-200 bg-amber-50/60 p-4">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-sm font-semibold text-ink">Customer satisfaction review:</span>
+            <div className="flex items-center gap-0.5">
+              {[1, 2, 3, 4, 5].map((star) => (
+                <Star
+                  key={star}
+                  className={`h-4 w-4 ${star <= (ticket.rating ?? 0) ? "text-amber-500" : "text-zinc-300"}`}
+                />
+              ))}
+            </div>
+            <span className="text-xs font-bold text-amber-900">{ticket.rating} / 5 stars</span>
+            {ticket.transcriptSentAt ? (
+              <span className="text-micro text-ink-3">
+                · Transcript sent {new Date(ticket.transcriptSentAt).toLocaleDateString()}
+              </span>
+            ) : null}
+          </div>
+          {ticket.feedback ? (
+            <p className="mt-2 text-sm italic text-ink-2 bg-white/90 p-2.5 rounded-xl border border-amber-200/60">
+              “{ticket.feedback}”
+            </p>
+          ) : null}
+        </div>
+      ) : ticket.transcriptSentAt ? (
+        <div className="mt-4 rounded-2xl border border-line bg-white p-3 text-micro text-ink-3">
+          Chat transcript emailed to customer on {new Date(ticket.transcriptSentAt).toLocaleString()}
+        </div>
+      ) : null}
 
       <section aria-label="Customer and recent activity" className="mt-4 rounded-2xl border border-line bg-white p-4">
         <h2 className="text-sm font-semibold text-ink">Customer and recent activity</h2>

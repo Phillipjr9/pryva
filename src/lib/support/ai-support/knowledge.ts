@@ -669,8 +669,8 @@ const productGuides: Playbook[] = [
   {
     id: "esim-guidance", title: "Travel eSIM help", category: "orders", priority: "normal", mixing: { intent: 1, evidence: 0 },
     intents: [
-      { label: "eSIM", pattern: /\b(e[ -]?sim|qr code|iccid)\b/, weight: 0.8 },
-      { label: "question", pattern: /\b(install|activate|activation|travel|setup|not working|missing|where|how|qr)\b/, weight: 0.2 },
+      { label: "eSIM", pattern: /\b(e[ -]?sim|iccid)\b/, weight: 0.6 },
+      { label: "question", pattern: /\b(how do i install|how to install|setup|device support|unlocked|instructions|guide)\b/, weight: 0.4 },
     ],
     corroborate: () => [], ask: "Is the issue finding the activation details, installing the eSIM, or getting data after installation?",
     answer: () => "Open the eSIM order to view its activation details. Check that your device supports eSIM and is unlocked, follow its installation steps, and check the plan's coverage and data settings. Do not share the QR code or activation details in chat. If the order is pending or installation fails, avoid buying again and tell support the error and roughly when you bought it.",
@@ -698,7 +698,8 @@ const productGuides: Playbook[] = [
   {
     id: "otp-guidance", title: "Verification code help", category: "orders", priority: "normal", mixing: { intent: 1, evidence: 0 },
     intents: [
-      { label: "verification code", pattern: /\b(otp|sms code|verification code|verification number)\b/, weight: 0.85 },
+      { label: "verification code", pattern: /\b(otp|sms code|verification code|verification number)\b/, weight: 0.6 },
+      { label: "guidance question", pattern: /\b(how do i use|how does it work|how to receive|supported services|guide)\b/, weight: 0.4 },
     ],
     corroborate: () => [], ask: "Which service are you checking, and roughly when did you buy it? Never share the verification code.",
     answer: () => "Open the number order to check its current status and timer. Enter the number with the correct country code in the intended service, then wait for the message. Refund eligibility depends on the order and confirmed delivery outcome; a pending outcome needs checking. Do not share the code, and avoid purchasing again until an uncertain order is reviewed.",
@@ -732,6 +733,110 @@ const acknowledgement: Playbook = {
   },
   needsHuman() {
     return null;
+  },
+};
+
+/* ----------------------------------------------------- eSIM delivery/QR --- */
+
+const esimDeliveryProblem: Playbook = {
+  id: "esim-delivery-problem",
+  title: "eSIM installation QR code or profile missing",
+  category: "orders",
+  priority: "normal",
+  mixing: { intent: 0.5, evidence: 0.5 },
+  intents: [
+    { label: "esim", pattern: /\b(esim|e-sim|qr code|qr|iccid|activation code|install url|roaming profile)\b/, weight: 0.5 },
+    { label: "missing delivery", pattern: /\b(where is|haven'?t received|not received|resend|send again|didn'?t get|where do i find|code)\b/, weight: 0.5 },
+  ],
+  corroborate(facts) {
+    const esimOrder = facts.orders.find((o) => o.service === "esim" || o.productName?.toLowerCase().includes("esim"));
+    if (esimOrder) {
+      return [{
+        weight: 0.95,
+        note: `Customer has an eSIM order (${esimOrder.reference}, ${esimOrder.productName}) placed ${ago(facts.now, esimOrder.createdAt)} (status: ${esimOrder.status}).`,
+      }];
+    }
+    return [];
+  },
+  ask: "Happy to help with your eSIM. Which country or plan reference was the eSIM purchased for?",
+  remedy(facts): RemedyPlan {
+    const esimOrder = facts.orders.find((o) => (o.service === "esim" || o.productName?.toLowerCase().includes("esim")) && o.id);
+    if (esimOrder && esimOrder.id) {
+      return {
+        ok: true,
+        remedy: "resend_esim_delivery",
+        target: {
+          kind: "esim_delivery",
+          orderId: esimOrder.id,
+          reference: esimOrder.reference,
+          email: facts.account.email,
+        },
+        label: `Resent eSIM installation email and QR code for ${esimOrder.reference}`,
+      };
+    }
+    return { ok: false, reason: "No active eSIM order was found on this account." };
+  },
+  answer({ facts, action }) {
+    const esimOrder = facts.orders.find((o) => o.service === "esim" || o.productName?.toLowerCase().includes("esim"));
+    if (action?.status === "succeeded") {
+      return `I have resent your eSIM installation QR code and setup details to ${facts.account.email}. You can also view and install your profile directly at https://pryvalogs.com/dashboard/esim.`;
+    }
+    if (esimOrder) {
+      return `Your eSIM order (${esimOrder.reference}) is active in your account. You can view your QR code and SM-DP+ activation code at https://pryvalogs.com/dashboard/esim or check your email for installation instructions.`;
+    }
+    return `I could not find an active eSIM order on your account. You can browse and activate eSIM data plans at https://pryvalogs.com/dashboard/esim.`;
+  },
+};
+
+/* ---------------------------------------------------- OTP code & auto-refund --- */
+
+const otpRefundProblem: Playbook = {
+  id: "otp-refund-problem",
+  title: "Verification code didn't arrive / auto-refund check",
+  category: "orders",
+  priority: "normal",
+  mixing: { intent: 0.5, evidence: 0.5 },
+  intents: [
+    { label: "otp not received", pattern: /\b(sms|code|otp|verification code)\b[^.]{0,40}\b(didn'?t receive|never received|not received|didn'?t get|not arrived|timed out|expired|never arrived)\b/, weight: 0.55 },
+    { label: "refund check", pattern: /\b(refund|refunded|my money back|wallet credit|return money)\b/, weight: 0.5 },
+  ],
+  corroborate(facts) {
+    const numberOrder = facts.orders.find((o) => o.service === "numbers" || o.productName?.toLowerCase().includes("number") || o.productName?.toLowerCase().includes("sms"));
+    if (numberOrder) {
+      return [{
+        weight: 0.95,
+        note: `Recent number order (${numberOrder.reference}, ${numberOrder.productName}) status is ${numberOrder.status}, created ${ago(facts.now, numberOrder.createdAt)}.`,
+      }];
+    }
+    return [];
+  },
+  ask: "Which service or number order are you expecting a code or refund for?",
+  remedy(facts): RemedyPlan {
+    const numberOrder = facts.orders.find((o) => (o.service === "numbers" || o.productName?.toLowerCase().includes("number")) && o.id);
+    if (numberOrder && numberOrder.id) {
+      return {
+        ok: true,
+        remedy: "recheck_otp_refund",
+        target: {
+          kind: "otp_refund",
+          orderId: numberOrder.id,
+          reference: numberOrder.reference,
+          amount: numberOrder.amount,
+        },
+        label: `Ran auto-refund check for number order ${numberOrder.reference}`,
+      };
+    }
+    return { ok: false, reason: "No eligible unfulfilled number order was found." };
+  },
+  answer({ facts, action }) {
+    const refunded = facts.ledger.find((l) => l.type === "refund");
+    if (action?.status === "succeeded") {
+      return `I scanned your number orders and completed the auto-refund check. Undelivered numbers are never charged — funds are credited directly back to your wallet balance (${formatCurrency(facts.account.walletBalance)}). Check Wallet → History for details.`;
+    }
+    if (refunded) {
+      return `Your undelivered number order was automatically refunded (${formatCurrency(refunded.amount)}) back to your wallet. You can check the transaction in Wallet → History.`;
+    }
+    return `If an activation number expires without receiving an SMS code, our system automatically cancels the order and refunds 100% of the funds back to your wallet. You can also click the 1-click 'Process Auto-Refunds' self-service card above to run a manual sweep.`;
   },
 };
 
@@ -775,6 +880,8 @@ export const PLAYBOOKS: Playbook[] = [
   humanRequest,
   depositMissing,
   refundMissing,
+  esimDeliveryProblem,
+  otpRefundProblem,
   orderProblem,
   balanceWrong,
   withdrawalPending,

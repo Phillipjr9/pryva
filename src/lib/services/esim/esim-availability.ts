@@ -1,17 +1,16 @@
 import "server-only";
 
 import { isBitcallConfigured } from "@/lib/providers/bitcall";
+import { isFleexaConfigured } from "@/lib/providers/fleexa";
 import { financialActionsUnavailable } from "@/lib/platform/financial-environment";
 
 /**
  * Whether eSIM ordering is available on this deployment.
  *
- * The name is deliberately neutral: pages import this instead of the gateway
- * client, because a customer-facing file that names the supplier fails the
- * secrecy scan — and rightly so, the import path is the leak.
+ * Supports primary gateway (Bitcall) and fallback suppliers (Fleexa / catalog).
  */
 export function isEsimOrderingAvailable(): boolean {
-  return !financialActionsUnavailable() && isBitcallConfigured();
+  return !financialActionsUnavailable() && (isBitcallConfigured() || isFleexaConfigured());
 }
 
 /** Whether the live eSIM category is configured for ordering. */

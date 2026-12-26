@@ -17,8 +17,14 @@ const read = (path: string) => readFileSync(path, "utf8");
  *   * every customer-facing surface is scoped to the signed-in account.
  */
 describe("the assistant's capabilities are a closed list", () => {
-  it("has exactly three remedies, all reversible or read-only", () => {
-    expect([...REMEDY_IDS]).toEqual(["resend_verification", "recheck_topup", "cancel_schedule"]);
+  it("has a bounded list of remedies, all reversible or read-only", () => {
+    expect([...REMEDY_IDS]).toEqual([
+      "resend_verification",
+      "recheck_topup",
+      "cancel_schedule",
+      "resend_esim_delivery",
+      "recheck_otp_refund",
+    ]);
   });
 
   it("cannot reach money, payouts or account privilege", () => {

@@ -86,16 +86,26 @@ export default async function SupportPage() {
                     <p className="min-w-0 [overflow-wrap:anywhere] text-meta font-semibold text-ink">{ticket.subject}</p>
                     <SupportStatusPill status={ticket.status} />
                   </div>
-                  <p className="mt-1 flex items-center gap-1.5 text-micro text-ink-3">
-
-                    {new Date(ticket.lastActivityAt).toLocaleString("en-NG", {
-                      day: "numeric",
-                      month: "short",
-                      hour: "2-digit",
-                      minute: "2-digit",
-                    })}
+                  <div className="mt-1 flex flex-wrap items-center gap-2 text-micro text-ink-3">
+                    <span>
+                      {new Date(ticket.lastActivityAt).toLocaleString("en-NG", {
+                        day: "numeric",
+                        month: "short",
+                        hour: "2-digit",
+                        minute: "2-digit",
+                      })}
+                    </span>
                     <span className="text-ink-3 group-hover:text-lav-700">· open</span>
-                  </p>
+                    {ticket.rating ? (
+                      <span className="inline-flex items-center gap-0.5 rounded bg-amber-50 px-1.5 py-0.5 font-medium text-amber-800 ring-1 ring-amber-200">
+                        ★ {ticket.rating}/5
+                      </span>
+                    ) : ticket.status === "resolved" ? (
+                      <span className="inline-flex items-center gap-0.5 rounded bg-lav-50 px-1.5 py-0.5 font-medium text-lav-700 ring-1 ring-lav-200/50">
+                        Rate resolution
+                      </span>
+                    ) : null}
+                  </div>
                 </Link>
               ))}
             </div>

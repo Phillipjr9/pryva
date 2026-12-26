@@ -3,6 +3,7 @@ import { and, count, desc, eq, ne, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { supportMessages, supportTickets, users } from "@/db/schema";
 import { sendSupportAlertForTicket } from "@/lib/email/contact-message-email";
+import { sendSupportTranscriptEmail } from "@/lib/email/support-transcript-email";
 import { logger } from "@/lib/platform/logger";
 import { notifyAdminsOfNewMessage, notifyUserOfChatReply } from "@/lib/notifications/chat-notifications";
 
@@ -177,7 +178,7 @@ export async function addAssistantMessage(input: {
   resolved: boolean;
 }): Promise<TicketMessageRow> {
   const now = new Date();
-  return db.transaction(async (tx) => {
+  const message = await db.transaction(async (tx) => {
     const [updated] = await tx.update(supportTickets).set({
       status: input.status, priority: input.priority, category: input.category,
       assistantConfidence: Math.round(input.confidence * 100), lastActivityAt: now,
@@ -186,10 +187,20 @@ export async function addAssistantMessage(input: {
     }).where(and(eq(supportTickets.id, input.ticketId), ne(supportTickets.status, "closed")))
       .returning({ id: supportTickets.id });
     if (!updated) throw new TicketClosedError();
-    const [message] = await tx.insert(supportMessages)
+    const [created] = await tx.insert(supportMessages)
       .values({ ticketId: input.ticketId, authorRole: "assistant", body: input.body, trace: input.trace }).returning();
-    return message;
+    return created;
   });
+
+  if (input.resolved || input.status === "resolved") {
+    try {
+      await sendTicketTranscript(input.ticketId);
+    } catch (err) {
+      logger.error("Failed to send auto-transcript on assistant resolution", { error: err, ticketId: input.ticketId });
+    }
+  }
+
+  return message;
 }
 
 export async function addAdminMessage(input: {
@@ -237,6 +248,14 @@ export async function addAdminMessage(input: {
     logger.error("Failed to notify user of admin reply", { error, ticketId: input.ticket.id });
   }
 
+  if (input.status === "resolved") {
+    try {
+      await sendTicketTranscript(input.ticket.id);
+    } catch (err) {
+      logger.error("Failed to send auto-transcript on admin resolution", { error: err, ticketId: input.ticket.id });
+    }
+  }
+
   return message;
 }
 
@@ -256,6 +275,14 @@ export async function setTicketState(input: {
   }
   if (input.priority) patch.priority = input.priority;
   await db.update(supportTickets).set(patch).where(eq(supportTickets.id, input.ticketId));
+
+  if (input.status === "resolved") {
+    try {
+      await sendTicketTranscript(input.ticketId);
+    } catch (err) {
+      logger.error("Failed to send auto-transcript on status change to resolved", { error: err, ticketId: input.ticketId });
+    }
+  }
 }
 
 export async function escalateTicket(ticketId: string): Promise<void> {
@@ -265,12 +292,129 @@ export async function escalateTicket(ticketId: string): Promise<void> {
     .where(and(eq(supportTickets.id, ticketId), ne(supportTickets.status, "closed")));
 }
 
+/**
+ * Deliver a full conversation transcript and satisfaction rating survey to the customer's email.
+ */
+export async function sendTicketTranscript(ticketId: string, _options?: { force?: boolean }): Promise<boolean> {
+  try {
+    const ticket = await getTicket(ticketId);
+    if (!ticket) return false;
+
+    const [customer] = await db
+      .select({ id: users.id, name: users.name, email: users.email })
+      .from(users)
+      .where(eq(users.id, ticket.userId))
+      .limit(1);
+
+    if (!customer?.email) {
+      logger.warn("Cannot send transcript: customer has no email", { ticketId, userId: ticket.userId });
+      return false;
+    }
+
+    const messages = await getThread(ticketId);
+    if (messages.length === 0) return false;
+
+    const transcriptMessages = messages.map((m) => ({
+      role: m.authorRole as "customer" | "assistant" | "admin" | "system",
+      body: m.body,
+      createdAt: m.createdAt,
+    }));
+
+    const result = await sendSupportTranscriptEmail({
+      ticketId: ticket.id,
+      ticketSubject: ticket.subject,
+      userName: customer.name ?? "Customer",
+      userEmail: customer.email,
+      status: ticket.status,
+      resolvedAt: ticket.resolvedAt ?? undefined,
+      currentRating: ticket.rating ?? undefined,
+      messages: transcriptMessages,
+    });
+
+    if (result.success) {
+      await db
+        .update(supportTickets)
+        .set({ transcriptSentAt: new Date() })
+        .where(eq(supportTickets.id, ticket.id));
+      return true;
+    }
+    return false;
+  } catch (error) {
+    logger.error("Failed to send support ticket transcript email", { error, ticketId });
+    return false;
+  }
+}
+
+/**
+ * Record a 1-5 star satisfaction rating and optional feedback note for a support ticket.
+ */
+export async function rateTicket(input: {
+  ticketId: string;
+  userId?: string;
+  rating: number;
+  feedback?: string;
+  reopen?: boolean;
+}): Promise<TicketRow | null> {
+  const rating = Math.min(5, Math.max(1, Math.round(input.rating)));
+  const feedback = input.feedback?.trim() ? input.feedback.trim().slice(0, 2000) : null;
+  const isLowRating = rating <= 2;
+
+  const whereClause = input.userId
+    ? and(eq(supportTickets.id, input.ticketId), eq(supportTickets.userId, input.userId))
+    : eq(supportTickets.id, input.ticketId);
+
+  const [ticket] = await db.select().from(supportTickets).where(whereClause).limit(1);
+  if (!ticket) return null;
+
+  const patch: Record<string, unknown> = {
+    rating,
+    feedback,
+    lastActivityAt: new Date(),
+  };
+
+  // If customer asked to reopen or rated low (1-2 stars), elevate priority for review
+  if (input.reopen || (isLowRating && ticket.status === "resolved")) {
+    patch.priority = "urgent";
+    if (input.reopen) {
+      patch.status = "escalated";
+      patch.escalatedAt = new Date();
+      patch.resolvedAt = null;
+      patch.handledBy = null;
+    }
+  }
+
+  const [updated] = await db
+    .update(supportTickets)
+    .set(patch)
+    .where(whereClause)
+    .returning();
+
+  if (updated && (input.reopen || (isLowRating && feedback))) {
+    try {
+      await db.insert(supportMessages).values({
+        ticketId: updated.id,
+        authorRole: "system",
+        body: input.reopen
+          ? `Customer reopened this conversation with a ${rating}-star review${feedback ? `: "${feedback}"` : ""}. Escalated to senior support.`
+          : `Customer recorded a ${rating}-star satisfaction review${feedback ? `: "${feedback}"` : ""}. Flagged for quality review.`,
+      });
+    } catch (err) {
+      logger.warn("Could not record system review message", { error: err, ticketId: updated.id });
+    }
+  }
+
+  return updated ?? null;
+}
+
 /** Queue counters for the admin rail. Open means nobody is looking yet. */
 export async function ticketQueueSummary(): Promise<{
   open: number;
   escalated: number;
   waiting: number;
   resolvedToday: number;
+  csatAverage: number;
+  csatCount: number;
+  lowRatingCount: number;
 }> {
   const [openRow] = await db.select({ total: count() }).from(supportTickets).where(eq(supportTickets.status, "open"));
   const [escalatedRow] = await db.select({ total: count() }).from(supportTickets).where(eq(supportTickets.status, "escalated"));
@@ -279,10 +423,23 @@ export async function ticketQueueSummary(): Promise<{
     .select({ total: count() })
     .from(supportTickets)
     .where(and(eq(supportTickets.status, "resolved"), sql`${supportTickets.resolvedAt} > now() - interval '1 day'`));
+
+  const [csatRow] = await db
+    .select({
+      avgRating: sql<string>`coalesce(round(avg(${supportTickets.rating})::numeric, 1), 0)`,
+      totalRated: sql<string>`count(${supportTickets.rating})`,
+      lowRatings: sql<string>`count(*) filter (where ${supportTickets.rating} <= 2)`,
+    })
+    .from(supportTickets)
+    .where(sql`${supportTickets.rating} is not null`);
+
   return {
     open: Number(openRow?.total ?? 0),
     escalated: Number(escalatedRow?.total ?? 0),
     waiting: Number(waitingRow?.total ?? 0),
     resolvedToday: Number(resolvedRow?.total ?? 0),
+    csatAverage: Number(csatRow?.avgRating ?? 0),
+    csatCount: Number(csatRow?.totalRated ?? 0),
+    lowRatingCount: Number(csatRow?.lowRatings ?? 0),
   };
 }

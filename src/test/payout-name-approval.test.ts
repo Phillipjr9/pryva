@@ -2,7 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 import { readdir, readFile } from "node:fs/promises";
 import { PGlite } from "@electric-sql/pglite";
 import { drizzle, type PgliteDatabase } from "drizzle-orm/pglite";
-import { isNull, sql } from "drizzle-orm";
+import { eq, isNull, sql } from "drizzle-orm";
 import { NextRequest } from "next/server";
 
 import * as schema from "@/db/schema";
@@ -188,6 +188,15 @@ describe("what decides whether a payout is allowed", () => {
     await expect(nameCheck.checkPayoutDestination(EMeka, "EMEKA CHUKWUEMEKA OKAFOR")).resolves.toEqual({
       ok: true,
       matched: "approval",
+    });
+  });
+
+  it("automatically matches destination against verified profile user name without admin intervention", async () => {
+    // When the user's profile name matches the bank destination account name
+    await database.update(users).set({ name: "Emeka Okafor" }).where(eq(users.id, EMeka));
+    await expect(nameCheck.checkPayoutDestination(EMeka, "EMEKA CHUKWUEMEKA OKAFOR")).resolves.toEqual({
+      ok: true,
+      matched: "profile",
     });
   });
 });

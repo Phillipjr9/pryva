@@ -379,4 +379,64 @@ describe("safe account-specific assistance", () => {
     expect(result.reply).toContain("eSIM");
     expect(result.actions).toEqual([]);
   });
+
+  it("diagnoses missing eSIM QR code and executes redelivery remedy", async () => {
+    const remedy = vi.fn(async (rem: RemedyId) => ({
+      remedy: rem,
+      label: "Resent eSIM installation email and QR code",
+      status: "succeeded" as const,
+      note: "Resent eSIM installation instructions and QR code to ada@example.com.",
+    }));
+
+    const result = await run("Where is my esim QR code? I haven't received it.", {
+      orders: [{
+        id: "ord-esim-1",
+        reference: "ORD-ESIM-100",
+        service: "esim",
+        productName: "1GB Europe eSIM",
+        amount: 2500,
+        status: "active",
+        createdAt: minutesAgo(10),
+        refundedAt: null,
+      }],
+    }, deps({ runRemedy: remedy }));
+
+    expect(result.playbookId).toBe("esim-delivery-problem");
+    expect(result.actions).toHaveLength(1);
+    expect(result.actions[0].remedy).toBe("resend_esim_delivery");
+    expect(result.reply).toContain("I have resent your eSIM installation QR code");
+  });
+
+  it("diagnoses unreceived OTP and verifies auto-refund", async () => {
+    const remedy = vi.fn(async (rem: RemedyId) => ({
+      remedy: rem,
+      label: "Ran auto-refund check",
+      status: "succeeded" as const,
+      note: "Auto-refund processed.",
+    }));
+
+    const result = await run("My verification code never arrived for WhatsApp, please refund my money", {
+      orders: [{
+        id: "ord-num-1",
+        reference: "ORD-NUM-555",
+        service: "numbers",
+        productName: "Virtual number (WhatsApp)",
+        amount: 800,
+        status: "expired",
+        createdAt: minutesAgo(30),
+        refundedAt: null,
+      }],
+      ledger: [{
+        type: "refund",
+        amount: 800,
+        balanceAfter: 800,
+        description: "Auto-refund for undelivered number",
+        reference: "REF-555",
+        createdAt: minutesAgo(5),
+      }],
+    }, deps({ runRemedy: remedy }));
+
+    expect(result.playbookId).toBe("otp-refund-problem");
+    expect(result.reply).toContain("auto-refund");
+  });
 });

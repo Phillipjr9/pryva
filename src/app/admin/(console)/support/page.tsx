@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { count, desc, eq, asc, inArray } from "drizzle-orm";
+import { count, desc, eq, asc, inArray, and, gte, lte, isNotNull } from "drizzle-orm";
 
 import { db } from "@/db";
 import { supportTickets, users } from "@/db/schema";
@@ -11,7 +11,7 @@ import {
 } from "@/lib/support/ai-support/types";
 import { SupportStatusPill } from "@/components/support/SupportStatusPill";
 import { ticketQueueSummary } from "@/lib/support/support-tickets";
-import { Sparkle } from "@/components/icons";
+import { Sparkle, Star } from "@/components/icons";
 
 export const dynamic = "force-dynamic";
 
@@ -35,15 +35,31 @@ const PRIORITY_STYLES: Record<string, string> = {
 export default async function AdminSupportPage({
   searchParams,
 }: {
-  searchParams: Promise<{ status?: string; sort?: string }>;
+  searchParams: Promise<{ status?: string; sort?: string; rating?: string }>;
 }) {
   await requireAdmin("/admin/support");
 
   const params = await searchParams;
   const status = isSupportStatus(params.status) ? params.status : params.status === "all" ? "all" : "active";
+  const ratingFilter = params.rating;
   const leastSureFirst = params.sort === "confidence";
 
-  const where = status === "active" ? inArray(supportTickets.status, ["open", "escalated", "waiting_on_customer"]) : isSupportStatus(status) ? eq(supportTickets.status, status) : undefined;
+  const statusCondition = status === "active"
+    ? inArray(supportTickets.status, ["open", "escalated", "waiting_on_customer"])
+    : isSupportStatus(status)
+      ? eq(supportTickets.status, status)
+      : undefined;
+
+  const ratingCondition =
+    ratingFilter === "low"
+      ? and(isNotNull(supportTickets.rating), lte(supportTickets.rating, 2))
+      : ratingFilter === "high"
+        ? gte(supportTickets.rating, 4)
+        : ratingFilter === "rated"
+          ? isNotNull(supportTickets.rating)
+          : undefined;
+
+  const where = and(statusCondition, ratingCondition);
 
   const [rows, summary, [totalRow]] = await Promise.all([
     db
@@ -55,6 +71,8 @@ export default async function AdminSupportPage({
         confidence: supportTickets.assistantConfidence,
         handledBy: supportTickets.handledBy,
         lastActivityAt: supportTickets.lastActivityAt,
+        rating: supportTickets.rating,
+        feedback: supportTickets.feedback,
         customerEmail: users.email,
         customerName: users.name,
       })
@@ -67,10 +85,23 @@ export default async function AdminSupportPage({
     db.select({ total: count() }).from(supportTickets).where(where),
   ]);
 
-  const filterHref = (next: { status?: string; sort?: string }) => {
+  const filterHref = (next: { status?: string; sort?: string; rating?: string | null }) => {
     const query = new URLSearchParams();
-    if (next.status) query.set("status", next.status);
-    if (next.sort) query.set("sort", next.sort);
+    if (next.status !== undefined) {
+      if (next.status) query.set("status", next.status);
+    } else if (params.status) {
+      query.set("status", params.status);
+    }
+    if (next.sort !== undefined) {
+      if (next.sort) query.set("sort", next.sort);
+    } else if (params.sort) {
+      query.set("sort", params.sort);
+    }
+    if (next.rating !== undefined) {
+      if (next.rating) query.set("rating", next.rating);
+    } else if (params.rating) {
+      query.set("rating", params.rating);
+    }
     const suffix = query.toString();
     return suffix ? `/admin/support?${suffix}` : "/admin/support";
   };
@@ -85,19 +116,24 @@ export default async function AdminSupportPage({
           </p>
         </div>
         <Link
-          href={leastSureFirst ? "/admin/support" : "/admin/support?sort=confidence"}
+          href={leastSureFirst ? filterHref({ sort: "" }) : filterHref({ sort: "confidence" })}
           className="rounded-xl border border-line px-3 py-2 text-[0.8125rem] font-medium text-ink-2 hover:border-lav-300"
         >
           {leastSureFirst ? "Sort by latest activity" : "Sort by least confident first"}
         </Link>
       </div>
 
-      <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
+      <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-5">
         {[
           { label: "Never answered", value: summary.open, tone: "text-ink" },
           { label: "With a person", value: summary.escalated, tone: "text-rose-700" },
           { label: "Waiting on customer", value: summary.waiting, tone: "text-amber-700" },
           { label: "Resolved today", value: summary.resolvedToday, tone: "text-emerald-700" },
+          {
+            label: "CSAT Score",
+            value: summary.csatCount > 0 ? `${summary.csatAverage} ★ (${summary.csatCount})` : "No ratings yet",
+            tone: summary.csatAverage >= 4 ? "text-amber-600" : summary.csatAverage >= 3 ? "text-ink" : "text-rose-700",
+          },
         ].map((stat) => (
           <div key={stat.label} className="rounded-2xl border border-line bg-[#fffdfa] p-3">
             <p className="text-micro text-ink-3">{stat.label}</p>
@@ -106,22 +142,48 @@ export default async function AdminSupportPage({
         ))}
       </div>
 
-      <div className="mt-4 flex flex-wrap gap-1.5">
-        <Link href={filterHref({ sort: params.sort })} className={`rounded-full px-3 py-1 text-micro font-semibold ${status === "active" ? "bg-ink text-white" : "bg-white text-ink-2 ring-1 ring-line"}`}>
-          Active{status === "active" ? ` (${Number(totalRow?.total ?? 0)})` : ""}
-        </Link>
-        <Link href={filterHref({ status: "all", sort: params.sort })} className={`rounded-full px-3 py-1 text-micro font-semibold ${status === "all" ? "bg-ink text-white" : "bg-white text-ink-2 ring-1 ring-line"}`}>
-          All{status === "all" ? ` (${Number(totalRow?.total ?? 0)})` : ""}
-        </Link>
-        {SUPPORT_STATUSES.map((option) => (
-          <Link
-            key={option}
-            href={filterHref({ status: option, sort: params.sort })}
-            className={`rounded-full px-3 py-1 text-micro font-semibold ${status === option ? "bg-ink text-white" : "bg-white text-ink-2 ring-1 ring-line"}`}
-          >
-            {SUPPORT_STATUS_LABELS[option]}
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap gap-1.5">
+          <Link href={filterHref({ status: "active" })} className={`rounded-full px-3 py-1 text-micro font-semibold ${status === "active" ? "bg-ink text-white" : "bg-white text-ink-2 ring-1 ring-line"}`}>
+            Active{status === "active" ? ` (${Number(totalRow?.total ?? 0)})` : ""}
           </Link>
-        ))}
+          <Link href={filterHref({ status: "all" })} className={`rounded-full px-3 py-1 text-micro font-semibold ${status === "all" ? "bg-ink text-white" : "bg-white text-ink-2 ring-1 ring-line"}`}>
+            All{status === "all" ? ` (${Number(totalRow?.total ?? 0)})` : ""}
+          </Link>
+          {SUPPORT_STATUSES.map((option) => (
+            <Link
+              key={option}
+              href={filterHref({ status: option })}
+              className={`rounded-full px-3 py-1 text-micro font-semibold ${status === option ? "bg-ink text-white" : "bg-white text-ink-2 ring-1 ring-line"}`}
+            >
+              {SUPPORT_STATUS_LABELS[option]}
+            </Link>
+          ))}
+        </div>
+
+        {/* Rating filters */}
+        <div className="flex flex-wrap items-center gap-1.5 border-l border-line pl-2">
+          <span className="text-micro font-medium text-ink-3">CSAT:</span>
+          <Link
+            href={filterHref({ rating: null })}
+            className={`rounded-full px-2.5 py-0.5 text-micro font-medium ${!ratingFilter ? "bg-lav-100 text-lav-900 font-bold" : "bg-white text-ink-3 ring-1 ring-line/80 hover:text-ink"}`}
+          >
+            All
+          </Link>
+          <Link
+            href={filterHref({ rating: "low" })}
+            className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-micro font-medium ${ratingFilter === "low" ? "bg-rose-600 text-white font-bold" : "bg-white text-rose-800 ring-1 ring-rose-200 hover:bg-rose-50"}`}
+          >
+            <span>1-2★ Needs Review</span>
+            {summary.lowRatingCount > 0 ? <span className="rounded-full bg-rose-200/80 px-1 text-[0.65rem] font-bold text-rose-950">{summary.lowRatingCount}</span> : null}
+          </Link>
+          <Link
+            href={filterHref({ rating: "high" })}
+            className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-micro font-medium ${ratingFilter === "high" ? "bg-amber-600 text-white font-bold" : "bg-white text-amber-800 ring-1 ring-amber-200 hover:bg-amber-50"}`}
+          >
+            <span>4-5★ Satisfied</span>
+          </Link>
+        </div>
       </div>
 
       <div className="mt-4 overflow-x-auto rounded-2xl border border-line bg-[#fffdfa]">
@@ -153,7 +215,15 @@ export default async function AdminSupportPage({
                   </td>
                   <td className="px-3 py-2.5 text-ink-2">{row.customerEmail ?? "—"}</td>
                   <td className="px-3 py-2.5">
-                    <SupportStatusPill status={row.status} />
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <SupportStatusPill status={row.status} />
+                      {row.rating ? (
+                        <span className="inline-flex items-center gap-0.5 rounded-full bg-amber-50 px-2 py-0.5 text-micro font-bold text-amber-800 border border-amber-200">
+                          <Star className="h-3 w-3 text-amber-500 fill-amber-500" />
+                          {row.rating}★
+                        </span>
+                      ) : null}
+                    </div>
                   </td>
                   <td className="px-3 py-2.5">
                     <span className={`rounded-full px-2 py-0.5 text-micro font-semibold ${PRIORITY_STYLES[row.priority] ?? PRIORITY_STYLES.normal}`}>

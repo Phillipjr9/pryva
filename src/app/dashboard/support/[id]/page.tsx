@@ -6,6 +6,7 @@ import { requireUser } from "@/lib/identity/auth";
 import { SupportStatusPill } from "@/components/support/SupportStatusPill";
 import { SupportChat, type ChatMessage } from "@/components/support/SupportChat";
 import { LiveHumanSupportCard } from "@/components/support/LiveHumanSupportCard";
+import { SupportRatingCard } from "@/components/support/SupportRatingCard";
 import { getThread, getTicketForUser } from "@/lib/support/support-tickets";
 
 
@@ -83,6 +84,14 @@ export default async function SupportThreadPage({ params }: { params: Promise<{ 
             createdAt: message.createdAt.toISOString(),
           }),
         )}
+      />
+
+      <SupportRatingCard
+        ticketId={ticket.id}
+        initialRating={ticket.rating}
+        initialFeedback={ticket.feedback}
+        transcriptSentAt={ticket.transcriptSentAt ? ticket.transcriptSentAt.toISOString() : null}
+        status={ticket.status}
       />
     </div>
   );

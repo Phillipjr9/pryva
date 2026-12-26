@@ -221,6 +221,7 @@ beforeAll(async () => {
   await pg.exec(await readFile("migrations/0054_emergency_controls.sql", "utf8"));
   await pg.exec(await readFile("migrations/0055_financial_evidence.sql", "utf8"));
   await pg.exec(await readFile("migrations/0056_gmail_signup.sql", "utf8"));
+  await pg.exec(await readFile("migrations/0057_support_ratings_and_transcripts.sql", "utf8"));
   database = drizzle(pg, { schema });
   mocks.db = database;
   [purchaseRoute, refundRoute, bankRoute, verifyBankRoute, googleRoute, signupRoute, contactRoute, deleteRoute, passwordRoute, sessionsRoute, autoRefund, giftPurchaseRoute, giftCheckRoute, giftRedeemRoute, topUpRoute, verifyTopUpRoute, webhookRoute, profileRoute, notificationsRoute, markReadRoute, logoutRoute, syncRoute, scheduledRoute, promoRoute, withdrawalRoute, adminWithdrawalRoute, integrity] = await Promise.all([

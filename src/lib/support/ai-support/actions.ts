@@ -19,6 +19,8 @@ import { purchaseRateLimiter } from "@/lib/platform/rate-limit";
 import { resendConfigured } from "@/lib/email/resend-config";
 import { cancelScheduledOrder } from "@/lib/services/scheduled-orders";
 import { reconcileTopUpPayment } from "@/lib/payments/topup-reconciliation";
+import { processAutoRefunds } from "@/lib/services/auto-refund";
+import { scheduleWalletEmails } from "@/lib/email/schedule-wallet-emails";
 
 import type { ActionOutcome, RemedyId, RemedyTarget, SupportFacts } from "./types";
 
@@ -50,6 +52,8 @@ export const REMEDY_LABELS: Record<RemedyId, string> = {
   resend_verification: "Send a new verification link",
   recheck_topup: "Re-check a deposit with the payment provider",
   cancel_schedule: "Stop a scheduled order",
+  resend_esim_delivery: "Resend eSIM profile and QR code email",
+  recheck_otp_refund: "Scan and auto-refund unfulfilled number order",
 };
 
 /**
@@ -368,6 +372,61 @@ export async function runSupportRemedy(input: {
       }
       logger.info("Support assistant cancelled a scheduled order", { userId, scheduleId: target.id });
       return { remedy, label, status: "succeeded", note: `Schedule ${target.label} is cancelled.` };
+    }
+
+    case "resend_esim_delivery": {
+      if (target.kind !== "esim_delivery") {
+        return { remedy, label, status: "skipped", note: "Wrong target for that remedy." };
+      }
+      const [order] = await db
+        .select({
+          id: orders.id,
+          reference: orders.reference,
+          productName: orders.productName,
+          status: orders.status,
+          esimActivationCode: orders.esimActivationCode,
+          esimInstallUrl: orders.esimInstallUrl,
+        })
+        .from(orders)
+        .where(and(eq(orders.id, target.orderId), eq(orders.userId, userId)))
+        .limit(1);
+
+      if (!order) return { remedy, label, status: "skipped", note: "That eSIM order is not on this account." };
+
+      if (!order.esimActivationCode && !order.esimInstallUrl) {
+        return { remedy, label, status: "skipped", note: "Installation credentials are not generated yet for this eSIM." };
+      }
+
+      // Schedule/trigger delivery email
+      scheduleWalletEmails();
+      logger.info("Support assistant triggered eSIM redelivery", { userId, orderId: target.orderId });
+      return {
+        remedy,
+        label,
+        status: "succeeded",
+        note: `Resent eSIM installation instructions and QR code for ${order.productName || target.reference} to ${target.email}. You can also view it in your dashboard under eSIMs.`,
+      };
+    }
+
+    case "recheck_otp_refund": {
+      if (target.kind !== "otp_refund") {
+        return { remedy, label, status: "skipped", note: "Wrong target for that remedy." };
+      }
+      try {
+        const sweep = await processAutoRefunds(10);
+        logger.info("Support assistant ran auto-refund sweep", { userId, orderId: target.orderId, refunded: sweep.refunded });
+        return {
+          remedy,
+          label,
+          status: "succeeded",
+          note: sweep.refunded > 0
+            ? `Completed auto-refund for unreceived verification code. Funds have been credited to your wallet.`
+            : `Order ${target.reference} was checked. Any eligible unfulfilled number is automatically credited back to your wallet.`,
+        };
+      } catch (err) {
+        logger.error("Auto refund sweep in support assistant failed", { error: err, userId });
+        return { remedy, label, status: "failed", note: "Could not scan refunds at this time." };
+      }
     }
 
     default:

@@ -2,10 +2,10 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useState, type ComponentType } from "react";
+import { useEffect, useState, type ComponentType } from "react";
 import { BrandMark } from "@/components/brand/BrandLockup";
 import {
-  Activity, ArrowUpRight, BarChart3, Bolt, Card, CheckCircle, Clock, FileText,
+  Activity, ArrowUpRight, BarChart3, Bolt, Card, CheckCircle, ChevronDown, Clock, FileText,
   Gift, Globe, Grid, Logout, MessageCircle, Receipt, Refresh, Shield,
   ShoppingCart, Star, Users, Wallet,
 } from "@/components/icons";
@@ -92,7 +92,27 @@ export function OperatorNav({
   onNavigate: () => void;
 }) {
   const pathname = usePathname();
-  const active = adminSectionFor(pathname)?.href;
+  const activeSectionInfo = adminSectionFor(pathname);
+  const active = activeSectionInfo?.href;
+  const currentSection = activeSectionInfo?.section;
+
+  const [openSections, setOpenSections] = useState<Record<string, boolean>>(() => {
+    const initial: Record<string, boolean> = {};
+    for (const section of ADMIN_SECTIONS) {
+      initial[section.label] = true;
+    }
+    return initial;
+  });
+
+  useEffect(() => {
+    if (currentSection) {
+      setOpenSections((prev) => ({ ...prev, [currentSection]: true }));
+    }
+  }, [currentSection]);
+
+  function toggleSection(label: string) {
+    setOpenSections((prev) => ({ ...prev, [label]: !prev[label] }));
+  }
 
   return (
     <aside className="app-sidebar" id="operator-sidebar" data-mobile-open={mobileOpen}>
@@ -113,31 +133,63 @@ export function OperatorNav({
       <div className="sidebar-wrapper">
         <nav aria-label="Operator sections">
           <ul className="nav sidebar-menu flex-column" role="list">
-            {ADMIN_SECTIONS.map((section) => (
-              <li className="nav-item" key={section.label}>
-                <p className="nav-header">{section.label}</p>
-                <ul className="nav flex-column" role="list">
-                  {section.items.map((item) => {
-                    const Icon = item.icon ?? MessageCircle;
-                    const current = item.href === active;
-                    return (
-                      <li className="nav-item" key={item.href}>
-                        <Link
-                          href={item.href}
-                          onClick={onNavigate}
-                          aria-current={current ? "page" : undefined}
-                          className={`nav-link${current ? " active" : ""}`}
-                          title={item.label}
-                        >
-                          <Icon className="nav-icon" />
-                          <p>{item.label}</p>
-                        </Link>
-                      </li>
-                    );
-                  })}
-                </ul>
-              </li>
-            ))}
+            {ADMIN_SECTIONS.map((section) => {
+              const isOpen = openSections[section.label] ?? true;
+              const containsActive = section.items.some((item) => item.href === active);
+              return (
+                <li className="nav-item mb-1.5" key={section.label}>
+                  <button
+                    type="button"
+                    onClick={() => toggleSection(section.label)}
+                    aria-expanded={isOpen}
+                    className={`nav-header w-100 d-flex align-items-center justify-content-between text-start border-0 bg-transparent px-3 py-1 cursor-pointer transition-colors ${
+                      containsActive ? "text-white fw-bold" : "text-muted"
+                    }`}
+                    style={{ cursor: "pointer", background: "none" }}
+                  >
+                    <span className="d-flex align-items-center gap-1.5">
+                      <span>{section.label}</span>
+                      <span
+                        className="badge rounded-pill bg-dark-subtle text-muted"
+                        style={{ fontSize: "0.65rem", padding: "0.15rem 0.4rem" }}
+                      >
+                        {section.items.length}
+                      </span>
+                    </span>
+                    <ChevronDown
+                      className="h-3 w-3 transition-transform"
+                      style={{
+                        transform: isOpen ? "rotate(180deg)" : "rotate(0deg)",
+                        transition: "transform 0.2s ease-in-out",
+                        opacity: 0.7,
+                      }}
+                    />
+                  </button>
+                  {isOpen && (
+                    <ul className="nav flex-column ps-1 mt-0.5" role="list">
+                      {section.items.map((item) => {
+                        const Icon = item.icon ?? MessageCircle;
+                        const current = item.href === active;
+                        return (
+                          <li className="nav-item" key={item.href}>
+                            <Link
+                              href={item.href}
+                              onClick={onNavigate}
+                              aria-current={current ? "page" : undefined}
+                              className={`nav-link${current ? " active" : ""}`}
+                              title={item.label}
+                            >
+                              <Icon className="nav-icon" />
+                              <p>{item.label}</p>
+                            </Link>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
+                </li>
+              );
+            })}
           </ul>
         </nav>
       </div>

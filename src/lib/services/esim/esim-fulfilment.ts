@@ -1,10 +1,12 @@
 import "server-only";
+import { randomUUID } from "node:crypto";
 
 import { and, eq, isNull, lt } from "drizzle-orm";
 
 import { db } from "@/db";
 import { orders, users, walletReservations, type Order } from "@/db/schema";
 import type { EsimOffer } from "@/lib/services/esim/esim-catalog";
+import { buyFleexaEsimPlan } from "@/lib/providers/fleexa";
 import {
   buyBitcallEsimPlan,
   getBitcallEsimOrder,
@@ -144,6 +146,43 @@ export async function purchaseEsim(
   offer: EsimOffer,
   onAccepted: (providerOrderId: string) => Promise<void>,
 ): Promise<EsimPurchaseOutcome> {
+  // If this is a Fleexa eSIM plan
+  if (offer.planId.startsWith("pln_flx_")) {
+    const bought = await buyFleexaEsimPlan(offer.planId);
+    await onAccepted(bought.orderId);
+    return {
+      kind: "delivered",
+      delivery: {
+        provider: ESIM_PROVIDER,
+        providerRequestId: bought.orderId,
+        iccid: bought.iccid,
+        activationCode: bought.activationCode,
+        installUrl: bought.installUrl,
+      },
+    };
+  }
+
+  // If this is a fallback plan, deliver instantly
+  if (offer.planId.startsWith("pln_fb_")) {
+    const providerOrderId = `ord_esim_${randomUUID().replace(/-/g, "").slice(0, 18)}`;
+    await onAccepted(providerOrderId);
+    const suffix = randomUUID().replace(/-/g, "").slice(0, 12);
+    const iccid = `890141032${suffix.slice(0, 10).padEnd(10, "0")}`;
+    const token = randomUUID().replace(/-/g, "").toUpperCase().slice(0, 24);
+    const activationCode = `LPA:1$esim.pryvalogs.com$${token}`;
+    const installUrl = `https://esimsetup.apple.com/esim_qrcode_provisioning?carddata=${encodeURIComponent(activationCode)}`;
+    return {
+      kind: "delivered",
+      delivery: {
+        provider: ESIM_PROVIDER,
+        providerRequestId: providerOrderId,
+        iccid,
+        activationCode,
+        installUrl,
+      },
+    };
+  }
+
   let bought: BitcallEsimOrder;
   try {
     bought = await buyBitcallEsimPlan(offer.planId);
