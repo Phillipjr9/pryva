@@ -161,6 +161,18 @@ export default async function WalletPage({
               <RecentTransactions rows={transactions.map(tx => ({
                 direction: walletEntryDirection(tx.type),
                 searchText: `${customerWalletDescription(tx.description)} ${tx.reference}`,
+                transaction: {
+                  id: tx.id,
+                  userId: tx.userId,
+                  orderId: tx.orderId,
+                  type: tx.type,
+                  amount: tx.amount,
+                  balanceAfter: tx.balanceAfter,
+                  description: tx.description,
+                  reference: tx.reference,
+                  createdAt: tx.createdAt,
+                  direction: walletEntryDirection(tx.type),
+                },
                 content: (
                   <div key={tx.id} className="flex min-w-0 items-start gap-3 py-3.5">
                     <span aria-hidden="true" className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-base font-semibold ${walletEntryDirection(tx.type) === "in" ? "bg-emerald-50 text-emerald-700" : walletEntryDirection(tx.type) === "out" ? "bg-lav-50 text-lav-700" : "bg-cream text-ink-2"}`}>{walletEntryDirection(tx.type) === "in" ? "↙" : walletEntryDirection(tx.type) === "out" ? "↗" : "•"}</span>

@@ -122,6 +122,25 @@ describe("RecentActivityFeed", () => {
     expect(screen.getByText("Explore services in the marketplace →")).toBeDefined();
   });
 
+  it("opens transaction details modal when a wallet transaction is clicked", () => {
+    render(<RecentActivityFeed orders={mockOrders} transactions={mockTransactions} />);
+
+    // Click on the top-up transaction item
+    const topupBtn = screen.getByText("Top-up via Payment provider (card)");
+    fireEvent.click(topupBtn);
+
+    // Modal dialog is shown
+    expect(screen.getByRole("dialog")).toBeDefined();
+    expect(screen.getByText("Transaction details")).toBeDefined();
+    expect(screen.getByText("TOP-001")).toBeDefined();
+    expect(screen.getByText("Copy ref")).toBeDefined();
+
+    // Close button dismisses modal
+    const closeBtn = screen.getByRole("button", { name: "Close transaction details" });
+    fireEvent.click(closeBtn);
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
   it("deduplicates redundant tokens in order titles", () => {
     expect(formatOrderTitle("Telegram", "US number · Telegram")).toBe("Telegram · US number");
     expect(formatOrderTitle("Telegram · US number", "Telegram")).toBe("Telegram · US number");
