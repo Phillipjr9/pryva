@@ -1,5 +1,5 @@
 import "server-only";
-import { and, eq, isNotNull, lt } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, lt } from "drizzle-orm";
 
 import { db } from "@/db";
 import { withdrawals } from "@/db/schema";
@@ -232,4 +232,72 @@ export async function reconcileInFlightPayouts(options: { olderThanMinutes?: num
   }
 
   return result;
+}
+
+/**
+ * Check and settle in-flight payouts for a specific user.
+ * Called before blocking new requests and during history checks to ensure
+ * transfers that succeeded or failed on Paystack are settled immediately.
+ */
+export async function reconcileUserInFlightWithdrawals(userId: string): Promise<{ settled: boolean; remainingInFlight: number }> {
+  const rows = await db
+    .select()
+    .from(withdrawals)
+    .where(and(
+      eq(withdrawals.userId, userId),
+      inArray(withdrawals.status, ["pending", "processing"]),
+    ))
+    .limit(10);
+
+  let settledAny = false;
+  let remainingInFlight = 0;
+
+  for (const row of rows) {
+    if (row.paystackReference) {
+      try {
+        const verified = await verifyTransfer(row.paystackReference);
+        const data = verified?.data;
+        const providerStatus = verified?.status === true && typeof data?.status === "string" ? data.status.toLowerCase() : "";
+        if (providerStatus === "success" || providerStatus === "failed" || providerStatus === "reversed" || providerStatus === "abandoned") {
+          const event = `transfer.${providerStatus}` as "transfer.success" | "transfer.failed" | "transfer.reversed" | "transfer.abandoned";
+          const applied = await settleTransferEvent({
+            event,
+            reference: row.paystackReference,
+            amountKobo: typeof data?.amount === "number" ? data.amount : row.amount * 100,
+            currency: typeof data?.currency === "string" ? data.currency : "NGN",
+            providerStatus,
+            transferCode: typeof data?.transfer_code === "string" ? data.transfer_code : row.transferReference,
+            reason: typeof (data as unknown as { reason?: unknown })?.reason === "string" ? (data as unknown as { reason: string }).reason : null,
+          });
+          if (applied === "settled" || applied === "already_settled" || applied === "refunded") {
+            settledAny = true;
+            continue;
+          }
+        }
+        remainingInFlight += 1;
+      } catch (error) {
+        remainingInFlight += 1;
+        logger.warn("User payout check could not verify transfer with provider", {
+          withdrawalId: row.id,
+          error: error instanceof Error ? error.message : String(error),
+        });
+      }
+    } else if (row.status === "pending" && Date.now() - new Date(row.createdAt).getTime() > 5 * 60_000) {
+      const refund = await refundWithdrawal({
+        withdrawalId: row.id,
+        from: ["pending"],
+        to: "failed",
+        note: "Request was uninitiated and has been refunded.",
+      });
+      if (refund) {
+        settledAny = true;
+      } else {
+        remainingInFlight += 1;
+      }
+    } else {
+      remainingInFlight += 1;
+    }
+  }
+
+  return { settled: settledAny, remainingInFlight };
 }

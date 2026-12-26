@@ -15,7 +15,7 @@ import { scheduleWalletEmails } from "@/lib/email/schedule-wallet-emails";
 import { assessWithdrawal, recordFraudEvent, type RiskAssessment } from "@/lib/admin/fraud";
 import { isPaystackConfigured } from "@/lib/payments/paystack";
 import { paystackTransferReference } from "@/lib/payments/paystack-transfer-reference";
-import { sendPayout } from "@/lib/payments/payouts";
+import { sendPayout, reconcileUserInFlightWithdrawals } from "@/lib/payments/payouts";
 import { unverifiedEmailBlocksPayout } from "@/lib/email/resend-config";
 
 export const dynamic = "force-dynamic";
@@ -165,6 +165,13 @@ export async function POST(request: NextRequest) {
     const fee = withdrawalFee(amount);
     const totalDeduction = amount + fee;
     const reference = `WD-${randomBytes(12).toString("hex")}`;
+
+    // Reconcile any in-flight payouts for this customer before checking state
+    try {
+      await reconcileUserInFlightWithdrawals(user.id);
+    } catch {
+      // Best-effort check; transaction below serializes decisions
+    }
 
     const result = await db.transaction(async (tx) => {
       // Serialize this customer's withdrawal decisions even when two requests
