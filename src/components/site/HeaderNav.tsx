@@ -8,6 +8,7 @@ import { ArrowRight, Close, Menu } from "@/components/icons";
 import { formatNaira } from "@/lib/services/catalog";
 import { BrandLockup } from "@/components/brand/BrandLockup";
 import { useSiteVisitor } from "@/components/site/SiteSession";
+import { QuickThemeToggle } from "@/components/theme/ThemeProvider";
 
 type NavUser = { name: string; walletBalance: number } | null;
 
@@ -85,6 +86,7 @@ export function HeaderNav({ user }: { user: NavUser }) {
           </nav>
 
           <div className="ml-auto hidden items-center gap-2.5 lg:flex">
+            <QuickThemeToggle />
             {user ? (
               <>
                 <Link
@@ -131,14 +133,17 @@ export function HeaderNav({ user }: { user: NavUser }) {
         <div className="fixed inset-0 z-[60] bg-cream lg:hidden">
           <div className="shell flex h-[66px] items-center justify-between sm:h-[74px]">
             <BrandLockup size="sm" />
-            <button
-              type="button"
-              onClick={() => setOpen(false)}
-              className="grid h-11 w-11 place-items-center rounded-full border border-line bg-white text-ink"
-              aria-label="Close menu"
-            >
-              <Close className="h-5 w-5" />
-            </button>
+            <div className="flex items-center gap-2">
+              <QuickThemeToggle />
+              <button
+                type="button"
+                onClick={() => setOpen(false)}
+                className="grid h-11 w-11 place-items-center rounded-full border border-line bg-white text-ink"
+                aria-label="Close menu"
+              >
+                <Close className="h-5 w-5" />
+              </button>
+            </div>
           </div>
           <div className="shell h-[calc(100vh-66px)] overflow-y-auto pb-16 sm:h-[calc(100vh-74px)]">
             <div className="mt-2 grid gap-1">

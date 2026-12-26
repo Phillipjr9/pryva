@@ -40,8 +40,8 @@ export default async function SettingsPage({
       </header>
       <nav aria-label="Settings sections" className="rounded-[1.5rem] border border-line bg-white p-3 sm:p-4">
         <p className="px-1 text-micro font-semibold uppercase tracking-[0.14em] text-ink-3">Jump to</p>
-        <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
-          {[["Profile", "#profile"], ["Email", "#sign-in-email"], ["Password", "#password"], ["Security", "#security"], ["Your data", "#your-data"], ["Close account", "#close-account"]].map(([label, href]) => <a key={href} href={href} className="flex min-h-11 items-center justify-center rounded-xl border border-line bg-cream/40 px-2 py-2 text-center text-meta font-semibold text-ink-2 transition-colors hover:border-lav-300 hover:bg-lav-50 hover:text-lav-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lav-600">{label}</a>)}
+        <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-7">
+          {[["Profile", "#profile"], ["Appearance", "#appearance"], ["Email", "#sign-in-email"], ["Password", "#password"], ["Security", "#security"], ["Your data", "#your-data"], ["Close account", "#close-account"]].map(([label, href]) => <a key={href} href={href} className="flex min-h-11 items-center justify-center rounded-xl border border-line bg-cream/40 px-2 py-2 text-center text-meta font-semibold text-ink-2 transition-colors hover:border-lav-300 hover:bg-lav-50 hover:text-lav-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lav-600">{label}</a>)}
         </div>
       </nav>
 

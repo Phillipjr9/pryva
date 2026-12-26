@@ -10,6 +10,7 @@ import { NotificationBell } from "@/components/notifications/NotificationBell";
 import { NavIcon, type NavArt } from "@/components/dashboard/NavIcon";
 import { BrandLockup } from "@/components/brand/BrandLockup";
 import { ChevronDown, Menu } from "@/components/icons";
+import { QuickThemeToggle } from "@/components/theme/ThemeProvider";
 import { formatNaira } from "@/lib/services/catalog";
 import { EXPLORER_COUNTRIES } from "@/lib/content/explorer-countries";
 import type { ExplorerCategory } from "@/lib/services/service-explorer";
@@ -353,11 +354,12 @@ export function DashboardShell({
       </nav>
 
       <div className="mt-auto border-t border-line pt-4">
-        <div className="flex items-center gap-2.5">
+        <div className="flex items-center justify-between gap-2.5">
           <div className="min-w-0">
             <p className="truncate text-[0.8125rem] font-semibold text-ink">{user.name}</p>
             <p className="truncate text-micro text-ink-3">{user.email}</p>
           </div>
+          <QuickThemeToggle className="size-8" />
         </div>
         <div className="mt-2.5">
           <LogoutButton />
@@ -403,6 +405,7 @@ export function DashboardShell({
                 {maskBalance ? "••••••" : formatNaira(user.walletBalance)}
               </Link>
               <NotificationBell initialUnread={unreadNotifications} textOnly compactOnMobile alignToHeader viewAllHref="/dashboard/notifications" />
+              <QuickThemeToggle className="hidden sm:grid" />
               <Link prefetch={false}
                 href="/dashboard/services"
                 aria-label="Open marketplace"
