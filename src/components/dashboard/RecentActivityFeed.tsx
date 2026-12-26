@@ -65,10 +65,60 @@ function statusStyle(status: string) {
     case "failed":
     case "cancelled":
     case "rejected":
-      return "bg-red-50 text-red-700 border border-red-200/60";
+      return "bg-rose-50 text-rose-700 border border-rose-200/60";
     default:
       return "bg-lav-50 text-lav-700 border border-lav-200/60";
   }
+}
+
+export function formatOrderTitle(productName: string, planLabel?: string | null): string {
+  const cleanProduct = (productName ?? "").trim();
+  const cleanPlan = (planLabel ?? "").trim();
+  if (!cleanPlan || cleanProduct === cleanPlan) return cleanProduct;
+
+  const rawSegments = `${cleanProduct} · ${cleanPlan}`
+    .split(/\s*·\s*/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  const extractKeyTokens = (str: string) =>
+    str
+      .toLowerCase()
+      .replace(/([0-9]+)([a-z]+)/g, "$1 $2")
+      .replace(/([a-z]+)([0-9]+)/g, "$1 $2")
+      .replace(/[^a-z0-9]/g, " ")
+      .split(/\s+/)
+      .filter((w) => w && !["of", "the", "for", "and", "a", "an", "data"].includes(w));
+
+  const segments: string[] = [];
+  for (const seg of rawSegments) {
+    const normalized = seg.toLowerCase().trim();
+    const segTokens = extractKeyTokens(seg);
+
+    const isDuplicate = segments.some((existing) => {
+      const exNormalized = existing.toLowerCase().trim();
+      if (
+        exNormalized === normalized ||
+        exNormalized.split(/\s*-\s*/).some((sub) => sub.trim() === normalized) ||
+        normalized.split(/\s*-\s*/).some((sub) => sub.trim() === exNormalized) ||
+        exNormalized.includes(normalized) ||
+        normalized.includes(exNormalized)
+      ) {
+        return true;
+      }
+      const exTokens = new Set(extractKeyTokens(existing));
+      if (segTokens.length >= 2 && segTokens.every((t) => exTokens.has(t))) {
+        return true;
+      }
+      return false;
+    });
+
+    if (!isDuplicate) {
+      segments.push(seg);
+    }
+  }
+
+  return segments.join(" · ") || cleanProduct;
 }
 
 function formatDate(dateValue: Date | string): string {
@@ -119,12 +169,14 @@ export function RecentActivityFeed({ orders, transactions }: RecentActivityFeedP
       const displayStatus =
         order.service === "numbers" && order.status === "review"
           ? "Awaiting confirmation"
-          : order.status;
+          : order.status === "review"
+            ? "Under review"
+            : order.status;
 
       return {
         id: `order-${orderId}`,
         kind: "order" as const,
-        title: `${order.productName} · ${order.planLabel}`,
+        title: formatOrderTitle(order.productName, order.planLabel),
         subtitle: `${order.reference} · ${formatDate(order.createdAt)}`,
         amount: order.amount,
         amountFormatted: formatNaira(order.amount),
@@ -364,10 +416,10 @@ export function RecentActivityFeed({ orders, transactions }: RecentActivityFeedP
                   prefetch={false}
                   key={item.id}
                   href={item.href}
-                  className="group -mx-2 flex flex-wrap items-center justify-between gap-3 rounded-xl px-2.5 py-3 transition-colors hover:bg-lav-50/50"
+                  className="group -mx-2 flex items-center justify-between gap-3 rounded-xl px-2.5 py-3 transition-colors hover:bg-lav-50/50"
                 >
                   {/* Left: Icon + Description */}
-                  <div className="flex min-w-0 flex-[1_1_11rem] items-center gap-3">
+                  <div className="flex min-w-0 flex-1 items-center gap-3">
                     <div
                       className={`grid size-9 shrink-0 place-items-center rounded-xl border ${
                         item.iconKind === "topup"
@@ -394,10 +446,10 @@ export function RecentActivityFeed({ orders, transactions }: RecentActivityFeedP
                     </div>
 
                     <div className="min-w-0 flex-1">
-                      <p className="[overflow-wrap:anywhere] text-[0.8125rem] font-semibold text-ink group-hover:text-lav-800 sm:text-sm">
+                      <p className="truncate text-[0.8125rem] font-semibold text-ink group-hover:text-lav-800 sm:text-sm">
                         {item.title}
                       </p>
-                      <p className="[overflow-wrap:anywhere] text-meta text-ink-3">
+                      <p className="truncate text-meta text-ink-3">
                         {item.actionNote && (
                           <span className="font-semibold text-lav-700">
                             {item.actionNote} ·{" "}
@@ -409,9 +461,9 @@ export function RecentActivityFeed({ orders, transactions }: RecentActivityFeedP
                   </div>
 
                   {/* Right: Amount & Status Badge */}
-                  <div className="flex shrink-0 items-center gap-2.5">
+                  <div className="flex shrink-0 items-center gap-2 text-right sm:gap-2.5">
                     <span
-                      className={`text-[0.8125rem] font-bold sm:text-sm ${
+                      className={`text-[0.8125rem] font-bold tabular-nums sm:text-sm ${
                         isCredit ? "text-emerald-600" : "text-ink"
                       }`}
                     >
@@ -421,7 +473,7 @@ export function RecentActivityFeed({ orders, transactions }: RecentActivityFeedP
 
                     {item.statusLabel && (
                       <span
-                        className={`rounded-full px-2 py-0.5 text-micro font-semibold capitalize ${
+                        className={`inline-flex shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 text-micro font-semibold capitalize ${
                           item.statusClass ?? "bg-lav-50 text-lav-700"
                         }`}
                       >
