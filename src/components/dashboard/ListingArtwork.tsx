@@ -51,8 +51,8 @@ export function ListingArtwork({ artwork, name }: { artwork: ExplorerArtwork; na
     ? `/api/brand-icons/${artwork.slug}`
     : artwork.kind === "verified-brand-logo" && /^[a-z0-9-]{1,80}$/.test(artwork.slug)
       ? `/verification-logos/${artwork.slug}.${artwork.format === "png" ? "png" : "svg"}`
-      : artwork.kind === "site-favicon" && isHostname(artwork.domain)
-        ? `https://www.google.com/s2/favicons?domain=${encodeURIComponent(artwork.domain)}&sz=64` : null;
+    : artwork.kind === "site-favicon" && isHostname(artwork.domain)
+      ? `https://www.google.com/s2/favicons?domain=${encodeURIComponent(artwork.domain)}&sz=64` : null;
   if (!src || src === failedSrc) return <MonogramTile name={name} />;
   return (
     <span aria-hidden="true" className="inline-flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-lav-200/80 bg-white p-1.5 shadow-xs ring-1 ring-lav-100/50">
