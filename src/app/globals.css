@@ -1026,6 +1026,39 @@ body[data-theme="dark"] {
   color: #140f22;
 }
 
+/* Dark Mode Gradient Stops */
+[data-theme="dark"] :where(.from-white),
+.dark :where(.from-white) {
+  --tw-gradient-from: var(--color-cream-2) var(--tw-gradient-from-position) !important;
+}
+
+[data-theme="dark"] :where(.via-white),
+.dark :where(.via-white) {
+  --tw-gradient-via: var(--color-cream-2) var(--tw-gradient-via-position) !important;
+  --tw-gradient-stops: var(--tw-gradient-via-stops) !important;
+}
+
+[data-theme="dark"] :where(.to-white),
+.dark :where(.to-white) {
+  --tw-gradient-to: var(--color-cream-2) var(--tw-gradient-to-position) !important;
+}
+
+[data-theme="dark"] :where(.via-\[\#fffdfa\], .via-\[\#faf6ff\], .via-\[\#f6f0ff\]),
+.dark :where(.via-\[\#fffdfa\], .via-\[\#faf6ff\], .via-\[\#f6f0ff\]) {
+  --tw-gradient-via: var(--color-cream-2) var(--tw-gradient-via-position) !important;
+  --tw-gradient-stops: var(--tw-gradient-via-stops) !important;
+}
+
+[data-theme="dark"] :where(.to-cream, .to-cream\/40, .to-cream\/30),
+.dark :where(.to-cream, .to-cream\/40, .to-cream\/30) {
+  --tw-gradient-to: var(--color-cream) var(--tw-gradient-to-position) !important;
+}
+
+[data-theme="dark"] :where(.from-lav-50, .from-lav-50\/60, .from-lav-50\/40),
+.dark :where(.from-lav-50, .from-lav-50\/60, .from-lav-50\/40) {
+  --tw-gradient-from: var(--color-cream-2) var(--tw-gradient-from-position) !important;
+}
+
 [data-theme="dark"] :where(
   .bg-white,
   .bg-white\/95,

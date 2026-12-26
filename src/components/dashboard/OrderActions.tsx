@@ -261,7 +261,7 @@ export function OrderActions({
         )}
 
         {liveOtp && (
-          <div role="status" aria-live="polite" className="mt-3 rounded-2xl border border-lav-100 bg-gradient-to-br from-lav-50 to-white p-4">
+          <div role="status" aria-live="polite" className="mt-3 rounded-2xl border border-lav-100 dark:border-line bg-gradient-to-br from-lav-50 to-white dark:from-lav-900/30 dark:to-lav-950/20 p-4">
             <div className="flex items-center justify-between gap-2">
               <p className="text-micro font-semibold uppercase tracking-[0.14em] text-lav-700">
                 Verification code
@@ -299,7 +299,7 @@ export function OrderActions({
 
       </div>
 
-      <div className="rounded-[1.5rem] border border-lav-200 bg-gradient-to-br from-lav-50 to-white p-5">
+      <div className="rounded-[1.5rem] border border-lav-200 dark:border-line bg-gradient-to-br from-lav-50 to-white dark:from-lav-900/30 dark:to-lav-950/20 p-5">
         {settledStatus === "refunded" ? (
           <p role="status">Refunded · Check your wallet activity.</p>
         ) : isSelfRefundCandidate(settledStatus, singleNumberRefundCandidate, liveOtp) ? (
