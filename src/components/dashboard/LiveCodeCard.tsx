@@ -7,6 +7,7 @@ import Link from "next/link";
 
 import { formatNaira } from "@/lib/services/catalog";
 import { playDeliveryChime, notifyOrderDelivery } from "@/lib/platform/browser-notifications";
+import { parsePhoneNumber } from "@/lib/platform/phone-formatter";
 
 export type LiveCode = {
   id: string;
@@ -69,8 +70,51 @@ function PrivateDelivery({ id }: { id: string }) {
   return <div className="mt-3 space-y-2 text-meta">
     <button type="button" className="btn btn-ghost" disabled={busy} aria-expanded={!!delivery} onClick={reveal}>{delivery ? "Hide details" : busy ? "Checking…" : "Reveal details"}</button>
     {delivery && <>
-      {delivery.address && <div className="flex flex-wrap items-center justify-between gap-2"><span className="select-all break-all font-semibold">{delivery.address}</span><DeliveryCopy value={delivery.address} label={/^\+?\d+$/.test(delivery.address) ? "Copy number" : "Copy address"} /></div>}
-      {delivery.code ? <div className="flex flex-wrap items-center justify-between gap-2"><span className="select-all break-all text-base font-semibold tabular-nums">{delivery.code}</span><DeliveryCopy value={delivery.code} label="Copy code" /></div> : <p>Open the order to check for new messages.</p>}
+      {delivery.address && (() => {
+        const phone = parsePhoneNumber(delivery.address);
+        return (
+          <div className="rounded-xl border border-line bg-cream/40 dark:bg-lav-900/20 p-3 space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="min-w-0">
+                <p className="text-micro font-bold uppercase tracking-[0.14em] text-ink-3">Phone number</p>
+                {phone.isPhone ? (
+                  <div className="mt-0.5 flex flex-wrap items-baseline gap-1.5">
+                    {phone.countryCode && (
+                      <span className="inline-flex items-center rounded-md bg-lav-100 dark:bg-lav-800/60 px-1.5 py-0.5 font-mono text-xs font-bold text-lav-800 dark:text-lav-200">
+                        {phone.countryCode}
+                      </span>
+                    )}
+                    <span className="select-all font-mono text-base sm:text-lg font-bold text-ink">
+                      {phone.formattedNational}
+                    </span>
+                  </div>
+                ) : (
+                  <span className="select-all break-all font-mono text-base font-semibold text-ink">{delivery.address}</span>
+                )}
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {phone.isPhone && phone.countryCode && (
+                  <DeliveryCopy value={phone.formattedNational} label={`Copy ${phone.formattedNational}`} />
+                )}
+                <DeliveryCopy value={delivery.address} label={phone.isPhone ? "Copy number" : "Copy address"} />
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+      {delivery.code ? (
+        <div className="rounded-xl border-2 border-emerald-300 dark:border-emerald-500/40 bg-gradient-to-br from-emerald-50/70 to-white dark:from-emerald-950/20 dark:to-lav-950/20 p-3 space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-micro font-bold uppercase tracking-[0.14em] text-emerald-800 dark:text-emerald-400">Verification code</p>
+            <DeliveryCopy value={delivery.code} label="Copy code" />
+          </div>
+          <div className="flex w-full select-all gap-1 text-left">
+            {delivery.code.split("").map((digit, index) => (
+              <span key={index} aria-hidden="true" className="otp-arrive grid h-10 min-w-0 flex-1 place-items-center rounded-lg border border-lav-200 dark:border-lav-500/30 bg-white dark:bg-[#120c1e] font-mono text-lg font-bold text-lav-900 dark:text-lav-100 shadow-2xs" style={{ animationDelay: `${index * 70}ms` }}>{digit}</span>
+            ))}
+          </div>
+        </div>
+      ) : <p>Open the order to check for new messages.</p>}
       <p className="text-ink-3">Details hide after 30 seconds.</p>
     </>}
     {message && <p role="status">{message}</p>}
