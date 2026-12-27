@@ -8,7 +8,7 @@ import "@fontsource/instrument-serif/400.css";
 import "@fontsource/instrument-serif/400-italic.css";
 import "./globals.css";
 import { ToastProvider } from "@/components/ui/Toast";
-import { ThemeProvider, themeScript } from "@/components/theme/ThemeProvider";
+import { ThemeProvider, ThemeScript } from "@/components/theme/ThemeProvider";
 import { BUILD_ID } from "@/lib/platform/build-id";
 import { BuildGuard } from "@/components/system/BuildGuard";
 import { ServiceWorkerRegistration } from "@/components/system/ServiceWorkerRegistration";
@@ -91,9 +91,6 @@ export default function RootLayout({ children }: { children: ReactNode }) {
     <html lang="en" suppressHydrationWarning>
       <head>
         <script
-          dangerouslySetInnerHTML={{ __html: themeScript }}
-        />
-        <script
           type="application/ld+json"
           // Static, authored in @/lib/structured-data — not user input.
           dangerouslySetInnerHTML={{ __html: serializeStructuredData(siteStructuredData) }}
@@ -104,6 +101,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       </head>
       <body className="min-h-screen bg-cream text-ink antialiased">
         <BuildGuard buildId={BUILD_ID} />
+        <ThemeScript />
         <ServiceWorkerRegistration />
         <ThemeProvider>
           <ToastProvider>{children}</ToastProvider>

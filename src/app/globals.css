@@ -1072,7 +1072,7 @@ body[data-theme="dark"] {
   .bg-white\/40,
   .bg-\[\#fffdfa\],
   .bg-\[\#ffffff\]
-):not([data-theme-ignore]):not(.text-white *):not([class*="bg-gradient"]) {
+):not([data-theme-ignore]):not([class*="bg-gradient"]) {
   background-color: var(--color-cream-2) !important;
 }
 

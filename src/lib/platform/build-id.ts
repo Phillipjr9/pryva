@@ -14,8 +14,11 @@ const globalForBuild = globalThis as typeof globalThis & { __pryvaBuildId?: stri
 
 function resolveBuildId(): string {
   const fromHost =
+    process.env.NEXT_PUBLIC_BUILD_TIME_ID ??
     process.env.VERCEL_GIT_COMMIT_SHA ??
+    process.env.NEXT_PUBLIC_VERCEL_GIT_COMMIT_SHA ??
     process.env.NEXT_DEPLOYMENT_ID ??
+    process.env.VERCEL_DEPLOYMENT_ID ??
     process.env.GITHUB_SHA;
   if (fromHost) return fromHost;
 
@@ -54,7 +57,7 @@ export const BUILD_GUARD_SCRIPT_ID = "pryva-build-guard";
  */
 export function staleBuildScript(buildId: string): string {
   return `(function(){try{
-var build=${JSON.stringify(buildId)},K="pryva:reloaded-for",C="pryva:reloads";
+var build=${JSON.stringify(buildId)},K="pryva:reloaded-for",C="pryva:reloads",T="pryva:last-reload-ts";
 var last="";
 function reloadOnce(reason){
   // Fail SAFE, not open: if sessionStorage is unavailable (partitioned iframes,
@@ -62,10 +65,14 @@ function reloadOnce(reason){
   // reload at all. Doing otherwise produced a reload loop — dozens of
   // /api/version calls a second — which is how this bug was found.
   try{
+    var nowTs=Date.now();
+    var lastReload=Number(sessionStorage.getItem(T)||0);
+    if(nowTs-lastReload<15000)return;
     if(sessionStorage.getItem(K)===reason)return;
     if(Number(sessionStorage.getItem(C)||0)>=2)return;
     sessionStorage.setItem(K,reason);
     sessionStorage.setItem(C,String(Number(sessionStorage.getItem(C)||0)+1));
+    sessionStorage.setItem(T,String(nowTs));
   }catch(e){offerRefresh();return;}
   window.location.reload();
 }
