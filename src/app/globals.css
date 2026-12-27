@@ -78,6 +78,7 @@
        it, rotating the device re-flows the copy at a size nobody chose. */
     -webkit-text-size-adjust: 100%;
     text-size-adjust: 100%;
+    touch-action: manipulation;
     /*
      * `clip` rather than `hidden`: it stops a stray absolutely-positioned blur
      * or a nowrap string from giving the page a horizontal scrollbar, without
@@ -92,6 +93,7 @@
     background-color: var(--color-cream);
     color: var(--color-ink);
     font-family: var(--font-sans);
+    touch-action: manipulation;
     /*
      * The second half of the sideways guard above, and the one that actually
      * fixes the phone zoom. Clipping on `html` alone is not enough: `html`'s

@@ -370,7 +370,7 @@ export function DashboardShell({
 
   return (
     <div className="relative min-h-screen bg-cream">
-      <div className="pointer-events-none fixed inset-0 -z-10 overflow-clip opacity-100 dark:opacity-25">
+      <div className="pointer-events-none fixed inset-0 -z-10 hidden overflow-clip opacity-100 dark:opacity-25 lg:block">
         <div className="absolute left-[10%] top-[-14rem] h-[38rem] w-[54rem] rounded-full bg-gradient-to-br from-lav-300/40 via-lav-200/30 to-purple-200/20 blur-[130px]" />
         <div className="absolute right-[-8rem] top-[18%] h-[34rem] w-[44rem] rounded-full bg-gradient-to-bl from-peach/50 via-lav-100/35 to-mint/30 blur-[140px]" />
         <div className="absolute left-[-10rem] top-[48%] h-[32rem] w-[40rem] rounded-full bg-gradient-to-tr from-lav-200/30 via-peach/25 to-transparent blur-[140px]" />
@@ -440,10 +440,10 @@ export function DashboardShell({
       </div>
 
       {open && (
-        <div className="fixed inset-0 z-[60] lg:hidden">
+        <div className="fixed inset-0 z-[60] lg:hidden animate-in fade-in duration-150">
           <div
             aria-hidden="true"
-            className="absolute inset-0 bg-ink/30 backdrop-blur-sm"
+            className="absolute inset-0 bg-ink/40"
             onClick={() => setOpen(false)}
           />
           <div
@@ -453,7 +453,7 @@ export function DashboardShell({
             aria-modal="true"
             aria-label="Dashboard menu"
             tabIndex={-1}
-            className="absolute inset-y-0 left-0 w-[86%] max-w-[300px] overflow-y-auto rounded-r-[1.5rem] border-r border-line bg-white dark:bg-[#140f22] p-4 shadow-[var(--shadow-float)]"
+            className="absolute inset-y-0 left-0 w-[86%] max-w-[300px] overflow-y-auto rounded-r-[1.5rem] border-r border-line bg-white dark:bg-[#140f22] p-4 shadow-[var(--shadow-float)] will-change-transform"
           >
             {sidebar(true)}
           </div>
@@ -464,19 +464,19 @@ export function DashboardShell({
       <nav
         aria-label="Dashboard sections"
         data-dashboard-bottom-nav
-        className="fixed inset-x-3 bottom-3 z-50 mx-auto max-w-[420px] rounded-[2rem] border border-white/60 dark:border-line bg-white/70 dark:bg-[#140f22]/90 p-1.5 shadow-[0_16px_36px_-8px_rgba(41,34,58,0.2),0_4px_16px_-2px_rgba(79,59,131,0.1)] dark:shadow-[0_16px_40px_rgba(0,0,0,0.7)] backdrop-blur-2xl transition-all duration-300 lg:hidden"
+        className="fixed inset-x-3 bottom-3 z-50 mx-auto max-w-[420px] rounded-[2rem] border border-white/80 dark:border-line bg-white/95 dark:bg-[#140f22]/95 p-1.5 shadow-[0_12px_28px_-6px_rgba(41,34,58,0.18)] dark:shadow-[0_16px_40px_rgba(0,0,0,0.7)] backdrop-blur-md lg:hidden touch-manipulation"
       >
         <div className="relative flex items-center justify-between">
           {/* Moving selection slider capsule */}
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-y-0 left-0 transition-transform duration-300 ease-[cubic-bezier(0.34,1.4,0.64,1)] p-0.5"
+            className="pointer-events-none absolute inset-y-0 left-0 transition-transform duration-200 ease-out p-0.5 will-change-transform"
             style={{
               width: `${100 / mobileTabs.length}%`,
               transform: `translateX(${activeMobileTabIndex * 100}%)`,
             }}
           >
-            <div className={`h-full w-full rounded-[1.35rem] shadow-xs transition-colors duration-200 ${
+            <div className={`h-full w-full rounded-[1.35rem] shadow-xs ${
               activeMobileTabIndex === 3
                 ? "bg-gradient-to-r from-lav-700 to-lav-600 text-white shadow-soft"
                 : "border border-lav-200/90 bg-gradient-to-b from-white/95 to-lav-50/90 shadow-xs"
@@ -491,7 +491,7 @@ export function DashboardShell({
                 key={tab.href}
                 href={tab.href}
                 aria-current={active ? "page" : undefined}
-                className={`group relative z-10 flex flex-1 flex-col items-center justify-center gap-1 rounded-[1.35rem] py-1.5 text-center transition-all duration-200 active:scale-95 ${
+                className={`group relative z-10 flex flex-1 flex-col items-center justify-center gap-1 rounded-[1.35rem] py-1.5 text-center transition-transform duration-100 active:scale-95 touch-manipulation ${
                   active
                     ? isMarketplace
                       ? "text-white"
@@ -500,7 +500,7 @@ export function DashboardShell({
                 }`}
               >
                 <NavIcon name={tab.nav} size="sm" />
-                <span className={`text-micro leading-none tracking-tight transition-colors duration-200 ${active ? "font-bold" : "font-medium"}`}>
+                <span className={`text-micro leading-none tracking-tight ${active ? "font-bold" : "font-medium"}`}>
                   {tab.label}
                 </span>
               </Link>
