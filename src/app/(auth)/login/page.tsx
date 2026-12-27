@@ -46,9 +46,6 @@ function BounceNotice({ arenaPreview }: { arenaPreview: boolean }) {
         <a href="/login" target="_blank" rel="noopener noreferrer" className="font-semibold text-lav-700 underline underline-offset-2">
           Open sign-in in a new tab
         </a>
-        <a href="/api/auth/whoami" className="font-semibold text-lav-700 underline underline-offset-2">
-          Check what the server sees
-        </a>
       </p>
     </div>
   );
