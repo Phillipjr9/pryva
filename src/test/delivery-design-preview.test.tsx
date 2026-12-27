@@ -15,8 +15,9 @@ describe("service delivery design", () => {
     expect(screen.getByRole("button", { name: "Copy code" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Accounts" }));
     expect(screen.getByText("Your account details")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /reveal password/i }));
     expect(screen.getByText(/sample-password/)).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Copy all" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /copy full string/i })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "eSIM" }));
     expect(screen.getByText("eSIM activation details")).toBeTruthy();
     expect(screen.getByText("LPA:1$example.test$SAMPLE-CODE")).toBeTruthy();

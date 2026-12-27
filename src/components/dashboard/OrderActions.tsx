@@ -6,6 +6,7 @@ import { AutomaticRefund } from "./AutomaticRefund";
 import Link from "next/link";
 
 import { formatNaira } from "@/lib/services/catalog";
+import { parsePhoneNumber } from "@/lib/platform/phone-formatter";
 
 type Props = {
   orderId: string;
@@ -219,23 +220,48 @@ export function OrderActions({
           </p>
         )}
 
-        {referenceCode ? (
-          <div className="mt-3.5 rounded-2xl border border-line bg-cream/60 p-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="min-w-0">
-                {service === "esim" && (
-                  <p className="text-micro font-bold uppercase tracking-[0.14em] text-ink-3 mb-1">
-                    SIM Number (ICCID)
+        {referenceCode ? (() => {
+          const phone = parsePhoneNumber(referenceCode);
+          const isPhoneService = service === "numbers" || phone.isPhone;
+          return (
+            <div className="mt-3.5 rounded-2xl border border-lav-200/90 dark:border-line bg-cream/60 dark:bg-lav-900/20 p-4 sm:p-5">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="text-micro font-bold uppercase tracking-[0.14em] text-ink-3 mb-1.5">
+                    {service === "esim" ? "SIM Number (ICCID)" : isPhoneService ? "Your Phone Number" : "Delivery Reference"}
                   </p>
-                )}
-                <pre className="min-w-0 select-all whitespace-pre-wrap break-all font-sans text-[0.875rem] leading-relaxed text-ink">
-                  {referenceCode}
-                </pre>
+                  {isPhoneService && phone.isPhone ? (
+                    <div className="flex flex-wrap items-center gap-2">
+                      {phone.countryCode && (
+                        <span className="inline-flex items-center rounded-xl border border-lav-300 dark:border-lav-500/40 bg-lav-100 dark:bg-lav-800/60 px-2.5 py-1 font-mono text-sm sm:text-base font-bold text-lav-900 dark:text-lav-200 shadow-2xs">
+                          {phone.countryCode}
+                        </span>
+                      )}
+                      <span className="select-all font-mono text-xl sm:text-2xl font-bold tracking-tight text-ink">
+                        {phone.formattedNational}
+                      </span>
+                    </div>
+                  ) : (
+                    <pre className="min-w-0 select-all whitespace-pre-wrap break-all font-mono text-base sm:text-lg font-bold leading-relaxed text-ink">
+                      {referenceCode}
+                    </pre>
+                  )}
+                  {isPhoneService && phone.isPhone && phone.countryCode && (
+                    <p className="mt-2 text-micro text-ink-3">
+                      International: <span className="font-mono font-semibold">{phone.fullE164}</span> · Use local format for apps that pre-fill {phone.countryCode}.
+                    </p>
+                  )}
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  {isPhoneService && phone.isPhone && phone.countryCode && (
+                    <DeliveryCopy value={phone.formattedNational} label={`Copy ${phone.formattedNational}`} />
+                  )}
+                  <DeliveryCopy value={referenceCode} label={isPhoneService ? "Copy number" : service === "esim" ? "Copy ICCID" : "Copy"} />
+                </div>
               </div>
-              <DeliveryCopy value={referenceCode} label={service === "numbers" ? "Copy number" : service === "esim" ? "Copy ICCID" : "Copy"} />
             </div>
-          </div>
-        ) : !children ? (
+          );
+        })() : !children ? (
           service === "proxies" && active ? (
             <div className="mt-4 space-y-3 text-[0.8125rem] leading-relaxed text-ink-2">
               <p>Open your proxy slots to extract or reveal their connection details.</p>
@@ -261,20 +287,29 @@ export function OrderActions({
         )}
 
         {liveOtp && (
-          <div role="status" aria-live="polite" className="mt-3 rounded-2xl border border-lav-100 dark:border-line bg-gradient-to-br from-lav-50 to-white dark:from-lav-900/30 dark:to-lav-950/20 p-4">
+          <div role="status" aria-live="polite" className="mt-3.5 rounded-2xl border-2 border-emerald-300 dark:border-emerald-500/50 bg-gradient-to-br from-emerald-50/80 via-white to-lav-50/60 dark:from-emerald-950/30 dark:via-[#181228] dark:to-lav-950/20 p-4 sm:p-5 shadow-sm">
             <div className="flex items-center justify-between gap-2">
-              <p className="text-micro font-semibold uppercase tracking-[0.14em] text-lav-700">
-                Verification code
-              </p>
+              <div className="flex items-center gap-2">
+                <span className="relative flex h-2.5 w-2.5">
+                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+                  <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500" />
+                </span>
+                <p className="text-micro font-bold uppercase tracking-[0.16em] text-emerald-800 dark:text-emerald-400">
+                  Verification code received
+                </p>
+              </div>
               <DeliveryCopy key={liveOtp} value={liveOtp} label="Copy code" />
             </div>
-            <button type="button" onClick={() => setRevealed(true)} aria-label={revealed ? `Verification code ${liveOtp}` : "Reveal verification code"} className="mt-3 flex w-full select-all gap-1.5 text-left">
+            <button type="button" onClick={() => setRevealed(true)} aria-label={revealed ? `Verification code ${liveOtp}` : "Reveal verification code"} className="mt-3.5 flex w-full select-all gap-1.5 sm:gap-2.5 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-lav-500 rounded-xl">
               {(revealed ? liveOtp : "••••••").split("").map((digit, index) => (
-                <span key={index} aria-hidden="true" className="otp-arrive grid h-11 min-w-0 flex-1 place-items-center rounded-lg border border-lav-200 bg-white font-mono text-[1.125rem] font-semibold text-lav-800" style={{ animationDelay: `${index * 70}ms` }}>{digit}</span>
+                <span key={index} aria-hidden="true" className="otp-arrive grid h-12 sm:h-14 min-w-0 flex-1 place-items-center rounded-xl border-2 border-lav-300 dark:border-lav-500/40 bg-white dark:bg-[#120c1e] font-mono text-[1.25rem] sm:text-[1.65rem] font-bold text-lav-900 dark:text-lav-100 shadow-xs hover:border-lav-500 transition-colors" style={{ animationDelay: `${index * 80}ms` }}>{digit}</span>
               ))}
             </button>
-            {revealed && <button type="button" className="mt-1 min-h-11 text-meta font-semibold text-lav-700" onClick={() => setRevealed(false)}>Hide code</button>}
-            {!revealed && <p className="mt-2 text-meta text-ink-3">Tap the code to reveal it.</p>}
+            <div className="mt-2.5 flex items-center justify-between text-meta">
+              {revealed && <button type="button" className="font-semibold text-lav-700 hover:text-lav-800 dark:text-lav-300 hover:underline" onClick={() => setRevealed(false)}>Hide code</button>}
+              {!revealed && <button type="button" className="font-semibold text-lav-700 hover:text-lav-800 dark:text-lav-300 hover:underline" onClick={() => setRevealed(true)}>Reveal code</button>}
+              <p className="text-ink-3">Tap code or digits to copy</p>
+            </div>
           </div>
         )}
 
