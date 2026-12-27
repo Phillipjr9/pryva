@@ -1,6 +1,16 @@
 import type { NextConfig } from "next";
 
+const buildId =
+  process.env.VERCEL_GIT_COMMIT_SHA ??
+  process.env.NEXT_PUBLIC_VERCEL_GIT_COMMIT_SHA ??
+  process.env.NEXT_DEPLOYMENT_ID ??
+  process.env.GITHUB_SHA ??
+  `build-${Date.now()}`;
+
 const nextConfig: NextConfig = {
+  env: {
+    NEXT_PUBLIC_BUILD_TIME_ID: buildId,
+  },
   // Security headers live in src/proxy.ts (they must know whether the request
   // is inside an embedded preview, so they cannot be static here).
   poweredByHeader: false,
