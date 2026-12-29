@@ -486,10 +486,10 @@ export default function HomePage() {
                   <div
                     className={`relative h-full overflow-hidden rounded-2xl border p-5 ${
                       feature.tone === "lav"
-                        ? "border-lav-200 bg-gradient-to-br from-lav-100 via-[#f6f0ff] to-white"
+                        ? "border-lav-200 dark:border-lav-400/20 bg-gradient-to-br from-lav-100 via-[#f6f0ff] to-white dark:from-[#181128] dark:via-[#140e22] dark:to-[#100a1c]"
                         : feature.tone === "cream"
-                          ? "border-line bg-cream-2/70"
-                          : "border-line bg-white/70"
+                          ? "border-line bg-cream-2/70 dark:bg-cream-2"
+                          : "border-line bg-white/70 dark:bg-cream-2"
                     }`}
                   >
                     <span className="grid h-9 w-9 place-items-center rounded-xl bg-white/80 text-lav-700 shadow-sm">
@@ -508,7 +508,7 @@ export default function HomePage() {
       {/* ---------- DASHBOARD ---------- */}
       <section className="pb-16 sm:pb-24">
         <div className="shell">
-          <div className="relative overflow-hidden rounded-[2.25rem] border border-lav-200/70 bg-gradient-to-br from-lav-100/80 via-cream to-cream-2 px-5 py-10 sm:px-10 sm:py-14">
+          <div className="relative overflow-hidden rounded-[2.25rem] border border-lav-200/70 dark:border-lav-400/20 bg-gradient-to-br from-lav-100/80 via-cream to-cream-2 dark:from-[#1b122c] dark:via-[#160f24] dark:to-[#100a1c] px-5 py-10 sm:px-10 sm:py-14 shadow-2xl">
             <div className="relative grid gap-9 lg:grid-cols-[1.02fr_0.98fr] lg:items-center lg:gap-12">
               <div>
                 <Reveal>
@@ -660,7 +660,7 @@ export default function HomePage() {
 
           <div className="mt-8 grid gap-4 lg:grid-cols-2">
             <Reveal delay={80}>
-              <div className="flex h-full flex-col justify-between rounded-[1.75rem] border border-lav-300 bg-gradient-to-br from-lav-100 via-[#faf6ff] to-white p-6">
+              <div className="flex h-full flex-col justify-between rounded-[1.75rem] border border-lav-300 dark:border-lav-400/20 bg-gradient-to-br from-lav-100 via-[#faf6ff] to-white dark:from-[#181128] dark:via-[#140e22] dark:to-[#100a1c] p-6 shadow-xl">
                 <div>
                   <ul className="space-y-3">
                     {[

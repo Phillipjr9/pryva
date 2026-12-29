@@ -53,18 +53,18 @@ export default async function StatusPage() {
             <h1 className="mt-5 text-[2.3rem] font-semibold leading-[1.08] tracking-[-0.045em] text-ink sm:text-5xl">A clearer view of<br className="hidden sm:block" /> your services.</h1>
             <p className="mt-4 max-w-xl text-sm leading-7 text-ink-2 sm:text-base">See which services are open for orders and where to go if you need help with an order.</p>
           </div>
-          <div className="rounded-2xl border border-[#e5e0ef] bg-[#f1edf8] p-5">
-            <div className="flex items-center gap-2 text-sm font-semibold text-[#443663]"><Shield className="h-4 w-4" /> About this page</div>
-            <p className="mt-2 text-xs leading-5 text-[#655b75]">This page shows what is open for orders. Live uptime, incidents and stock levels are not monitored here.</p>
+          <div className="rounded-2xl border border-[#e5e0ef] dark:border-line bg-[#f1edf8] dark:bg-[#181228] p-5 shadow-sm">
+            <div className="flex items-center gap-2 text-sm font-semibold text-[#443663] dark:text-lav-300"><Shield className="h-4 w-4" /> About this page</div>
+            <p className="mt-2 text-xs leading-5 text-[#655b75] dark:text-ink-2">This page shows what is open for orders. Live uptime, incidents and stock levels are not monitored here.</p>
           </div>
         </div>
 
-        <section className="mt-10 overflow-hidden rounded-2xl border border-[#e8e5e0] bg-white shadow-[0_8px_35px_rgba(35,27,47,0.035)]" aria-labelledby="services-heading">
-          <div className="flex flex-wrap items-end justify-between gap-3 border-b border-[#efede9] px-5 py-5 sm:px-7">
+        <section className="mt-10 overflow-hidden rounded-2xl border border-[#e8e5e0] dark:border-line bg-white dark:bg-[#140f22] shadow-[0_8px_35px_rgba(35,27,47,0.035)]" aria-labelledby="services-heading">
+          <div className="flex flex-wrap items-end justify-between gap-3 border-b border-[#efede9] dark:border-line px-5 py-5 sm:px-7">
             <div><p className="text-micro font-bold uppercase tracking-[0.17em] text-ink-3">SERVICE DIRECTORY</p><h2 id="services-heading" className="mt-1 text-lg font-semibold tracking-tight text-ink">Service availability</h2></div>
             <span className="text-xs text-ink-3">Open for orders, not live uptime</span>
           </div>
-          <div className="divide-y divide-[#f0eeeb]">
+          <div className="divide-y divide-[#f0eeeb] dark:divide-line">
             {rows.map((row) => {
               const configured = row.state === "buy" || row.state === "free";
               return <div key={row.name} className="flex flex-col gap-3 px-5 py-5 sm:flex-row sm:items-start sm:justify-between sm:gap-8 sm:px-7">

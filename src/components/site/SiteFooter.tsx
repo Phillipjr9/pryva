@@ -64,18 +64,18 @@ export function SiteFooter() {
     .map(service => service.href.startsWith("/dashboard") ? `/login?next=${encodeURIComponent(service.href)}` : service.href);
   return (
     <footer className="relative mt-24 overflow-hidden border-t border-line/70 bg-cream-2/60">
-      <div className="pointer-events-none absolute -left-24 top-10 h-72 w-72 rounded-full bg-lav-200/40 blur-3xl" />
-      <div className="pointer-events-none absolute -right-20 bottom-0 h-80 w-80 rounded-full bg-peach/60 blur-3xl" />
+      <div className="pointer-events-none absolute -left-24 top-10 h-72 w-72 rounded-full bg-lav-200/40 dark:bg-lav-800/15 blur-3xl" />
+      <div className="pointer-events-none absolute -right-20 bottom-0 h-80 w-80 rounded-full bg-peach/60 dark:bg-lav-900/15 blur-3xl" />
 
       <div className="shell relative">
-        <div className="relative overflow-hidden rounded-[2rem] border border-lav-200/80 bg-gradient-to-br from-lav-100 via-[#f7f1ff] to-cream px-6 py-10 sm:px-10 sm:py-12">
+        <div className="relative overflow-hidden rounded-[2rem] border border-lav-200/80 dark:border-lav-400/20 bg-gradient-to-br from-lav-100 via-[#f7f1ff] to-cream dark:from-[#1b122c] dark:via-[#160f24] dark:to-[#100a1c] px-6 py-10 sm:px-10 sm:py-12 shadow-2xl">
           <div className="relative flex flex-col gap-7 md:flex-row md:items-end md:justify-between">
             <div className="max-w-xl">
               <span className="eyebrow">Start in a couple of minutes</span>
               <h2 className="mt-3 text-3xl font-medium leading-[1.08] sm:text-[2.6rem]">
                 A calmer way to verify,
                 <br />
-                <span className="text-display italic text-lav-700">connect and scale.</span>
+                <span className="text-display italic text-lav-700 dark:text-lav-300">connect and scale.</span>
               </h2>
               <p className="mt-3 max-w-md text-[0.9375rem] leading-relaxed text-ink-2">
                 Create an account to explore the dashboard and get instant access to our services.
