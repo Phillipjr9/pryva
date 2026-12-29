@@ -111,8 +111,8 @@ const steps = [
   },
   {
     n: "04",
-    title: "Keep your reference",
-    body: "Contact support with the reference if an existing delivery needs review.",
+    title: "Instant automatic delivery",
+    body: "All accounts, numbers and orders are delivered automatically to your dashboard right away.",
   },
 ];
 
