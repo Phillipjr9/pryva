@@ -33,7 +33,7 @@ const columns = [
       { href: "/about", label: "About PryvaLogs" },
       { href: "/how-it-works", label: "How it works" },
       { href: "/pricing", label: "Pricing" },
-
+      { href: "/d3motion", label: "D3motion Showcase" },
       { href: "/referrals", label: "Referral program" },
       { href: "/faq", label: "FAQ" },
       { href: "/blog", label: "Guides & blog" },
