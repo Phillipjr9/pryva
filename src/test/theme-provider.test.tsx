@@ -32,15 +32,15 @@ describe("ThemeProvider", () => {
     document.documentElement.className = "";
   });
 
-  it("provides default system theme and sets attributes", () => {
+  it("provides default light theme and sets attributes", () => {
     render(
       <ThemeProvider>
         <TestConsumer />
       </ThemeProvider>,
     );
 
-    expect(screen.getByTestId("theme").textContent).toBe("system");
-    expect(document.documentElement.getAttribute("data-theme")).toMatch(/light|dark/);
+    expect(screen.getByTestId("theme").textContent).toBe("light");
+    expect(document.documentElement.getAttribute("data-theme")).toBe("light");
   });
 
   it("updates theme to dark and persists to localStorage and documentElement", () => {
