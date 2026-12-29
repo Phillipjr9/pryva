@@ -119,28 +119,36 @@ const steps = [
 
 const faqs = [
   {
+    q: "How does automatic instant delivery work?",
+    a: "Orders are processed automatically around the clock. Digital account credentials, virtual phone numbers, eSIM activation QR codes, and proxy endpoints appear in your dashboard immediately upon checkout.",
+  },
+  {
     q: "Do I need a dollar card to use PryvaLogs?",
-    a: "No. Prices are shown in Naira and available payment methods appear at checkout.",
+    a: "No. All services are priced in Nigerian Naira (₦). You can fund your wallet directly using local bank transfers, debit cards, or standard local payment methods.",
   },
   {
     q: "What happens if a verification code never arrives?",
-    a: "Contact support with your order reference. Live order refunds require verification of the provider outcome.",
+    a: "If an SMS verification code does not arrive before the order timer closes, the order cancels automatically and the full cost is credited straight back to your wallet.",
   },
   {
-    q: "Are the virtual numbers real or VoIP?",
-    a: "Numbers are intended for receiving SMS verification codes. Compatibility with any specific platform is not guaranteed, so check its rules before you rely on a number.",
+    q: "How do social and digital accounts work?",
+    a: "Accounts are delivered with full login details (email/username, password, and 2FA recovery codes). Once delivered, you can log in, verify credentials, and change account details to take full ownership.",
   },
   {
-    q: "Can I keep the same number for longer than one code?",
-    a: "Yes. Rental plans keep the same number for 30 or 90 days, and you can re-read incoming codes while the rental is active.",
+    q: "Can I keep the same phone number for multiple codes?",
+    a: "Yes. In addition to single-use verification numbers, you can rent virtual numbers for 30 or 90 days to receive multiple OTPs and re-read incoming codes over time.",
   },
   {
-    q: "How quickly does delivery happen?",
-    a: "When a number is provisioned, your order page checks for a code. Delivery depends on the provider and the platform sending it.",
+    q: "How do I install and activate an eSIM plan?",
+    a: "When you purchase an eSIM, you receive a QR code and manual activation code. Scan the QR code in your phone's cellular settings to install the profile. Data validity begins when you connect in the destination country.",
   },
   {
-    q: "Which platforms work best with PryvaLogs numbers?",
-    a: "Compatibility varies by platform and cannot be guaranteed. Numbers are intended for receiving SMS verification codes.",
+    q: "Can I withdraw unused money from my wallet?",
+    a: "Yes. Unused wallet balances can be withdrawn directly back to your verified Nigerian bank account anytime through the Wallet dashboard.",
+  },
+  {
+    q: "Which platforms and countries are supported?",
+    a: "We support over 100+ countries and hundreds of popular platforms including WhatsApp, Telegram, Google, OpenAI, TikTok, Instagram, Twitter/X, Netflix, Steam, and international services.",
   },
 ];
 

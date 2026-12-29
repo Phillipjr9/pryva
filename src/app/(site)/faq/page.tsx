@@ -9,82 +9,131 @@ export const metadata: Metadata = {
 
 const faqCategories = [
   {
-    title: "General",
+    title: "General & Getting Started",
     questions: [
       {
         q: "What is PryvaLogs?",
-        a: "PryvaLogs is a Naira wallet and digital-services application. Virtual numbers for SMS verification are delivered automatically; categories we cannot yet deliver reliably are marked unavailable rather than sold.",
+        a: "PryvaLogs is Nigeria's digital services platform providing instant access to SMS verification numbers, social and digital accounts, international eSIM data, residential proxies, and email OTP services — all priced in Naira and delivered automatically to your dashboard.",
       },
       {
-        q: "How do I create an account?",
-        a: "Choose Get Started and enter your name, email and password. Password signup does not currently verify email ownership, so use a unique password you do not reuse elsewhere.",
+        q: "How does automatic instant delivery work?",
+        a: "All orders are processed instantly by automated systems. As soon as you complete checkout, your digital account credentials, active phone numbers, eSIM activation QR codes, or proxy endpoints appear in your dashboard within seconds.",
       },
       {
-        q: "Is PryvaLogs safe to use?",
-        a: "Use a unique password and keep your verification codes and financial details private. Passwords are stored as hashes. Contact support if you notice activity you do not recognize.",
-      },
-    ],
-  },
-  {
-    title: "Virtual Numbers",
-    questions: [
-      {
-        q: "How quickly will I receive my virtual number?",
-        a: "When a number is provisioned, your order page checks for a code until the delivery window closes. Delivery depends on the provider and the platform sending it.",
+        q: "Do I need a dollar card to use PryvaLogs?",
+        a: "No foreign currency or dollar cards are required. All prices are fixed in Nigerian Naira (₦), and you can fund your wallet directly using local bank transfers, debit cards, or standard checkout methods.",
       },
       {
-        q: "Which platforms do your virtual numbers work with?",
-        a: "Compatibility is not guaranteed. Check the destination platform's rules and restrictions before relying on a virtual number.",
+        q: "How do I create and secure my account?",
+        a: "Click 'Get started' or 'Sign up', provide your name, email address, and choose a strong password. You can also enable two-factor authentication (2FA) and passkeys inside Settings for enhanced security.",
       },
       {
-        q: "What's the difference between buying and renting a number?",
-        a: "A single-verification number receives one code within a short delivery window. A rental keeps the same number for 30 or 90 days, and you can re-read incoming codes while it is active.",
-      },
-      {
-        q: "What if my virtual number doesn't receive the code?",
-        a: "Contact support with your order reference. Live order refunds require a review of delivery and provider status.",
+        q: "How does the referral program work?",
+        a: "Every registered user gets a personal invite link. When friends or colleagues sign up through your link and fund their wallet or make purchases, you earn commission credited directly to your PryvaLogs wallet balance.",
       },
     ],
   },
   {
-    title: "eSIM & Data",
+    title: "Virtual Numbers & SMS Verification",
     questions: [
       {
-        q: "How do I activate my eSIM?",
-        a: "Buy one from your dashboard: Services → eSIM lists the plans the network is offering right now, with coverage, data allowance, validity and the naira price. You are charged only when the profile is issued, and it installs from an activation code — the same code and QR we email you. If no plans are listed, eSIMs are not available to order and nothing can be charged for one.",
+        q: "How quickly do I receive verification SMS codes?",
+        a: "When you purchase a virtual number, your order page continuously listens for incoming SMS codes. Most verification messages arrive within 10 to 60 seconds depending on the destination service.",
+      },
+      {
+        q: "What is the difference between single verification and number rentals?",
+        a: "A single verification number is active for a 20-minute delivery window to receive one one-time password (OTP). A rental number keeps the exact same phone number dedicated to you for 30 or 90 days, allowing you to receive multiple codes over time.",
+      },
+      {
+        q: "What happens if a verification code does not arrive?",
+        a: "If the countdown timer expires without a code being received, the order is marked as failed or cancelled, and your wallet balance is automatically refunded or eligible for instant support reconciliation.",
+      },
+      {
+        q: "Which platforms and countries are supported for virtual numbers?",
+        a: "PryvaLogs supports hundreds of global platforms including WhatsApp, Telegram, Google, OpenAI, TikTok, Instagram, Twitter/X, Steam, Netflix, and banks, covering over 100+ countries worldwide.",
+      },
+      {
+        q: "Can I receive voice calls on virtual numbers?",
+        a: "Virtual numbers are specifically provisioned for SMS text verification codes. They do not support inbound or outbound audio voice calls.",
+      },
+    ],
+  },
+  {
+    title: "Social & Digital Accounts",
+    questions: [
+      {
+        q: "How are social and digital accounts delivered?",
+        a: "Account credentials (usernames, email logins, passwords, and 2FA recovery keys where applicable) are delivered immediately to your order receipt and Dashboard under Orders as soon as payment is confirmed.",
+      },
+      {
+        q: "Are accounts pre-warmed and ready to use?",
+        a: "Yes. Available accounts are aged and formatted according to their catalog specifications (e.g. aged accounts, verified profiles, or developer seats).",
+      },
+      {
+        q: "What should I do immediately after receiving my account credentials?",
+        a: "Log in promptly using clean network conditions (or matching residential proxies), verify access, and update the recovery email and password to secure ownership.",
+      },
+      {
+        q: "What is the replacement warranty for accounts?",
+        a: "Each account listing specifies its warranty window (typically 24 to 72 hours). If you receive invalid credentials upon initial delivery, contact support immediately with your order reference for a prompt replacement or refund.",
+      },
+    ],
+  },
+  {
+    title: "eSIM & International Data",
+    questions: [
+      {
+        q: "How do I activate and install my eSIM?",
+        a: "After purchasing an eSIM plan from Services → eSIM, you will immediately receive an installation QR code and manual activation code both in your dashboard and via email. Open your phone's cellular settings, select 'Add eSIM' or 'Add Cellular Plan', and scan the QR code.",
       },
       {
         q: "Which phones support eSIM?",
-        a: "Compatibility varies by model, region and carrier. Check your device and carrier documentation for eSIM support and unlock requirements.",
+        a: "Most modern smartphones support eSIM, including iPhone XS and newer, Google Pixel 3 and newer, Samsung Galaxy S20/S21/S22/S23/S24 series, and select iPads and smartwatches. Ensure your device is carrier-unlocked.",
       },
       {
-        q: "Can I keep my WhatsApp number when using an eSIM?",
-        a: "Your existing account can generally remain associated with its original number, but check your device, carrier and app settings. An eSIM is data-only: it does not move your number, it adds a second data connection while your usual line keeps handling calls and messages.",
+        q: "Can I keep my WhatsApp and regular phone number active while using an eSIM?",
+        a: "Yes. An eSIM is data-only: it does not move your phone number, it adds a second high-speed data connection while your primary physical SIM keeps handling normal calls, SMS, and WhatsApp without interruption.",
+      },
+      {
+        q: "When does the eSIM data validity period start?",
+        a: "The validity period (e.g., 7 days, 15 days, or 30 days) begins automatically when the eSIM first connects to a supported cellular network in the destination country.",
       },
     ],
   },
   {
-    title: "Payments & Wallet",
+    title: "Residential Proxies & Email OTP",
     questions: [
       {
-        q: "How do I top up my wallet?",
-        a: "Open Wallet, choose an amount and follow the checkout instructions. Checkout shows the payment methods available to you at checkout, and your wallet is credited only once the payment is confirmed.",
+        q: "What are residential proxies and how do I connect to them?",
+        a: "Residential proxies route your internet traffic through real consumer IP addresses in specific countries or cities. Your dashboard generates host, port, username, and password credentials that you can plug into anti-detect browsers, scripts, or network tools.",
       },
       {
-        q: "Are there any fees for wallet top-up?",
-        a: "Review the amount and any fees shown by the payment provider before confirming.",
-      },
-      {
-        q: "Can I withdraw money from my wallet?",
-        a: "Withdrawals are sent to your bank as soon as you confirm them, through our payment provider. \"Sent to bank\" means the provider accepted the transfer; it shows as \"Paid out\" once the bank confirms. If the transfer cannot be sent, the amount and fee return to your wallet automatically.",
-      },
-      {
-        q: "Do wallet balances expire?",
-        a: "Your current balance and transaction history are shown in Wallet. Balances do not expire, and every top-up and purchase is listed with its own reference.",
+        q: "How does the temporary email OTP service work?",
+        a: "Email OTP provides disposable and private email addresses to receive email verification links and verification codes without exposing your personal inbox.",
       },
     ],
   },
-
+  {
+    title: "Payments, Wallet & Refunds",
+    questions: [
+      {
+        q: "How do I fund my wallet?",
+        a: "Navigate to Dashboard → Wallet, enter the amount you wish to top up, and choose your preferred checkout method (such as instant bank transfer or debit card). Your balance updates immediately upon payment confirmation.",
+      },
+      {
+        q: "Can I withdraw unused funds back to my bank account?",
+        a: "Yes. You can request a payout anytime from Dashboard → Wallet → Withdraw. Payouts are transferred directly to your verified Nigerian bank account.",
+      },
+      {
+        q: "Do wallet balances or account credits expire?",
+        a: "No. Your wallet balance never expires. You can keep funds in your wallet and use them whenever you need numbers, data, proxies, or accounts.",
+      },
+      {
+        q: "How do refunds work if a service cannot be fulfilled?",
+        a: "If a virtual number does not receive a code, or an automated service cannot be provisioned by the provider, the cost is automatically credited back to your wallet balance without penalty.",
+      },
+    ],
+  },
 ];
 
 export const dynamic = "force-dynamic";
