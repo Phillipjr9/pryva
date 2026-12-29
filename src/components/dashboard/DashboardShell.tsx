@@ -73,6 +73,7 @@ const navGroups: Array<{ label: string; items: NavItem[] }> = [
       // Delivered orders can be reviewed once, but the page had no entry point
       // anywhere in the app -- it was reachable only by typing the URL.
       { href: "/dashboard/reviews", label: "Reviews", nav: "reviews" },
+      { href: "/dashboard/feedback", label: "Help us improve", nav: "feedback" },
       // Security is a section of Settings, not a destination of its own: one
       // account, one page that changes it. The old route redirects here.
       { href: "/dashboard/settings", label: "Settings", nav: "settings" },

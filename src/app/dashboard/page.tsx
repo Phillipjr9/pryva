@@ -338,6 +338,27 @@ export default async function DashboardOverviewPage() {
         </div>
       </section>
 
+      {/* Feedback & Service Improvement Prompt */}
+      <section className="rounded-[1.75rem] border border-lav-200/80 dark:border-line bg-white/80 dark:bg-[#140f22] p-5 sm:p-6 shadow-xs flex flex-wrap items-center justify-between gap-4">
+        <div className="max-w-xl">
+          <div className="flex items-center gap-1.5 text-lav-700 dark:text-lav-300">
+            <Sparkle className="h-4 w-4" />
+            <span className="text-micro font-bold uppercase tracking-wider">Help us improve</span>
+          </div>
+          <h2 className="mt-1 text-[0.9375rem] sm:text-base font-bold text-ink">Have an idea on how we can improve our service?</h2>
+          <p className="mt-0.5 text-meta text-ink-2">
+            Tell us what new accounts, services or features you&apos;d like to see, or how we can make PryvaLogs faster and better for you.
+          </p>
+        </div>
+        <Link
+          prefetch={false}
+          href="/dashboard/feedback"
+          className="tap inline-flex items-center gap-1.5 rounded-xl border border-lav-300 dark:border-lav-500/40 bg-lav-50/80 dark:bg-lav-950/60 px-4 py-2 text-xs font-bold text-lav-800 dark:text-lav-200 shadow-xs transition-all hover:bg-lav-100 dark:hover:bg-lav-900/80"
+        >
+          Suggest an improvement →
+        </Link>
+      </section>
+
       <p className="text-center text-meta text-ink-3">
         {totalOrders} order{totalOrders === 1 ? "" : "s"} with Pryva
       </p>

@@ -95,6 +95,16 @@ export default async function DashboardReviewsPage({
           </ul>
         )}
       </section>
+
+      <section className="rounded-2xl border border-line bg-cream/40 dark:bg-[#140f22] p-5 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h3 className="text-sm font-bold text-ink">Want to suggest a new feature or catalog service?</h3>
+          <p className="mt-0.5 text-xs text-ink-2">Reviews are for delivered orders. For general suggestions and platform improvements, share your ideas here.</p>
+        </div>
+        <Link href="/dashboard/feedback" className="btn btn-ghost btn-sm">
+          Suggest an improvement →
+        </Link>
+      </section>
     </div>
   );
 }

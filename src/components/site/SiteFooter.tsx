@@ -39,6 +39,7 @@ const columns = [
       { href: "/blog", label: "Guides & blog" },
       { href: "/reviews", label: "Customer reviews" },
       { href: "/testimonials", label: "Customer feedback" },
+      { href: "/feedback", label: "Help us improve" },
     ],
   },
   {
