@@ -9,10 +9,12 @@ export const metadata: Metadata = {
 };
 
 const cookies = [
-  { name: "pryva_session", purpose: "Keeps you signed in.", type: "Essential", duration: "Up to 30 days" },
-  { name: "pryva_session_3p", purpose: "Session fallback for embedded previews when used.", type: "Essential", duration: "Up to 30 days" },
-  { name: "pryva_google_state", purpose: "Protects the Google sign-in flow.", type: "Essential", duration: "10 minutes" },
-  { name: "pryva_google_next", purpose: "Remembers where to return after Google sign-in.", type: "Essential", duration: "10 minutes" },
+  { name: "pryva_session", purpose: "Keeps you signed in securely with HTTP-only tokens.", type: "Essential", duration: "Up to 30 days" },
+  { name: "pryva_session_3p", purpose: "Session fallback for embedded preview environments when used.", type: "Essential", duration: "Up to 30 days" },
+  { name: "pryva_google_state", purpose: "Protects the Google OAuth sign-in flow against CSRF.", type: "Essential", duration: "10 minutes" },
+  { name: "pryva_google_next", purpose: "Remembers your destination page after completing sign-in.", type: "Essential", duration: "10 minutes" },
+  { name: "theme", purpose: "Stores your light or dark mode theme selection for SSR optimization.", type: "Preference", duration: "1 year" },
+  { name: "cookie_consent", purpose: "Remembers your cookie consent banner choice so you are not prompted repeatedly.", type: "Essential", duration: "1 year" },
 ];
 
 export default function CookiePolicyPage() {
