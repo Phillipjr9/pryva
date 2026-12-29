@@ -77,9 +77,9 @@ export default async function StatusPage() {
             })}
           </div>
         </section>
-        <div className="mt-5 flex flex-col gap-4 rounded-2xl bg-[#272135] px-6 py-6 text-white sm:flex-row sm:items-center sm:justify-between sm:px-7">
+        <div className="mt-5 flex flex-col gap-4 rounded-2xl bg-gradient-to-br from-[#272135] to-[#1a1426] border border-lav-200/10 px-6 py-6 text-white sm:flex-row sm:items-center sm:justify-between sm:px-7 shadow-xl">
           <div><h2 className="text-sm font-semibold">Need help with an order?</h2><p className="mt-1 text-xs leading-5 text-white/70">Contact support with your order or payment reference. Never share your password or verification code.</p></div>
-          <Link href="/contact" className="tap-row inline-flex w-fit shrink-0 items-center gap-2 rounded-xl bg-white px-4 py-2.5 text-xs font-semibold text-[#272135] hover:bg-[#eeeaf6]">Contact support <ArrowRight className="h-3.5 w-3.5" /></Link>
+          <Link href="/contact" className="tap-row inline-flex w-fit shrink-0 items-center gap-2 rounded-xl bg-white px-4 py-2.5 text-xs font-bold !text-slate-900 shadow-sm hover:bg-[#eeeaf6]" data-theme-ignore>Contact support <ArrowRight className="h-3.5 w-3.5" /></Link>
         </div>
       </div>
     </div>

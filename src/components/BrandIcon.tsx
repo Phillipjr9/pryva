@@ -142,6 +142,7 @@ export function BrandIcon({
   const radius = Math.round(size * 0.28);
   const colourOnLight = COLOUR_ON_LIGHT.has(brand as BrandSlug);
   const lightTile = isLightColor(mark.hex);
+  const isDark = isVeryDarkColor(mark.hex);
   const fill = selfColoured
     ? undefined
     : tray
@@ -185,12 +186,29 @@ export function BrandIcon({
       >
         <g
           // Static path data generated from open icon sets (see src/lib/content/brand-marks.ts).
+          className={!tray && !selfColoured && isDark ? "brand-dark-mark" : undefined}
           dangerouslySetInnerHTML={{ __html: mark.body }}
           fill={fill}
         />
       </svg>
     </span>
   );
+}
+
+/**
+ * Marks with very dark or near-black fills (X, GitHub, Apple, TikTok, Steam, etc.)
+ * disappear on dark mode backgrounds when rendered bare.
+ */
+function isVeryDarkColor(hex: string): boolean {
+  if (!hex) return true;
+  const value = hex.replace("#", "");
+  if (value.length !== 6) return false;
+  const r = parseInt(value.slice(0, 2), 16) / 255;
+  const g = parseInt(value.slice(2, 4), 16) / 255;
+  const b = parseInt(value.slice(4, 6), 16) / 255;
+  const toLinear = (c: number) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+  const luminance = 0.2126 * toLinear(r) + 0.7152 * toLinear(g) + 0.0722 * toLinear(b);
+  return luminance < 0.15;
 }
 
 /**

@@ -196,7 +196,7 @@ export default function ReferralsPage() {
 
       <section className="pb-16">
         <div className="shell">
-          <div className="mx-auto max-w-2xl rounded-[2rem] bg-ink px-6 py-12 text-center text-white sm:px-10">
+          <div className="mx-auto max-w-2xl rounded-[2rem] bg-gradient-to-br from-[#29223a] via-[#211a32] to-[#181128] dark:from-[#1b132c] dark:via-[#160f24] dark:to-[#100a1c] border border-lav-200/15 px-6 py-12 text-center text-white sm:px-10 shadow-2xl">
             <h2 className="text-[1.8rem] font-medium leading-[1.08] sm:text-[2.2rem]">
               Ready to start earning?
             </h2>
@@ -205,7 +205,8 @@ export default function ReferralsPage() {
             </p>
             <Link
               href="/login?next=%2Fdashboard%2Freferrals"
-              className="btn mt-7 inline-flex bg-white !px-7 !py-3.5 text-ink hover:bg-lav-50"
+              className="btn mt-7 inline-flex bg-white !px-7 !py-3.5 !text-slate-900 shadow-md hover:bg-lav-50 font-bold"
+              data-theme-ignore
             >
               Get your invite link
               <ArrowRight className="h-4 w-4" />

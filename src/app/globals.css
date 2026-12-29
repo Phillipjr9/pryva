@@ -1024,6 +1024,49 @@ body[data-theme="dark"] {
   border-color: var(--color-line);
 }
 
+/* Dark Mode Container and Surface Overrides for bg-ink */
+[data-theme="dark"] :where(.bg-ink),
+.dark :where(.bg-ink) {
+  background-color: #1a122c !important;
+}
+
+[data-theme="dark"] :where(.bg-ink-2),
+.dark :where(.bg-ink-2) {
+  background-color: #241a3c !important;
+}
+
+[data-theme="dark"] :where(.bg-ink-3),
+.dark :where(.bg-ink-3) {
+  background-color: #2e224c !important;
+}
+
+[data-theme="dark"] :where(.border-ink),
+.dark :where(.border-ink) {
+  border-color: #3a285c !important;
+}
+
+/* Opacity overlays for backdrops (e.g. modals, drawers, loaders) */
+[data-theme="dark"] :where(.bg-ink\/5, .bg-ink\/10),
+.dark :where(.bg-ink\/5, .bg-ink\/10) {
+  background-color: rgba(225, 213, 247, 0.08) !important;
+}
+
+[data-theme="dark"] :where(.bg-ink\/\[0\.06\]),
+.dark :where(.bg-ink\/\[0\.06\]) {
+  background-color: rgba(225, 213, 247, 0.06) !important;
+}
+
+[data-theme="dark"] :where(.bg-ink\/40, .bg-ink\/50, .bg-ink\/55, .bg-ink\/60, .bg-ink\/70, .bg-ink\/80),
+.dark :where(.bg-ink\/40, .bg-ink\/50, .bg-ink\/55, .bg-ink\/60, .bg-ink\/70, .bg-ink\/80) {
+  background-color: rgba(8, 6, 14, 0.75) !important;
+}
+
+/* Dark mode bare brand icon adaptation for dark logos */
+[data-theme="dark"] .brand-dark-mark,
+.dark .brand-dark-mark {
+  fill: #fcfaff !important;
+}
+
 [data-theme="dark"] .btn-ghost,
 .dark .btn-ghost {
   background: rgba(26, 19, 44, 0.8);

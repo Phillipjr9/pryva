@@ -754,7 +754,7 @@ export default function HomePage() {
       <section id="final-cta" className="pb-10 sm:pb-16">
         <div className="shell">
           <Reveal>
-            <div className="relative overflow-hidden rounded-[2.25rem] bg-ink px-6 py-12 text-white sm:px-12 sm:py-16">
+            <div className="relative overflow-hidden rounded-[2.25rem] bg-gradient-to-br from-[#29223a] via-[#211a32] to-[#181128] dark:from-[#1b132c] dark:via-[#160f24] dark:to-[#100a1c] border border-lav-200/15 px-6 py-12 text-white sm:px-12 sm:py-16 shadow-2xl">
               <div className="pointer-events-none absolute -left-20 -top-24 h-72 w-72 rounded-full bg-lav-500/30 blur-[90px]" />
               <div className="pointer-events-none absolute -bottom-24 right-0 h-72 w-72 rounded-full bg-lav-400/25 blur-[90px]" />
               <div className="pointer-events-none absolute -right-10 -top-8 hidden opacity-[0.16] sm:block">
@@ -771,7 +771,7 @@ export default function HomePage() {
                     Your next verification{" "}
                     <br className="hidden sm:block" />
                     can take{" "}
-                    <span className="text-display italic text-lav-200">two minutes.</span>
+                    <span className="text-display italic text-[#e1d5f7] dark:text-lav-300">two minutes.</span>
                   </h2>
                   <p className="mt-4 max-w-md text-[0.9375rem] leading-relaxed text-white/70">
                     Create an account to fund your wallet, order a number and keep every
@@ -780,7 +780,8 @@ export default function HomePage() {
                   <div className="mt-7 flex flex-col gap-2.5 sm:flex-row">
                     <Link
                       href="/signup"
-                      className="btn bg-white !px-6 !py-3.5 text-ink hover:bg-lav-50"
+                      className="btn bg-white !px-6 !py-3.5 !text-slate-900 shadow-md hover:bg-lav-50 font-bold"
+                      data-theme-ignore
                     >
                       Create free account
                       <ArrowRight className="h-4 w-4" />
