@@ -5,6 +5,7 @@ import { SiteLink as Link } from "@/components/site/SiteLink";
 import type { Metadata } from "next";
 import { PHOTOS } from "@/lib/platform/photos";
 import { Reveal } from "@/components/ui/Reveal";
+import { HomeMotion } from "@/components/ui/HomeMotion";
 import { FaqAccordion } from "@/components/ui/FaqAccordion";
 import { ServiceIcon } from "@/components/ServiceIcon";
 import { BrandIcon } from "@/components/BrandIcon";
@@ -191,8 +192,9 @@ export default function HomePage() {
       {/* ---------- HERO ---------- */}
       <section className="relative overflow-hidden pb-12 pt-4 sm:pb-16 sm:pt-10">
         {/* keep the ambient glows light so the mobile first paint stays cheap */}
-        <div className="pointer-events-none absolute -left-20 -top-16 h-48 w-48 rounded-full bg-lav-200/40 blur-[60px] sm:h-[16rem] sm:w-[16rem]" />
-        <div className="pointer-events-none absolute -right-20 top-32 h-44 w-44 rounded-full bg-peach/30 blur-[60px] sm:h-[15rem] sm:w-[15rem]" />
+        <div className="aurora pointer-events-none absolute -left-20 -top-16 h-48 w-48 rounded-full bg-lav-200/50 blur-[60px] sm:h-[18rem] sm:w-[18rem]" />
+        <div className="aurora aurora-slow pointer-events-none absolute -right-20 top-32 h-44 w-44 rounded-full bg-peach/40 blur-[60px] sm:h-[17rem] sm:w-[17rem]" />
+        <div className="grain pointer-events-none absolute inset-0" />
 
         <div className="shell relative">
           <div className="grid items-center gap-8 sm:gap-10 lg:grid-cols-[1.03fr_0.97fr] lg:gap-x-14 lg:gap-y-7">
@@ -207,9 +209,12 @@ export default function HomePage() {
 
               <Reveal delay={70}>
                 <h1 className="mt-5 text-[clamp(2rem,8.2vw,3.9rem)] font-medium leading-[1.04] tracking-[-0.035em] sm:mt-6">
-                  Numbers, data and proxies{" "}
+                  <span className="hero-word" style={{ animationDelay: "60ms" }}>Numbers,</span>{" "}
+                  <span className="hero-word" style={{ animationDelay: "140ms" }}>data</span>{" "}
+                  <span className="hero-word" style={{ animationDelay: "220ms" }}>and</span>{" "}
+                  <span className="hero-word" style={{ animationDelay: "300ms" }}>proxies</span>{" "}
                   <br className="hidden sm:block" />
-                  <span className="text-display italic text-lav-700">without the friction.</span>
+                  <span className="hero-word hero-underline text-display italic text-lav-700" style={{ animationDelay: "420ms" }}>without the friction.</span>
                 </h1>
               </Reveal>
 
@@ -224,14 +229,16 @@ export default function HomePage() {
                 <div className="mt-6 flex flex-col gap-2.5 sm:mt-7 sm:flex-row sm:items-center sm:justify-center lg:justify-start">
                   <Link
                     href="/signup"
-                    className="btn btn-primary w-full !py-4 !text-[0.9375rem] sm:w-auto sm:!px-6 sm:!py-3.5"
+                    className="btn btn-primary btn-shine w-full !py-4 !text-[0.9375rem] shadow-[0_10px_30px_-12px_rgba(109,74,255,0.6)] sm:w-auto sm:!px-6 sm:!py-3.5"
+                    data-magnetic
                   >
                     Create your account
                     <ArrowRight className="h-4 w-4" />
                   </Link>
                   <Link
                     href="/pricing"
-                    className="btn btn-ghost w-full !py-4 !text-[0.9375rem] sm:w-auto sm:!px-6 sm:!py-3.5"
+                    className="btn btn-ghost btn-shine w-full !py-4 !text-[0.9375rem] sm:w-auto sm:!px-6 sm:!py-3.5"
+                    data-magnetic
                   >
                     See the price list
                     <ArrowUpRight className="h-4 w-4" />
@@ -241,11 +248,12 @@ export default function HomePage() {
             </div>
 
             {/* --- visual: right of the copy on desktop, directly under the CTA on phones --- */}
-            <Reveal delay={160} className="order-2 lg:col-start-2 lg:row-span-2 lg:row-start-1">
-              <div className="relative mx-auto w-full max-w-[21rem] sm:max-w-[26rem] lg:max-w-[30rem]">
+            <Reveal delay={160} variant="scale" className="order-2 lg:col-start-2 lg:row-span-2 lg:row-start-1">
+              <div data-tilt className="relative mx-auto w-full max-w-[21rem] sm:max-w-[26rem] lg:max-w-[30rem]">
+                <div aria-hidden="true" className="hero-ring pointer-events-none absolute -inset-6 hidden rounded-full border border-dashed border-lav-300/60 sm:block" />
                 <div className="absolute inset-x-5 top-6 bottom-20 rounded-[2.5rem] bg-gradient-to-br from-lav-300/60 via-white/30 to-peach/50 blur-sm" />
 
-                <div className="relative overflow-hidden rounded-[1.75rem] border border-white shadow-[var(--shadow-float)] sm:rounded-[2.1rem]">
+                <div className="tilt-inner hero-photo relative overflow-hidden rounded-[1.75rem] border border-white shadow-[var(--shadow-float)] sm:rounded-[2.1rem]">
                   <Image
                     src={PHOTOS.hero.url}
                     alt={PHOTOS.hero.alt}
@@ -323,10 +331,11 @@ export default function HomePage() {
                   <VisitorLink
                     href={signedOutHref(service.href)}
                     signedInHref={service.href}
-                    className="group relative flex h-full flex-col overflow-hidden rounded-[1.5rem] border border-line bg-[#fffdfa] p-5 transition-all duration-300 hover:-translate-y-1 hover:border-lav-200 hover:shadow-[var(--shadow-card)] sm:p-6"
+                    data-spotlight
+                    className="group relative flex h-full flex-col overflow-hidden rounded-[1.5rem] border border-line bg-[#fffdfa] p-5 transition-all duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] hover:-translate-y-1.5 hover:border-lav-200 hover:shadow-[var(--shadow-card)] sm:p-6"
                   >
                     <div className="relative flex items-start justify-between gap-4">
-                      <ServiceIcon service={service.slug} size="md" />
+                      <span className="icon-pop inline-flex"><ServiceIcon service={service.slug} size="md" /></span>
                       <span className="inline-flex items-center gap-1.5 rounded-full border border-line bg-white/80 px-2.5 py-1 text-micro font-medium text-ink-3">
                         <Sparkle className="h-2.5 w-2.5 text-lav-500" />
                         {service.eyebrow}
@@ -379,7 +388,7 @@ export default function HomePage() {
                           </p>
                         )}
                       </div>
-                      <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full border border-line bg-white text-ink transition-all group-hover:border-lav-400 group-hover:bg-lav-500 group-hover:text-white">
+                      <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full border border-line bg-white text-ink transition-all duration-300 group-hover:rotate-45 group-hover:border-lav-400 group-hover:bg-lav-500 group-hover:text-white">
                         <ArrowUpRight className="h-4 w-4" />
                       </span>
                     </div>
@@ -397,7 +406,7 @@ export default function HomePage() {
         <div className="shell">
           <Reveal>
             <div className="relative overflow-hidden rounded-[1.75rem] border border-lav-200/70 bg-gradient-to-br from-lav-100/70 via-white to-cream px-5 py-8 sm:px-8 sm:py-10">
-              <div className="pointer-events-none absolute -right-16 -top-20 h-56 w-56 rounded-full bg-lav-300/25 blur-3xl" />
+              <div className="aurora pointer-events-none absolute -right-16 -top-20 h-56 w-56 rounded-full bg-lav-300/30 blur-3xl" />
               <div className="relative flex flex-col gap-7 lg:flex-row lg:items-center lg:justify-between">
                 <div className="max-w-xl">
                   <span className="eyebrow">02 / Accounts marketplace</span>
@@ -411,7 +420,7 @@ export default function HomePage() {
                   </p>
                 </div>
 
-                <div className="w-full max-w-sm rounded-2xl border border-line bg-white/85 p-5">
+                <div data-spotlight className="float-a w-full max-w-sm rounded-2xl border border-line bg-white/85 p-5 shadow-[var(--shadow-card)] backdrop-blur">
                   <p className="text-micro font-semibold uppercase tracking-[0.14em] text-ink-3">
                     Social &amp; Digital Accounts
                   </p>
@@ -422,7 +431,7 @@ export default function HomePage() {
                     Final price depends on the platform, age and follower count — always shown before
                     you confirm.
                   </p>
-                  <Link href="/accounts" className="btn btn-primary mt-4 w-full">
+                  <Link href="/accounts" className="btn btn-primary btn-shine mt-4 w-full">
                     Browse social &amp; digital accounts
                     <ArrowRight className="h-4 w-4" />
                   </Link>
@@ -434,7 +443,7 @@ export default function HomePage() {
       </section></PublishedService>
 
       {/* ---------- PLATFORM MARQUEE ---------- */}
-      <section className="overflow-hidden border-y border-line/70 bg-white/40 py-5">
+      <section className="marquee-mask overflow-hidden border-y border-line/70 bg-white/40 py-5">
         <div className="flex w-max marquee-track items-center">
           {[0, 1].map((copy) => (
             <div
@@ -445,7 +454,7 @@ export default function HomePage() {
               {PLATFORM_SHOWCASE.map((platform) => (
                 <span
                   key={`${copy}-${platform.brand}`}
-                  className="inline-flex items-center gap-2 rounded-full border border-line bg-cream/80 py-1.5 pl-1.5 pr-3.5 text-meta font-medium text-ink-2"
+                  className="inline-flex items-center gap-2 rounded-full border border-line bg-cream/80 py-1.5 pl-1.5 pr-3.5 text-meta font-medium text-ink-2 transition-all duration-300 hover:-translate-y-0.5 hover:border-lav-300 hover:bg-white hover:text-ink"
                 >
                   <BrandIcon brand={platform.brand} size={20} variant="tile" decorative />
                   {platform.label}
@@ -482,9 +491,10 @@ export default function HomePage() {
             {features.map((feature, index) => {
               const Icon = feature.icon;
               return (
-                <Reveal key={feature.title} delay={index * 60} className={feature.span}>
+                <Reveal key={feature.title} delay={index * 80} variant="scale" className={feature.span}>
                   <div
-                    className={`relative h-full overflow-hidden rounded-2xl border p-5 ${
+                    data-spotlight
+                    className={`group relative h-full overflow-hidden rounded-2xl border p-5 transition-all duration-500 hover:-translate-y-1 hover:shadow-[var(--shadow-card)] ${
                       feature.tone === "lav"
                         ? "border-lav-200 bg-gradient-to-br from-lav-100 via-[#f6f0ff] to-white"
                         : feature.tone === "cream"
@@ -492,7 +502,7 @@ export default function HomePage() {
                           : "border-line bg-white/70"
                     }`}
                   >
-                    <span className="grid h-9 w-9 place-items-center rounded-xl bg-white/80 text-lav-700 shadow-sm">
+                    <span className="icon-pop grid h-9 w-9 place-items-center rounded-xl bg-white/80 text-lav-700 shadow-sm">
                       <Icon className="h-4 w-4" />
                     </span>
                     <h3 className="mt-4 text-[1rem] font-semibold">{feature.title}</h3>
@@ -549,9 +559,9 @@ export default function HomePage() {
               </div>
 
               {/* Explain the workflow without inventing customer orders or codes. */}
-              <Reveal delay={140}>
+              <Reveal delay={140} variant="right">
                 <div className="mx-auto w-full max-w-sm">
-                  <div className="rounded-[1.5rem] border border-line bg-white p-5 shadow-[var(--shadow-card)]">
+                  <div data-spotlight className="float-b rounded-[1.5rem] border border-line bg-white p-5 shadow-[var(--shadow-card)]">
                     <p className="text-micro font-semibold uppercase tracking-[0.12em] text-lav-700">Your dashboard</p>
                     <h3 className="mt-2 text-[1.25rem] font-semibold text-ink">Keep track in one place</h3>
                     <div className="mt-4 space-y-3">
@@ -560,7 +570,7 @@ export default function HomePage() {
                         { title: "Follow your orders", detail: "See your references and delivery status.", icon: Receipt },
                         { title: "Get help", detail: "Contact support when an order needs review.", icon: Shield },
                       ].map(({ title, detail, icon: Icon }) => (
-                        <div key={title} className="flex items-start gap-3 rounded-xl border border-line bg-cream/60 p-3">
+                        <div key={title} className="flex items-start gap-3 rounded-xl border border-line bg-cream/60 p-3 transition-all duration-300 hover:translate-x-1 hover:border-lav-200 hover:bg-white">
                           <Icon className="mt-0.5 h-4 w-4 shrink-0 text-lav-700" />
                           <div><p className="text-meta font-semibold text-ink">{title}</p><p className="mt-0.5 text-meta text-ink-3">{detail}</p></div>
                         </div>
@@ -615,11 +625,13 @@ export default function HomePage() {
             </Reveal>
           </div>
 
-          <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <Reveal className="relative mt-10">
+          <div aria-hidden="true" className="step-line pointer-events-none absolute left-[12%] right-[12%] top-[2.6rem] hidden h-px bg-gradient-to-r from-lav-200 via-lav-400 to-peach lg:block" />
+          <div className="relative grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {steps.map((step, index) => (
-              <Reveal key={step.n} delay={index * 70}>
-                <div className="relative h-full rounded-2xl border border-line bg-white/60 p-5">
-                  <span className="text-display text-[2.4rem] leading-none text-lav-300">
+              <Reveal key={step.n} delay={index * 140} variant="blur">
+                <div className="step-card relative h-full rounded-2xl border border-line bg-white p-5">
+                  <span className="step-num text-display text-[2.4rem] leading-none text-lav-300">
                     {step.n}
                   </span>
                   <h3 className="mt-3 text-[1rem] font-semibold">{step.title}</h3>
@@ -633,6 +645,7 @@ export default function HomePage() {
               </Reveal>
             ))}
           </div>
+          </Reveal>
         </div>
       </section>
 
@@ -659,8 +672,8 @@ export default function HomePage() {
           </div>
 
           <div className="mt-8 grid gap-4 lg:grid-cols-2">
-            <Reveal delay={80}>
-              <div className="flex h-full flex-col justify-between rounded-[1.75rem] border border-lav-300 bg-gradient-to-br from-lav-100 via-[#faf6ff] to-white p-6">
+            <Reveal delay={80} variant="left">
+              <div data-spotlight className="flex h-full flex-col justify-between rounded-[1.75rem] border border-lav-300 bg-gradient-to-br from-lav-100 via-[#faf6ff] to-white p-6">
                 <div>
                   <ul className="space-y-3">
                     {[
@@ -689,8 +702,8 @@ export default function HomePage() {
               </div>
             </Reveal>
 
-            <Reveal delay={120}>
-              <div className="flex h-full flex-col justify-between rounded-[1.75rem] border border-line bg-white/70 p-6">
+            <Reveal delay={120} variant="right">
+              <div data-spotlight className="flex h-full flex-col justify-between rounded-[1.75rem] border border-line bg-white/70 p-6">
                 <div>
                   <h3 className="text-[1.125rem] font-semibold text-ink">The full price list</h3>
                   <p className="mt-2 text-[0.875rem] leading-relaxed text-ink-2">
@@ -702,7 +715,7 @@ export default function HomePage() {
                   </p>
                 </div>
                 <div className="mt-6 grid gap-2 sm:grid-cols-2">
-                  <Link href="/pricing" className="btn btn-primary w-full">
+                  <Link href="/pricing" className="btn btn-primary btn-shine w-full">
                     See the full price list
                     <ArrowRight className="h-4 w-4" />
                   </Link>
@@ -753,9 +766,9 @@ export default function HomePage() {
       {/* ---------- CLOSING CTA ---------- */}
       <section id="final-cta" className="pb-10 sm:pb-16">
         <div className="shell">
-          <Reveal>
+          <Reveal variant="scale">
             <div className="relative overflow-hidden rounded-[2.25rem] bg-ink px-6 py-12 text-white sm:px-12 sm:py-16">
-              <div className="pointer-events-none absolute -left-20 -top-24 h-72 w-72 rounded-full bg-lav-500/30 blur-[90px]" />
+              <div className="cta-orb pointer-events-none absolute -left-20 -top-24 h-72 w-72 rounded-full bg-lav-500/35 blur-[90px]" />
               <div className="pointer-events-none absolute -bottom-24 right-0 h-72 w-72 rounded-full bg-lav-400/25 blur-[90px]" />
               <div className="pointer-events-none absolute -right-10 -top-8 hidden opacity-[0.16] sm:block">
                 <BrandMark size="xl" className="drop-shadow-[0_24px_60px_rgba(139,92,246,0.45)]" />
@@ -780,7 +793,8 @@ export default function HomePage() {
                   <div className="mt-7 flex flex-col gap-2.5 sm:flex-row">
                     <Link
                       href="/signup"
-                      className="btn bg-white !px-6 !py-3.5 text-ink hover:bg-lav-50"
+                      className="btn btn-shine bg-white !px-6 !py-3.5 text-ink hover:bg-lav-50"
+                      data-magnetic
                     >
                       Create free account
                       <ArrowRight className="h-4 w-4" />
@@ -818,7 +832,7 @@ export default function HomePage() {
                   ].map((item) => (
                     <div
                       key={item.label}
-                      className="flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/5 px-4 py-3"
+                      className="flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/5 px-4 py-3 transition-colors duration-300 hover:border-white/25 hover:bg-white/10"
                     >
                       <span className="text-micro uppercase tracking-[0.12em] text-white/50">
                         {item.label}
@@ -834,6 +848,7 @@ export default function HomePage() {
           </Reveal>
         </div>
       </section>
+      <HomeMotion />
       <StickyMobileCta label="Explore the catalogue" targetId="final-cta" href="/signup" signedInHref="/dashboard" />
     </>
   );
