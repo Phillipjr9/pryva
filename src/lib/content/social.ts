@@ -48,7 +48,7 @@ export const SOCIAL_LINKS: SocialLink[] = [
     id: "tiktok",
     label: "TikTok",
     mark: "tiktok",
-    profileUrl: null,
+    profileUrl: "https://www.tiktok.com/@pryvalogs",
     platformUrl: "https://www.tiktok.com",
   },
 ];
