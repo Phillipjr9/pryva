@@ -83,7 +83,7 @@ export function BrandLockup({
             tone === "light" ? "text-white" : "text-ink",
           )}
         >
-          Pryva<span className={cn("brand-wordmark-accent", tone === "light" ? "text-lav-200" : "text-lav-700")}>Logs</span>
+          Pryva<span className={cn("brand-wordmark-accent", tone === "light" ? "text-[#cfb8f6] dark:text-lav-300" : "text-lav-700")}>Logs</span>
         </span>
       )}
     </span>
