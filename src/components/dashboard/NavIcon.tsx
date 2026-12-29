@@ -23,6 +23,7 @@ import {
   Inbox,
   Receipt,
   Settings,
+  Sparkle,
   Star,
   Users,
   Wallet,
@@ -62,6 +63,7 @@ export type NavArt =
   | "services"
   | "notifications"
   | "reviews"
+  | "feedback"
   | "settings"
   | "support";
 
@@ -91,6 +93,7 @@ const NAV_GLYPHS: Record<NavArt, Glyph> = {
   services: Grid,
   notifications: Bell,
   reviews: Star,
+  feedback: Sparkle,
   settings: Settings,
   support: Chat,
 };
@@ -118,6 +121,7 @@ export const NAV_ART_LABELS: Record<NavArt, string> = {
   services: "All services",
   notifications: "Notifications",
   reviews: "Reviews",
+  feedback: "Help us improve",
   settings: "Settings",
   support: "Support",
 };

@@ -89,6 +89,13 @@ describe("dashboard sidebar coverage", () => {
     expect(reviews!.html).toContain("Reviews");
   });
 
+  it("links the feedback improvement page in the sidebar", () => {
+    const nav = anchors(render());
+    const feedback = nav.find((anchor) => anchor.href === "/dashboard/feedback");
+    expect(feedback, "no dashboard link to /dashboard/feedback").toBeTruthy();
+    expect(feedback!.html).toContain("Help us improve");
+  });
+
   it("keeps every category reachable from the sidebar", () => {
     const hrefs = anchors(render()).map((anchor) => anchor.href);
     for (const category of EXPLORER_CATEGORIES) {
