@@ -302,6 +302,11 @@ export default async function OrderDetailsPage({ params }: { params: Promise<{ i
                   </Link>
                   <Link prefetch={false} href={`/dashboard/support#ask=${encodeURIComponent(`I need help with order ${order.reference}. `)}`}
                     className="font-semibold text-lav-700 hover:underline">Get order help</Link>
+                  {!order.refundedAt && ["delivered", "completed", "active", "expired"].includes(status) && (
+                    <Link prefetch={false} href={`/dashboard/reviews?orderId=${order.id}`} className="font-semibold text-lav-700 hover:underline">
+                      Write a review
+                    </Link>
+                  )}
                   {activeTerm && <div id="renewal" className="w-full scroll-mt-24 space-y-2 rounded-xl bg-cream p-4">
                     <p className="font-semibold text-ink">{order.service === "proxies" ? "Next slot expires" : "Service expires"} {activeTerm.toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "Africa/Lagos" })} (Lagos time)</p>
                     <p className="text-ink-2">Extension unavailable. {order.service === "numbers" ? "A new rental gives you a different number." : "A new purchase won’t extend this service."}</p>

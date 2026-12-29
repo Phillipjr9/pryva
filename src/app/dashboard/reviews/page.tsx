@@ -13,8 +13,13 @@ const STATUS_COPY: Record<string, { label: string; className: string }> = {
 };
 
 /** Shell comes from the dashboard layout; this page supplies content only. */
-export default async function DashboardReviewsPage() {
+export default async function DashboardReviewsPage({
+  searchParams,
+}: {
+  searchParams?: Promise<{ orderId?: string }>;
+}) {
   const user = await requireUser("/dashboard/reviews");
+  const params = searchParams ? await searchParams : {};
   const [orders, reviews] = await Promise.all([
     listReviewableOrders(user.id),
     listUserReviews(user.id),
@@ -31,6 +36,8 @@ export default async function DashboardReviewsPage() {
       </div>
 
       <ReviewForm
+        initialOrderId={params?.orderId}
+        hasExistingReviews={reviews.length > 0}
         orders={orders.map((order) => ({
           id: order.id,
           reference: order.reference,
