@@ -26,6 +26,7 @@
     "@vercel/analytics": "^2.0.1",
     "@vercel/functions": "^3.11.0",
     "admin-lte": "4.10.0",
+    "ai": "^7.1.22",
     "bootstrap": "5.3.8",
     "canvas-confetti": "^1.9.4",
     "disposable-email-domains": "^1.0.62",
