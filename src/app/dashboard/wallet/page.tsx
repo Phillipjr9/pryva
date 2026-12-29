@@ -85,13 +85,13 @@ export default async function WalletPage({
 
       {paystackTestMode && <p role="note" className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-[0.8125rem] leading-relaxed text-amber-900"><strong>Payment test mode.</strong> A test key cannot take real payments. Production checkout is disabled with this key; use an isolated staging database for testing.</p>}
       {!provenanceKnown && <p role="note" className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-[0.8125rem] text-amber-900">Your wallet funds need a source-of-funds review before withdrawal. Your balance remains available for eligible purchases and refunds. Contact support for help.</p>}
-      {holds.total > 0 && <p role="note" className="rounded-2xl border border-line bg-cream/70 px-4 py-3 text-[0.8125rem] leading-relaxed text-ink-2"><strong>{formatNaira(holds.total)} is held.</strong> That money is reserved for {holds.holdCount === 1 ? "an order" : "orders"} still being completed and is not available to spend again. Once the outcome is confirmed, the hold can be settled or released.{holds.review > 0 ? " Part of it is waiting on a support check." : ""}</p>}
+      {holds.total > 0 && <p role="note" className="rounded-2xl border border-line dark:border-lav-400/20 bg-cream/70 dark:bg-[#181128] px-4 py-3 text-[0.8125rem] leading-relaxed text-ink-2"><strong>{formatNaira(holds.total)} is held.</strong> That money is reserved for {holds.holdCount === 1 ? "an order" : "orders"} still being completed and is not available to spend again. Once the outcome is confirmed, the hold can be settled or released.{holds.review > 0 ? " Part of it is waiting on a support check." : ""}</p>}
       {provenanceKnown && source.referral > 0 && <p role="note" className="rounded-2xl border border-lav-200 bg-lav-50 px-4 py-3 text-[0.8125rem] text-lav-900">{formatNaira(source.referral)} of your balance is nonwithdrawable referral credit. Withdrawable balance: {formatNaira(withdrawable)} before fees.</p>}
       <TopUpReturn key={`${params.topup ?? ""}:${params.reference ?? params.trxref ?? ""}`} status={params.topup} reference={params.reference ?? params.trxref} userId={user.id} testMode={paystackTestMode} />
 
       <section aria-label="Wallet overview" className="grid min-w-0 gap-3 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,0.7fr)]">
-        <div className="relative isolate min-w-0 overflow-hidden rounded-[1.5rem] border border-[#8975b1]/30 bg-[#211a34] p-5 text-white shadow-[0_16px_40px_rgba(40,29,67,0.22)] sm:p-6">
-          <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(ellipse_at_90%_0%,rgba(167,130,230,0.55),transparent_48%),radial-gradient(ellipse_at_5%_110%,rgba(112,83,172,0.42),transparent_50%),linear-gradient(125deg,#20192f_8%,#34254e_60%,#4a3569_100%)]" />
+        <div className="relative isolate min-w-0 overflow-hidden rounded-[1.5rem] border border-[#8975b1]/30 dark:border-lav-400/25 bg-[#211a34] p-5 text-white shadow-[0_16px_40px_rgba(40,29,67,0.22)] sm:p-6">
+          <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(ellipse_at_90%_0%,rgba(167,130,230,0.55),transparent_48%),radial-gradient(ellipse_at_5%_110%,rgba(112,83,172,0.42),transparent_50%),linear-gradient(125deg,#20192f_8%,#34254e_60%,#4a3569_100%)] dark:bg-[radial-gradient(ellipse_at_90%_0%,rgba(139,92,246,0.45),transparent_48%),radial-gradient(ellipse_at_5%_110%,rgba(91,33,182,0.35),transparent_50%),linear-gradient(125deg,#160f24_8%,#22163b_60%,#311f52_100%)]" />
           <svg aria-hidden="true" className="pointer-events-none absolute -right-24 -top-28 -z-10 h-[25rem] w-[25rem] text-white" viewBox="0 0 400 400" fill="none">
             <circle cx="200" cy="200" r="108" stroke="currentColor" strokeOpacity=".14" />
             <circle cx="200" cy="200" r="142" stroke="currentColor" strokeOpacity=".10" />
@@ -116,19 +116,19 @@ export default async function WalletPage({
             </div>
             <div className="mt-5 h-px bg-gradient-to-r from-white/25 via-white/10 to-transparent" />
             <nav aria-label="Wallet actions" className="mt-4 flex flex-wrap gap-2">
-              <a href="#fund-wallet" className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-white px-4 text-[0.8125rem] font-semibold text-[#30244d] shadow-sm transition hover:bg-lav-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"><span aria-hidden="true" className="text-base leading-none">+</span> Add money</a>
+              <a href="#fund-wallet" className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-white !px-4 text-[0.8125rem] font-bold !text-slate-900 shadow-md transition hover:bg-lav-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white" data-theme-ignore><span aria-hidden="true" className="text-base leading-none">+</span> Add money</a>
               <a href="#withdraw" className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-white/25 bg-white/10 px-4 text-[0.8125rem] font-semibold text-white transition hover:bg-white/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">Withdraw <span aria-hidden="true">↗</span></a>
               <a href="#activity" className="inline-flex min-h-11 items-center justify-center rounded-xl px-3 text-[0.8125rem] font-semibold text-white/85 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">Activity</a>
             </nav>
           </div>
         </div>
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-1">
-          <div className="min-w-0 rounded-[1.5rem] border border-line bg-[#fffdfa] p-4 sm:p-5">
+          <div className="min-w-0 rounded-[1.5rem] border border-line dark:border-lav-400/20 bg-[#fffdfa] dark:bg-[#140f22] p-4 sm:p-5 shadow-xs">
             <p className="text-micro font-semibold uppercase tracking-[0.12em] text-ink-3">Added in total</p>
             <p className="mt-3 break-words text-[1.125rem] font-semibold leading-tight text-ink sm:text-[1.4rem]">{formatNaira(added)}</p>
             <p className="mt-1 text-micro leading-relaxed text-ink-3">Credits and refunds</p>
           </div>
-          <div className="min-w-0 rounded-[1.5rem] border border-line bg-[#fffdfa] p-4 sm:p-5">
+          <div className="min-w-0 rounded-[1.5rem] border border-line dark:border-lav-400/20 bg-[#fffdfa] dark:bg-[#140f22] p-4 sm:p-5 shadow-xs">
             <p className="text-micro font-semibold uppercase tracking-[0.12em] text-ink-3">Debited in total</p>
             <p className="mt-3 break-words text-[1.125rem] font-semibold leading-tight text-ink sm:text-[1.4rem]">{formatNaira(spent)}</p>
             <p className="mt-1 text-micro leading-relaxed text-ink-3">{spendCount} wallet debit{spendCount === 1 ? "" : "s"}; excludes withdrawals</p>
@@ -143,7 +143,7 @@ export default async function WalletPage({
         <div id="fund-wallet" className="min-w-0 scroll-mt-24"><TopUpForm balance={user.walletBalance} userId={user.id} testMode={paystackTestMode} /></div>
 
         <div className="grid min-w-0 grid-cols-1 gap-4">
-          <section id="activity" className="min-w-0 scroll-mt-24 rounded-[1.5rem] border border-line bg-[#fffdfa] p-4 sm:p-5">
+          <section id="activity" className="min-w-0 scroll-mt-24 rounded-[1.5rem] border border-line dark:border-lav-400/20 bg-[#fffdfa] dark:bg-[#140f22] p-4 sm:p-5 shadow-xs">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-[1rem] font-semibold">Transaction history</h2>
               <div className="flex items-center gap-2.5">

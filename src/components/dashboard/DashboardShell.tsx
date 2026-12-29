@@ -265,7 +265,7 @@ export function DashboardShell({
         onClick={() => setOpen(false)}
         className={`flex items-center gap-2.5 rounded-xl px-3 py-2 text-[0.8125rem] font-medium transition-all ${
           active
-            ? "border border-lav-200/70 bg-gradient-to-r from-lav-100 to-lav-50/80 font-bold text-lav-900 shadow-xs dark:border-lav-400/30 dark:bg-gradient-to-r dark:from-lav-700/40 dark:to-lav-800/30 dark:text-lav-200"
+            ? "border border-lav-200/70 bg-gradient-to-r from-lav-100 to-lav-50/80 font-bold text-lav-900 shadow-xs dark:border-lav-500/40 dark:bg-gradient-to-r dark:from-lav-600/30 dark:to-lav-700/20 dark:text-white"
             : "text-ink-2 hover:bg-white hover:text-ink hover:shadow-xs dark:hover:bg-lav-50/40 dark:hover:text-ink"
         }`}
       >
@@ -276,7 +276,7 @@ export function DashboardShell({
             {badge}
           </span>
         ) : (
-          active && <span className="ml-auto h-2 w-2 rounded-full bg-lav-600 shadow-xs" />
+          active && <span className="ml-auto h-2 w-2 rounded-full bg-lav-600 dark:bg-lav-400 shadow-xs" />
         )}
       </Link>
     );
@@ -331,7 +331,7 @@ export function DashboardShell({
               >
                 <span className="flex items-center gap-1.5">
                   <span>{group.label}</span>
-                  <span className="rounded-full bg-cream px-1.5 py-0.2 text-[0.65rem] font-bold text-ink-3 group-hover/header:bg-lav-100 group-hover/header:text-lav-800">
+                  <span className="rounded-full bg-cream dark:bg-lav-950/60 px-1.5 py-0.2 text-[0.65rem] font-bold text-ink-3 dark:text-lav-300 group-hover/header:bg-lav-100 dark:group-hover/header:bg-lav-900 group-hover/header:text-lav-800 dark:group-hover/header:text-lav-200">
                     {group.items.length}
                   </span>
                 </span>
@@ -342,7 +342,7 @@ export function DashboardShell({
                   {(group.label === "Buy" ? group.items.slice(0, primaryBuyCount) : group.items).map(renderNavItem)}
                   {group.label === "Buy" && (
                     <details key={pathname + (selectedCategory ?? "")} open={group.items.slice(primaryBuyCount).some(isItemActive)} className="group/more">
-                      <summary className="cursor-pointer rounded-xl px-3 py-2 text-[0.8125rem] font-semibold text-lav-700 hover:bg-white focus-visible:outline-2 focus-visible:outline-lav-500">More services</summary>
+                      <summary className="cursor-pointer rounded-xl px-3 py-2 text-[0.8125rem] font-semibold text-lav-700 dark:text-lav-300 hover:bg-white dark:hover:bg-lav-50/40 focus-visible:outline-2 focus-visible:outline-lav-500">More services</summary>
                       <div className="grid gap-0.5">{group.items.slice(primaryBuyCount).map(renderNavItem)}</div>
                     </details>
                   )}
@@ -400,7 +400,7 @@ export function DashboardShell({
               <Link prefetch={false}
                 href="/dashboard/wallet"
                 aria-label={maskBalance ? "Open wallet" : `Wallet balance ${formatNaira(user.walletBalance)} — open wallet`}
-                className="hidden items-center gap-1.5 rounded-full border border-lav-200 bg-lav-50 px-3 py-1.5 text-meta font-semibold text-lav-800 transition-colors hover:border-lav-300 hover:bg-lav-100 lg:inline-flex"
+                className="hidden items-center gap-1.5 rounded-full border border-lav-200 dark:border-lav-400/30 bg-lav-50 dark:bg-lav-950/60 px-3 py-1.5 text-meta font-semibold text-lav-800 dark:text-lav-200 transition-colors hover:border-lav-300 hover:bg-lav-100 dark:hover:bg-lav-900/80 lg:inline-flex"
               >
                 {maskBalance ? "••••••" : formatNaira(user.walletBalance)}
               </Link>
