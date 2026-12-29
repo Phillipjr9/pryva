@@ -49,6 +49,7 @@ async function seedOrder(params: {
   userId?: string;
   status?: string;
   productName?: string;
+  refundedAt?: Date | null;
 }) {
   await db.insert(orders).values({
     id: params.id,
@@ -63,6 +64,7 @@ async function seedOrder(params: {
     amount: 1500,
     status: params.status ?? "delivered",
     provider: "preview",
+    refundedAt: params.refundedAt ?? null,
   });
 }
 
@@ -135,8 +137,8 @@ describe("who may review what", () => {
     expect(result).toEqual({ ok: false, reason: "not-your-order" });
   });
 
-  it("refuses an order that was not delivered", async () => {
-    for (const status of ["processing", "active", "refunded", "cancelled", "review"]) {
+  it("refuses an order that was not delivered or was refunded", async () => {
+    for (const status of ["processing", "refunded", "cancelled", "review"]) {
       const id = orderId();
       await seedOrder({ id, status });
       const result = await createReview({
@@ -147,6 +149,32 @@ describe("who may review what", () => {
         body: "Reviewing something that never arrived.",
       });
       expect(result, status).toEqual({ ok: false, reason: "not-delivered" });
+    }
+
+    const refundedId = orderId();
+    await seedOrder({ id: refundedId, status: "delivered", refundedAt: new Date() });
+    const refundedResult = await createReview({
+      userId: buyer,
+      orderId: refundedId,
+      rating: 5,
+      headline: null,
+      body: "Reviewing an order that was refunded later.",
+    });
+    expect(refundedResult).toEqual({ ok: false, reason: "not-delivered" });
+  });
+
+  it("accepts a review for any fulfilled order status (delivered, completed, active, expired)", async () => {
+    for (const status of ["delivered", "completed", "active", "expired"]) {
+      const id = orderId();
+      await seedOrder({ id, status, productName: `Product ${status}` });
+      const result = await createReview({
+        userId: buyer,
+        orderId: id,
+        rating: 5,
+        headline: "Great service",
+        body: "Everything worked as expected and arrived quickly.",
+      });
+      expect(result.ok, status).toBe(true);
     }
   });
 

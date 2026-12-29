@@ -1,8 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
-
+import { useEffect, useState } from "react";
 
 export type ReviewableOrder = {
   id: string;
@@ -25,9 +24,22 @@ const BODY_MIN = 20;
  * pending until an operator publishes it, so nobody expects it to appear
  * immediately.
  */
-export function ReviewForm({ orders }: { orders: ReviewableOrder[] }) {
+export function ReviewForm({
+  orders,
+  initialOrderId,
+  hasExistingReviews = false,
+}: {
+  orders: ReviewableOrder[];
+  initialOrderId?: string;
+  hasExistingReviews?: boolean;
+}) {
   const router = useRouter();
-  const [orderId, setOrderId] = useState(orders[0]?.id ?? "");
+  const validInitialId =
+    initialOrderId && orders.some((o) => o.id === initialOrderId)
+      ? initialOrderId
+      : (orders[0]?.id ?? "");
+
+  const [orderId, setOrderId] = useState(validInitialId);
   const [rating, setRating] = useState(5);
   const [headline, setHeadline] = useState("");
   const [body, setBody] = useState("");
@@ -35,25 +47,59 @@ export function ReviewForm({ orders }: { orders: ReviewableOrder[] }) {
   const [error, setError] = useState<string | null>(null);
   const [sent, setSent] = useState(false);
 
+  useEffect(() => {
+    if (orders.length > 0 && (!orderId || !orders.some((o) => o.id === orderId))) {
+      setOrderId(orders[0].id);
+    }
+  }, [orders, orderId]);
+
   if (orders.length === 0) {
     return (
-      <p className="rounded-2xl border border-line bg-white p-5 text-[0.875rem] leading-relaxed text-ink-2">
-        Nothing to review yet. An order becomes reviewable once it has been delivered.
-      </p>
+      <div className="rounded-2xl border border-line bg-white p-5 text-[0.875rem] leading-relaxed text-ink-2">
+        <p className="font-semibold text-ink">
+          {hasExistingReviews ? "All delivered orders have been reviewed." : "No orders available to review."}
+        </p>
+        <p className="mt-1 text-ink-2">
+          {hasExistingReviews
+            ? "Thank you for sharing your feedback! Any new orders you complete will appear here for review."
+            : "An order becomes eligible for review once it has been delivered."}
+        </p>
+      </div>
     );
   }
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (pending) return;
-    setPending(true);
     setError(null);
+
+    const trimmedBody = body.trim();
+    if (!orderId) {
+      setError("Please select an order to review.");
+      return;
+    }
+    if (trimmedBody.length < BODY_MIN) {
+      setError(
+        `Please write at least ${BODY_MIN} characters in your review (${BODY_MIN - trimmedBody.length} more characters needed).`,
+      );
+      return;
+    }
+    if (trimmedBody.length > BODY_MAX) {
+      setError(`Your review exceeds the ${BODY_MAX} character limit.`);
+      return;
+    }
+    if (headline.trim().length > 80) {
+      setError("Headline must be 80 characters or fewer.");
+      return;
+    }
+
+    setPending(true);
 
     try {
       const response = await fetch("/api/reviews", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ orderId, rating, headline, body }),
+        body: JSON.stringify({ orderId, rating, headline, body: trimmedBody }),
       });
       const data = (await response.json().catch(() => ({}))) as { ok?: boolean; error?: string };
       if (!response.ok || !data.ok) {
@@ -79,9 +125,24 @@ export function ReviewForm({ orders }: { orders: ReviewableOrder[] }) {
           An operator reads it before it is published, usually within a day. You can see its status
           below; it will not appear on the public page until then.
         </p>
+        <div className="mt-4 flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              setSent(false);
+              setError(null);
+            }}
+            className="btn btn-primary btn-sm"
+          >
+            Review another order
+          </button>
+        </div>
       </div>
     );
   }
+
+  const trimmedLength = body.trim().length;
+  const isBodyLongEnough = trimmedLength >= BODY_MIN;
 
   return (
     <form onSubmit={submit} className="grid gap-4 rounded-2xl border border-line bg-white p-5">
@@ -147,13 +208,23 @@ export function ReviewForm({ orders }: { orders: ReviewableOrder[] }) {
           id="review-body"
           className="field min-h-32"
           value={body}
-          onChange={(event) => setBody(event.target.value)}
+          onChange={(event) => {
+            setBody(event.target.value);
+            if (error) setError(null);
+          }}
           maxLength={BODY_MAX}
           placeholder="What you bought, whether it worked, and what you would tell someone considering it."
         />
-        <p className="mt-1 text-meta text-ink-3">
-          {body.trim().length}/{BODY_MAX} · at least {BODY_MIN} characters
-        </p>
+        <div className="mt-1 flex items-center justify-between text-meta">
+          <span className={isBodyLongEnough ? "font-medium text-emerald-700 dark:text-emerald-400" : "text-ink-3"}>
+            {trimmedLength}/{BODY_MAX}
+            {trimmedLength === 0
+              ? ` · minimum ${BODY_MIN} characters`
+              : !isBodyLongEnough
+                ? ` · ${BODY_MIN - trimmedLength} more character${BODY_MIN - trimmedLength === 1 ? "" : "s"} needed`
+                : " · ✓ Meets minimum length"}
+          </span>
+        </div>
       </div>
 
       {error && (
@@ -165,11 +236,10 @@ export function ReviewForm({ orders }: { orders: ReviewableOrder[] }) {
       <div className="flex flex-wrap items-center gap-3">
         <button
           type="submit"
-          disabled={pending || body.trim().length < BODY_MIN || !orderId}
+          disabled={pending}
           className="btn btn-primary btn-sm"
         >
           {pending ? "Submitting…" : "Submit for review"}
-
         </button>
         <span className="text-meta text-ink-3">
           Published only after an operator checks it. Never edited by us.

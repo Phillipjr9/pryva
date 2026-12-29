@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, notInArray } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, notInArray } from "drizzle-orm";
 import { db } from "@/db";
 import { orders, productReviews, users } from "@/db/schema";
 import { recordAdminAction } from "@/lib/admin/admin-audit";
@@ -34,11 +34,12 @@ export const REVIEW_HEADLINE_MAX = 80;
 export const REVIEW_RATINGS = [1, 2, 3, 4, 5] as const;
 
 /**
- * Delivered and completed only. A refunded, cancelled, processing or failed
- * order is not a purchase the customer received, so it cannot be reviewed —
- * otherwise a refund would still leave a one-star record attached to the order.
+ * Delivered, active, completed and expired (finished terms) orders. A refunded,
+ * cancelled, processing or failed order is not a purchase the customer received
+ * and retained, so it cannot be reviewed — otherwise a refund would still leave a
+ * one-star record attached to the order.
  */
-export const REVIEWABLE_STATUSES = ["delivered", "completed"] as const;
+export const REVIEWABLE_STATUSES = ["delivered", "completed", "active", "expired"] as const;
 
 export type NormalizedReview =
   | { ok: true; rating: number; headline: string | null; body: string }
@@ -92,13 +93,14 @@ export async function createReview(params: {
       status: orders.status,
       service: orders.service,
       productName: orders.productName,
+      refundedAt: orders.refundedAt,
     })
     .from(orders)
     .where(and(eq(orders.id, params.orderId), eq(orders.userId, params.userId)))
     .limit(1);
 
   if (!order) return { ok: false, reason: "not-your-order" };
-  if (!(REVIEWABLE_STATUSES as readonly string[]).includes(order.status)) {
+  if (order.refundedAt || !(REVIEWABLE_STATUSES as readonly string[]).includes(order.status)) {
     return { ok: false, reason: "not-delivered" };
   }
 
@@ -204,9 +206,14 @@ export async function listReviewableOrders(userId: string) {
     .limit(REVIEWED_ORDERS_LOOKBACK);
   const reviewedIds = reviewed.map((row) => row.orderId);
 
-  // Delivered, this customer's, and not one of those: the filter is the
-  // database's, so the limit counts orders that will actually be offered.
-  const reviewable = [eq(orders.userId, userId), inArray(orders.status, [...REVIEWABLE_STATUSES])];
+  // Delivered, active, completed or expired, not refunded, this customer's,
+  // and not one of those: the filter is the database's, so the limit counts
+  // orders that will actually be offered.
+  const reviewable = [
+    eq(orders.userId, userId),
+    inArray(orders.status, [...REVIEWABLE_STATUSES]),
+    isNull(orders.refundedAt),
+  ];
   if (reviewedIds.length > 0) reviewable.push(notInArray(orders.id, reviewedIds));
 
   return db
