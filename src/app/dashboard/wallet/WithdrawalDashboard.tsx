@@ -512,8 +512,8 @@ export function WithdrawalDashboard({ balance, userId, testMode = false }: { bal
             aria-pressed={activeTab === tab.key}
             className={`tap-row shrink-0 rounded-full border px-3.5 py-1.5 text-meta font-semibold transition-colors ${
               activeTab === tab.key
-                ? "border-ink bg-ink text-white"
-                : "border-line bg-white/70 text-ink-2 hover:border-lav-200"
+                ? "border-ink bg-ink text-white dark:bg-lav-600 dark:border-lav-500"
+                : "border-line bg-white/70 dark:bg-lav-950/40 text-ink-2 hover:border-lav-200"
             }`}
           >
             {tab.label}

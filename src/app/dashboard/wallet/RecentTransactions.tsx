@@ -72,7 +72,7 @@ export function RecentTransactions({
                 type="button"
                 key={String(row.transaction.id ?? idx)}
                 onClick={() => setSelectedTx(row.transaction ?? null)}
-                className="group -mx-2 flex w-[calc(100%+1rem)] min-w-0 items-start text-left transition-colors hover:bg-lav-50/50 rounded-xl px-2 cursor-pointer focus-visible:outline-2 focus-visible:outline-lav-600 focus-visible:outline-offset-1"
+                className="group -mx-2 flex w-[calc(100%+1rem)] min-w-0 items-start text-left transition-colors hover:bg-lav-50/50 dark:hover:bg-lav-900/30 rounded-xl px-2 cursor-pointer focus-visible:outline-2 focus-visible:outline-lav-600 focus-visible:outline-offset-1"
                 aria-haspopup="dialog"
               >
                 <div className="w-full pointer-events-none">{row.content}</div>
