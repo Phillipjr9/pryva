@@ -1087,36 +1087,105 @@ body[data-theme="dark"] {
 }
 
 /* Dark Mode Gradient Stops */
-[data-theme="dark"] :where(.from-white),
-.dark :where(.from-white) {
-  --tw-gradient-from: var(--color-cream-2) var(--tw-gradient-from-position) !important;
+[data-theme="dark"] :where(
+  .from-white,
+  .from-lav-100,
+  .from-lav-100\/80,
+  .from-lav-50,
+  .from-lav-50\/60,
+  .from-lav-50\/40,
+  .from-\[\#ffffff\],
+  .from-\[\#fffdfa\],
+  .from-\[\#faf6ff\],
+  .from-\[\#f6f0ff\],
+  .from-\[\#f7f1ff\]
+),
+.dark :where(
+  .from-white,
+  .from-lav-100,
+  .from-lav-100\/80,
+  .from-lav-50,
+  .from-lav-50\/60,
+  .from-lav-50\/40,
+  .from-\[\#ffffff\],
+  .from-\[\#fffdfa\],
+  .from-\[\#faf6ff\],
+  .from-\[\#f6f0ff\],
+  .from-\[\#f7f1ff\]
+) {
+  --tw-gradient-from: #181128 var(--tw-gradient-from-position) !important;
+  --tw-gradient-stops: var(--tw-gradient-via-stops, var(--tw-gradient-from) var(--tw-gradient-from-position), var(--tw-gradient-to, rgba(24, 17, 40, 0)) var(--tw-gradient-to-position)) !important;
 }
 
-[data-theme="dark"] :where(.via-white),
-.dark :where(.via-white) {
-  --tw-gradient-via: var(--color-cream-2) var(--tw-gradient-via-position) !important;
-  --tw-gradient-stops: var(--tw-gradient-via-stops) !important;
+[data-theme="dark"] :where(
+  .via-white,
+  .via-cream,
+  .via-\[\#ffffff\],
+  .via-\[\#fffdfa\],
+  .via-\[\#faf6ff\],
+  .via-\[\#f6f0ff\],
+  .via-\[\#f7f1ff\]
+),
+.dark :where(
+  .via-white,
+  .via-cream,
+  .via-\[\#ffffff\],
+  .via-\[\#fffdfa\],
+  .via-\[\#faf6ff\],
+  .via-\[\#f6f0ff\],
+  .via-\[\#f7f1ff\]
+) {
+  --tw-gradient-via: #140f22 var(--tw-gradient-via-position) !important;
+  --tw-gradient-stops: var(--tw-gradient-from) var(--tw-gradient-from-position), var(--tw-gradient-via) var(--tw-gradient-via-position), var(--tw-gradient-to) var(--tw-gradient-to-position) !important;
 }
 
-[data-theme="dark"] :where(.to-white),
-.dark :where(.to-white) {
-  --tw-gradient-to: var(--color-cream-2) var(--tw-gradient-to-position) !important;
+[data-theme="dark"] :where(
+  .to-white,
+  .to-cream,
+  .to-cream\/40,
+  .to-cream\/30,
+  .to-cream-2,
+  .to-\[\#ffffff\],
+  .to-\[\#fffdfa\],
+  .to-\[\#faf6ff\],
+  .to-\[\#f6f0ff\],
+  .to-\[\#f7f1ff\]
+),
+.dark :where(
+  .to-white,
+  .to-cream,
+  .to-cream\/40,
+  .to-cream\/30,
+  .to-cream-2,
+  .to-\[\#ffffff\],
+  .to-\[\#fffdfa\],
+  .to-\[\#faf6ff\],
+  .to-\[\#f6f0ff\],
+  .to-\[\#f7f1ff\]
+) {
+  --tw-gradient-to: #0c0914 var(--tw-gradient-to-position) !important;
 }
 
-[data-theme="dark"] :where(.via-\[\#fffdfa\], .via-\[\#faf6ff\], .via-\[\#f6f0ff\]),
-.dark :where(.via-\[\#fffdfa\], .via-\[\#faf6ff\], .via-\[\#f6f0ff\]) {
-  --tw-gradient-via: var(--color-cream-2) var(--tw-gradient-via-position) !important;
-  --tw-gradient-stops: var(--tw-gradient-via-stops) !important;
+[data-theme="dark"] :where(.bg-peach, .bg-peach\/30, .bg-peach\/40, .bg-peach\/50, .bg-peach\/60),
+.dark :where(.bg-peach, .bg-peach\/30, .bg-peach\/40, .bg-peach\/50, .bg-peach\/60) {
+  background-color: rgba(58, 40, 92, 0.2) !important;
 }
 
-[data-theme="dark"] :where(.to-cream, .to-cream\/40, .to-cream\/30),
-.dark :where(.to-cream, .to-cream\/40, .to-cream\/30) {
-  --tw-gradient-to: var(--color-cream) var(--tw-gradient-to-position) !important;
-}
-
-[data-theme="dark"] :where(.from-lav-50, .from-lav-50\/60, .from-lav-50\/40),
-.dark :where(.from-lav-50, .from-lav-50\/60, .from-lav-50\/40) {
-  --tw-gradient-from: var(--color-cream-2) var(--tw-gradient-from-position) !important;
+[data-theme="dark"] :where(
+  .bg-\[\#f6f1fc\],
+  .bg-\[\#f1edf8\],
+  .bg-\[\#f8f7f4\],
+  .bg-\[\#f8f6f1\],
+  .bg-\[\#eeeaf6\]
+),
+.dark :where(
+  .bg-\[\#f6f1fc\],
+  .bg-\[\#f1edf8\],
+  .bg-\[\#f8f7f4\],
+  .bg-\[\#f8f6f1\],
+  .bg-\[\#eeeaf6\]
+) {
+  background-color: var(--color-cream-2) !important;
 }
 
 [data-theme="dark"] :where(

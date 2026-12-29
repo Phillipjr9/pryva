@@ -104,7 +104,7 @@ export default function ReferralsPage() {
 
       <section className="pb-16">
         <div className="shell">
-          <div className="mx-auto max-w-3xl overflow-hidden rounded-[2rem] border border-lav-200 bg-gradient-to-br from-lav-100 via-[#f7f1ff] to-cream px-6 py-10 sm:px-10">
+          <div className="mx-auto max-w-3xl overflow-hidden rounded-[2rem] border border-lav-200 dark:border-lav-400/20 bg-gradient-to-br from-lav-100 via-[#f7f1ff] to-cream dark:from-[#1b122c] dark:via-[#160f24] dark:to-[#100a1c] px-6 py-10 sm:px-10 shadow-xl">
             <div className="grid gap-6 text-center sm:grid-cols-3">
               {[
                 { label: "Reward rate", value: `${DEFAULT_REWARD_PERCENT}%` },
