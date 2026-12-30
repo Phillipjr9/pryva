@@ -19,15 +19,19 @@ const secondary =
   "inline-flex items-center justify-center rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50";
 
 function VerifyEmail() {
-  const token = useSearchParams().get("token");
+  const searchParams = useSearchParams();
+  const token = searchParams.get("token");
+  const confirmed = searchParams.get("confirmed");
   // Derived during render, not set inside the effect: a synchronous setState in an
   // effect body is what react-hooks/set-state-in-effect rejects.
-  const [outcome, setOutcome] = useState<Outcome | null>(token ? { status: "working" } : null);
+  const [outcome, setOutcome] = useState<Outcome | null>(
+    confirmed === "1" ? { status: "verified" } : token ? { status: "working" } : null,
+  );
   const [sending, setSending] = useState(false);
   const [needsSignIn, setNeedsSignIn] = useState(false);
 
   useEffect(() => {
-    if (!token) return;
+    if (!token || confirmed === "1") return;
     let cancelled = false;
     (async () => {
       try {
@@ -50,7 +54,7 @@ function VerifyEmail() {
     return () => {
       cancelled = true;
     };
-  }, [token]);
+  }, [token, confirmed]);
 
   // "Start sending" lives in the handler, not the effect, for the same reason.
   const resend = useCallback(async () => {

@@ -170,16 +170,12 @@ export async function confirmEmailChange(rawToken: string): Promise<ConfirmResul
   const token = rawToken.trim();
   if (!token || token.length > 200) return { ok: false, error: EMAIL_CHANGE_INVALID };
 
+  const tokenHashValue = hashToken(token);
+
   const [request] = await db
     .select()
     .from(emailChangeRequests)
-    .where(
-      and(
-        eq(emailChangeRequests.tokenHash, hashToken(token)),
-        isNull(emailChangeRequests.consumedAt),
-        gt(emailChangeRequests.expiresAt, new Date()),
-      ),
-    )
+    .where(eq(emailChangeRequests.tokenHash, tokenHashValue))
     .limit(1);
   if (!request) return { ok: false, error: EMAIL_CHANGE_INVALID };
 
@@ -189,6 +185,18 @@ export async function confirmEmailChange(rawToken: string): Promise<ConfirmResul
     .where(and(eq(users.id, request.userId), isNull(users.deletedAt)))
     .limit(1);
   if (!user) return { ok: false, error: EMAIL_CHANGE_INVALID };
+
+  // If already consumed, check if the email change already took effect
+  if (request.consumedAt !== null) {
+    if (normaliseEmail(user.email) === normaliseEmail(request.newEmail)) {
+      return { ok: true, email: request.newEmail, previousEmail: user.email };
+    }
+    return { ok: false, error: EMAIL_CHANGE_INVALID };
+  }
+
+  if (request.expiresAt.getTime() <= Date.now()) {
+    return { ok: false, error: EMAIL_CHANGE_INVALID };
+  }
 
   // The address was free when the link was sent; it may not be now.
   const [taken] = await db

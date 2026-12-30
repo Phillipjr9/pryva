@@ -155,18 +155,40 @@ export async function confirmEmailVerification(
     return { ok: false, error: VERIFY_INVALID_MESSAGE };
   }
 
+  const tokenHashValue = hashToken(token);
+
   const [row] = await db
-    .select({ id: emailVerificationTokens.id, userId: emailVerificationTokens.userId })
+    .select({
+      id: emailVerificationTokens.id,
+      userId: emailVerificationTokens.userId,
+      usedAt: emailVerificationTokens.usedAt,
+      expiresAt: emailVerificationTokens.expiresAt,
+    })
     .from(emailVerificationTokens)
-    .where(
-      and(
-        eq(emailVerificationTokens.tokenHash, hashToken(token)),
-        isNull(emailVerificationTokens.usedAt),
-        gt(emailVerificationTokens.expiresAt, new Date()),
-      ),
-    )
+    .where(eq(emailVerificationTokens.tokenHash, tokenHashValue))
     .limit(1);
+
   if (!row) return { ok: false, error: VERIFY_INVALID_MESSAGE };
+
+  // If the token was already redeemed, check if the account is verified
+  if (row.usedAt !== null) {
+    const [user] = await db
+      .select({ id: users.id, emailVerifiedAt: users.emailVerifiedAt })
+      .from(users)
+      .where(eq(users.id, row.userId))
+      .limit(1);
+
+    if (user?.emailVerifiedAt) {
+      return { ok: true, userId: row.userId, firstVerification: false };
+    }
+
+    return { ok: false, error: VERIFY_INVALID_MESSAGE };
+  }
+
+  // Check expiration
+  if (row.expiresAt.getTime() <= Date.now()) {
+    return { ok: false, error: VERIFY_INVALID_MESSAGE };
+  }
 
   // One transaction: marking the token used and recording the verification must
   // not be separable, or a crash between them leaves a live token for an account
@@ -187,6 +209,7 @@ export async function confirmEmailVerification(
       .where(eq(emailVerificationTokens.id, row.id));
     return updated.length > 0;
   });
+
   // The user id is returned so the caller can send the receipt and the welcome
   // without a second lookup. They are deliberately *not* sent from inside the
   // transaction above: mail latency and provider failures have no business
