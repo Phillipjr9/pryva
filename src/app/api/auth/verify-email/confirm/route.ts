@@ -11,6 +11,29 @@ import { readJsonWithLimit, RequestBodyTooLargeError } from "@/lib/platform/requ
 
 export const dynamic = "force-dynamic";
 
+export async function GET(request: NextRequest) {
+  try {
+    const token = request.nextUrl.searchParams.get("token");
+    if (!token) {
+      return NextResponse.redirect(new URL("/verify-email", request.url));
+    }
+
+    const result = await confirmEmailVerification(token);
+    if (result.ok) {
+      scheduleOnboardingEmails(result.userId);
+      if (result.firstVerification) scheduleVerifiedSignupAlert(result.userId);
+      return NextResponse.redirect(new URL("/verify-email?confirmed=1", request.url));
+    }
+
+    return NextResponse.redirect(
+      new URL(`/verify-email?token=${encodeURIComponent(token)}`, request.url),
+    );
+  } catch (error) {
+    console.error("[auth] verification confirm GET failed", error);
+    return NextResponse.redirect(new URL("/verify-email", request.url));
+  }
+}
+
 /**
  * Redeem a confirmation token. Deliberately unauthenticated: the link arrives by
  * email and may be opened in a browser with no session, so requiring one would
