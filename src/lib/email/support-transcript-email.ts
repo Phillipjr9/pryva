@@ -116,7 +116,7 @@ export function makeSupportTranscriptEmail(input: SupportTranscriptEmailInput): 
     `5 Stars (Excellent): ${ticketUrl}?rate=5`,
     ``,
     `View this conversation online: ${ticketUrl}`,
-    `Pryva Technologies · Lagos, Nigeria`,
+    `PryvaLogs Technologies · Lagos, Nigeria`,
   );
 
   const text = textLines.join("\n");
@@ -153,10 +153,10 @@ export function makeSupportTranscriptEmail(input: SupportTranscriptEmailInput): 
 <html lang="en" xmlns="http://www.w3.org/1999/xhtml"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="light"><meta name="supported-color-schemes" content="light">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&family=Manrope:wght@700;800&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=DM+Sans:wght@400;500;700&family=Manrope:wght@700;800&display=swap">
 <style>@media only screen and (max-width:620px){.shell{width:100% !important;} .pad{padding-left:8px !important;padding-right:8px !important;}}</style>
 </head>
-<body style="margin:0;padding:0;background:${C.cream};">
+<body style="margin:0;padding:0;background:${C.cream};font-family:'Plus Jakarta Sans','DM Sans',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
 <div style="display:none;max-height:0;max-width:0;opacity:0;overflow:hidden;font-size:1px;line-height:1px;color:${C.cream};">${esc(preheader)}&#847;&zwnj; &#847;&zwnj; &#847;&zwnj;</div>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width:100%;table-layout:fixed;background:linear-gradient(180deg,#f4efe6 0%,#faf7f1 45%,#f6f2ec 100%);">
 <tr><td align="center" style="padding:34px 14px 10px;">
@@ -210,8 +210,8 @@ export function makeSupportTranscriptEmail(input: SupportTranscriptEmailInput): 
     </tr></table>
   </td></tr>
 
-  <tr><td align="center" style="padding:28px 24px 36px;font-family:'DM Sans',-apple-system,sans-serif;font-size:12px;line-height:1.7;color:${C.ink3};">
-    Pryva Technologies · Lagos, Nigeria<br>&#169; ${new Date().getFullYear()} Pryva Technologies
+  <tr><td align="center" style="padding:28px 24px 36px;font-family:'Plus Jakarta Sans','DM Sans',-apple-system,sans-serif;font-size:12px;line-height:1.7;color:${C.ink3};">
+    PryvaLogs Technologies · Lagos, Nigeria<br>&#169; ${new Date().getFullYear()} PryvaLogs Technologies
   </td></tr>
 </table>
 
