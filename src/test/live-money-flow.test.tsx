@@ -3,6 +3,7 @@ import { startCheckoutReturn, bindCheckoutReturn, readCheckoutReturn } from "@/l
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { PaystackTopUpFlow } from "@/components/dashboard/PaystackTopUpFlow";
+import { AddMoneyButton } from "@/components/dashboard/AddMoneyButton";
 import { TopUpForm } from "@/components/dashboard/TopUpForm";
 import { TopUpReturn } from "@/app/dashboard/wallet/TopUpReturn";
 import { WithdrawalReviewDialog, type WithdrawalReview } from "@/components/dashboard/WithdrawalReviewDialog";
@@ -95,6 +96,16 @@ describe("real Paystack top-up flow", () => {
     fireEvent.click(screen.getByRole("button", { name: "Continue to checkout" }));
     expect((await screen.findByRole("alert")).textContent).toContain("No payment was opened");
     expect(mocks.navigate).not.toHaveBeenCalled();
+  });
+
+  it("opens the top-up flow directly when Add Money button is clicked", async () => {
+    render(<AddMoneyButton balance={5000} userId={userId} />);
+    const button = screen.getByRole("button", { name: /Add money/i });
+    expect(button).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "Add funds to your wallet" })).toBeNull();
+
+    fireEvent.click(button);
+    expect(screen.getByRole("heading", { name: "Add funds to your wallet" })).toBeTruthy();
   });
 
   it("shows outstanding references and blocks another checkout until reconciliation", async () => {

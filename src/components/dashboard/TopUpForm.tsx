@@ -6,6 +6,7 @@ import Link from "next/link";
 import { formatNaira } from "@/lib/services/catalog";
 import { PAYSTACK_TOPUP_UPDATED, forgetPaystackTopUp, notifyPaystackTopUpsChanged, readPendingPaystackTopUps, type PendingPaystackTopUp } from "@/lib/payments/paystack-topup-intent";
 import { PaystackTopUpFlow } from "@/components/dashboard/PaystackTopUpFlow";
+export { AddMoneyButton } from "@/components/dashboard/AddMoneyButton";
 
 export function TopUpForm({ balance, userId, testMode = false }: { balance: number; userId: string; testMode?: boolean }) {
   return <LiveTopUp balance={balance} userId={userId} testMode={testMode} />;

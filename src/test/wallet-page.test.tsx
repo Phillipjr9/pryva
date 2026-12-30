@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 const mocks = vi.hoisted(() => ({ user: vi.fn() }));
 vi.mock("@/lib/identity/auth", () => ({ requireUser: mocks.user }));
+vi.mock("@/components/dashboard/AddMoneyButton", () => ({ AddMoneyButton: () => <button type="button">+ Add money</button> }));
 vi.mock("@/components/dashboard/TopUpForm", () => ({ TopUpForm: () => null }));
 vi.mock("@/components/dashboard/DemoWithdrawal", () => ({ DemoWithdrawal: () => null }));
 vi.mock("@/app/dashboard/wallet/WithdrawalDashboard", () => ({ WithdrawalDashboard: () => null }));
@@ -39,10 +40,9 @@ describe("wallet dashboard", () => {
     expect(html).toContain("₦2,000"); // purchases only
     expect(html).toContain("−₦3,000"); // withdrawal is outgoing
     expect(html).not.toContain("90 days");
-    expect(html).toContain('href="#fund-wallet"');
+    expect(html).toContain("Add money");
     expect(html).toContain('href="#withdraw"');
     expect(html).toContain('href="#activity"');
-    expect(html).toContain('id="fund-wallet"');
     expect(html).toContain('id="activity"');
   });
 });

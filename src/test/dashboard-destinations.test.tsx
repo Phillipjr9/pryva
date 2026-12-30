@@ -177,7 +177,7 @@ describe("small-screen layout guards", () => {
   const guarded: Array<[string, string]> = [
     ["app/dashboard/page.tsx", "grid min-w-0 grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,0.75fr)]"],
     ["app/dashboard/loading.tsx", "grid min-w-0 grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,0.75fr)]"],
-    ["app/dashboard/wallet/page.tsx", "grid min-w-0 grid-cols-1 gap-4 lg:grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)]"],
+    ["app/dashboard/wallet/page.tsx", "grid min-w-0 gap-3 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,0.7fr)]"],
     ["app/dashboard/support/page.tsx", "grid min-w-0 grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)]"],
   ];
 
