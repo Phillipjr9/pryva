@@ -146,7 +146,7 @@ describe("confirmEmailChange", () => {
     expect(user.emailVerifiedAt).toBeTruthy();
   });
 
-  it("is idempotent when replayed after successful confirmation", async () => {
+  it("rejects token replay once consumed", async () => {
     const rawToken = "super-secret-change-token-123456789";
     await database.insert(emailChangeRequests).values({
       userId: USER_ID,
@@ -160,9 +160,9 @@ describe("confirmEmailChange", () => {
     expect(first.ok).toBe(true);
 
     const second = await emailChange.confirmEmailChange(rawToken);
-    expect(second.ok).toBe(true);
-    if (second.ok) {
-      expect(second.email).toBe("newada@example.com");
+    expect(second.ok).toBe(false);
+    if (!second.ok) {
+      expect(second.error).toBe(emailChange.EMAIL_CHANGE_INVALID);
     }
   });
 });
