@@ -25,7 +25,7 @@ export function expiryTemplate(term: { service: string; seconds: number }, order
   <meta name="color-scheme" content="light">
   <meta name="supported-color-schemes" content="light">
   <title>${subject}</title>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@600;700;800&display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@600;700;800&display=swap">
   <style>
     @media only screen and (max-width: 620px) {
       .email-container { width: 100% !important; }
@@ -33,7 +33,7 @@ export function expiryTemplate(term: { service: string; seconds: number }, order
     }
   </style>
 </head>
-<body style="margin:0;padding:0;background-color:#faf7f1;font-family:'DM Sans',-apple-system,'Segoe UI',Helvetica,Arial,sans-serif;">
+<body style="margin:0;padding:0;background-color:#faf7f1;font-family:'Plus Jakarta Sans','DM Sans',-apple-system,'Segoe UI',Helvetica,Arial,sans-serif;">
   <div style="display:none;max-height:0;max-width:0;opacity:0;overflow:hidden;font-size:1px;line-height:1px;color:#faf7f1;">${detail}&#847;&zwnj; &#847;&zwnj; &#847;&zwnj;</div>
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:#faf7f1;">
     <tr>
@@ -102,16 +102,16 @@ export function expiryTemplate(term: { service: string; seconds: number }, order
       <td align="center" style="padding:0 16px;">
         <table role="presentation" width="600" cellpadding="0" cellspacing="0" style="width:600px;max-width:100%;" class="email-container">
           <tr>
-            <td align="center" style="padding:30px 24px 36px;font-family:'DM Sans',-apple-system,'Segoe UI',Helvetica,Arial,sans-serif;font-size:12px;line-height:1.7;color:#6b5f74;">
+            <td align="center" style="padding:30px 24px 36px;font-family:'Plus Jakarta Sans','DM Sans',-apple-system,'Segoe UI',Helvetica,Arial,sans-serif;font-size:12px;line-height:1.7;color:#6b5f74;">
               Questions? Visit the
               <a href="${site}/help" style="color:#8266C9;font-weight:600;text-decoration:none;">help center</a>
               or <a href="${site}/contact" style="color:#8266C9;font-weight:600;text-decoration:none;">contact support</a>.
               <br><br>
-              This is a transactional message about activity involving Pryva.
+              This is a transactional message about activity involving PryvaLogs.
               <br><br>
-              Pryva Technologies &#183; Lagos, Nigeria
+              PryvaLogs Technologies &#183; Lagos, Nigeria
               <br><br>
-              &#169; ${new Date().getFullYear()} Pryva Technologies
+              &#169; ${new Date().getFullYear()} PryvaLogs Technologies
             </td>
           </tr>
         </table>

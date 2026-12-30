@@ -49,14 +49,14 @@ async function sendConfirmation(to: string, link: string, name: string): Promise
   const sender = process.env.RESEND_FROM_EMAIL?.trim();
   if (!sender) return false;
   const safeName = escapeHtml(name.slice(0, 80) || "there");
-  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@600;700;800&display=swap"></head><body style="margin:0;padding:28px 16px;background:#faf7f1;font-family:'DM Sans',-apple-system,'Segoe UI',Helvetica,Arial,sans-serif;">
+  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@600;700;800&display=swap"></head><body style="margin:0;padding:28px 16px;background:#faf7f1;font-family:'Plus Jakarta Sans','DM Sans',-apple-system,'Segoe UI',Helvetica,Arial,sans-serif;">
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width:100%;table-layout:fixed;"><tr><td align="center">
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width:100%;max-width:520px;table-layout:fixed;">
       <tr><td style="padding-bottom:16px;">${emailBrandLockup(siteUrl())}</td></tr>
       <tr><td style="padding-bottom:16px;"><img src="${siteUrl()}/images/email/hero-email-confirm.jpg" width="520" alt="Confirm your new email address" style="display:block;width:100%;max-width:520px;height:auto;border:0;border-radius:22px;"></td></tr>
       <tr><td style="border-radius:22px;background:#fffdfa;border:1px solid #e7e0ee;box-shadow:0 22px 40px -26px rgba(45,30,80,0.55);padding:26px 24px;">
         <h1 style="margin:0 0 12px;font-family:'Manrope',-apple-system,'Segoe UI',Helvetica,Arial,sans-serif;font-size:22px;font-weight:800;color:#241b3a;">Confirm your new email</h1>
-        <p style="margin:0 0 18px;font-size:14px;line-height:1.7;color:#5b4f6b;">Hi ${safeName}, confirm this address to use it for signing in to Pryva. The link works for two hours.</p>
+        <p style="margin:0 0 18px;font-size:14px;line-height:1.7;color:#5b4f6b;">Hi ${safeName}, confirm this address to use it for signing in to PryvaLogs. The link works for two hours.</p>
         <table role="presentation" cellpadding="0" cellspacing="0"><tr>
           <td style="border-radius:14px;background:linear-gradient(135deg,#8266C9,#6f52b8 55%,#9a7ee0);box-shadow:0 14px 26px -10px rgba(60,40,110,0.75),inset 0 1px 0 rgba(255,255,255,0.45);">
             <a href="${escapeHtml(link)}" style="display:inline-block;padding:13px 24px;font-size:13px;font-weight:700;color:#ffffff;text-decoration:none;">Confirm this email</a>
@@ -64,9 +64,9 @@ async function sendConfirmation(to: string, link: string, name: string): Promise
         </tr></table>
         <p style="margin:18px 0 0;font-size:12px;line-height:1.7;color:#8a7f97;">If you didn't ask for this, ignore this email — your address stays as it is.</p>
       </td></tr>
-      <tr><td align="center" style="padding:24px 12px 12px;font-family:'DM Sans',-apple-system,'Segoe UI',Helvetica,Arial,sans-serif;font-size:12px;line-height:1.7;color:#8a7f97;">
+      <tr><td align="center" style="padding:24px 12px 12px;font-family:'Plus Jakarta Sans','DM Sans',-apple-system,'Segoe UI',Helvetica,Arial,sans-serif;font-size:12px;line-height:1.7;color:#8a7f97;">
         Questions? Visit the <a href="${siteUrl()}/help" style="color:#8266C9;font-weight:600;text-decoration:none;">help center</a> or <a href="${siteUrl()}/contact" style="color:#8266C9;font-weight:600;text-decoration:none;">contact support</a>.
-        <br><br>Pryva Technologies · Lagos, Nigeria<br>&#169; ${new Date().getFullYear()} Pryva Technologies
+        <br><br>PryvaLogs Technologies · Lagos, Nigeria<br>&#169; ${new Date().getFullYear()} PryvaLogs Technologies
       </td></tr>
     </table>
   </td></tr></table></body></html>`;

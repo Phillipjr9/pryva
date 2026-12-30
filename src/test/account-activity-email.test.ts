@@ -328,7 +328,7 @@ describe("larger shared email branding", () => {
     for (const { html } of templates) {
       expect(html).toContain('/images/brand/pryva-mark.png" width="38" height="38"');
       expect(html).toContain("font-size:26px");
-      expect(html).toContain("Pryva</td>");
+      expect(html).toMatch(/Pryva(?:<span[^>]*>)?Logs(?:<\/span>)?<\/td>/);
       expect(html).not.toContain("vercel.app");
     }
   });

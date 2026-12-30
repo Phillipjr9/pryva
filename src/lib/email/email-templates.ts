@@ -37,7 +37,7 @@ function emailWrapper(content: string, preheader: string = ""): string {
   <meta name="color-scheme" content="light">
   <meta name="supported-color-schemes" content="light">
   <meta name="theme-color" content="${config.backgroundColor}">
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700&display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap">
   <style>
     @media only screen and (max-width: 620px) {
       .email-container { width: 100% !important; }
@@ -45,7 +45,7 @@ function emailWrapper(content: string, preheader: string = ""): string {
     }
   </style>
 </head>
-<body style="margin:0;padding:0;background-color:${config.backgroundColor};">
+<body style="margin:0;padding:0;background-color:${config.backgroundColor};font-family:'Plus Jakarta Sans','DM Sans',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
   ${preheader ? `<div style="display:none;max-height:0;max-width:0;opacity:0;overflow:hidden;mso-hide:all;font-size:1px;line-height:1px;color:${config.backgroundColor};">${preheader}&#847;&zwnj; &#847;&zwnj; &#847;&zwnj; &#847;&zwnj; &#847;&zwnj; &#847;&zwnj; &#847;&zwnj; &#847;&zwnj; </div>` : ""}
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:${config.backgroundColor};">
     <tr><td align="center" style="padding:34px 16px 0;">
@@ -60,16 +60,16 @@ function emailWrapper(content: string, preheader: string = ""): string {
     <tr><td align="center" style="padding:0 16px;">
 <table role="presentation" width="600" cellpadding="0" cellspacing="0" style="width:600px;max-width:100%;" class="email-container">
   <tr>
-    <td align="center" style="padding:30px 24px 36px;font-family:'DM Sans', -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif;font-size:12px;line-height:1.7;color:${config.textSecondary};">
+    <td align="center" style="padding:30px 24px 36px;font-family:'Plus Jakarta Sans','DM Sans',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:12px;line-height:1.7;color:${config.textSecondary};">
       Questions? Visit the
       <a href="${config.siteUrl}/help" style="color:${config.accentColor};font-weight:600;text-decoration:none;">help center</a>
       or <a href="${config.siteUrl}/contact" style="color:${config.accentColor};font-weight:600;text-decoration:none;">contact support</a>.
       <br><br>
-      This is a transactional message about activity involving Pryva.
+      This is a transactional message about activity involving PryvaLogs.
       <br><br>
-      Pryva Technologies &#183; Lagos, Nigeria
+      PryvaLogs Technologies &#183; Lagos, Nigeria
       <br><br>
-      &#169; ${new Date().getFullYear()} Pryva Technologies
+      &#169; ${new Date().getFullYear()} PryvaLogs Technologies
     </td>
   </tr>
 </table></td></tr>
