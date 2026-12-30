@@ -8,7 +8,7 @@ import { formatNaira } from "@/lib/services/catalog";
 import { customerWalletDescription, walletEntryDirection, walletEntrySign } from "@/lib/payments/wallet-activity";
 import { withdrawableBalance } from "@/lib/payments/withdrawable-balance";
 import { openHolds } from "@/lib/payments/reservations";
-import { TopUpForm } from "@/components/dashboard/TopUpForm";
+import { AddMoneyButton } from "@/components/dashboard/AddMoneyButton";
 import { ExportTransactionsButton } from "@/components/dashboard/ExportTransactionsButton";
 import { WithdrawalDashboard } from "./WithdrawalDashboard";
 import { TopUpReturn } from "./TopUpReturn";
@@ -116,7 +116,7 @@ export default async function WalletPage({
             </div>
             <div className="mt-5 h-px bg-gradient-to-r from-white/25 via-white/10 to-transparent" />
             <nav aria-label="Wallet actions" className="mt-4 flex flex-wrap gap-2">
-              <a href="#fund-wallet" className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-white !px-4 text-[0.8125rem] font-bold !text-slate-900 shadow-md transition hover:bg-lav-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white" data-theme-ignore><span aria-hidden="true" className="text-base leading-none">+</span> Add money</a>
+              <AddMoneyButton balance={user.walletBalance} userId={user.id} testMode={paystackTestMode} />
               <a href="#withdraw" className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-white/25 bg-white/10 px-4 text-[0.8125rem] font-semibold text-white transition hover:bg-white/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">Withdraw <span aria-hidden="true">↗</span></a>
               <a href="#activity" className="inline-flex min-h-11 items-center justify-center rounded-xl px-3 text-[0.8125rem] font-semibold text-white/85 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">Activity</a>
             </nav>
@@ -136,78 +136,69 @@ export default async function WalletPage({
         </div>
       </section>
 
-      {/* minmax(0,…) tracks: an implicit auto track is sized to its items’
-          min-content, and an unbroken transaction reference is wide enough to
-          push the whole wallet past a 320px viewport. */}
-      <div className="grid min-w-0 grid-cols-1 gap-4 lg:grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)] lg:items-start">
-        <div id="fund-wallet" className="min-w-0 scroll-mt-24"><TopUpForm balance={user.walletBalance} userId={user.id} testMode={paystackTestMode} /></div>
-
-        <div className="grid min-w-0 grid-cols-1 gap-4">
-          <section id="activity" className="min-w-0 scroll-mt-24 rounded-[1.5rem] border border-line dark:border-lav-400/20 bg-[#fffdfa] dark:bg-[#140f22] p-4 sm:p-5 shadow-xs">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="text-[1rem] font-semibold">Transaction history</h2>
-              <div className="flex items-center gap-2.5">
-                <span className="text-micro text-ink-3">
-                  {transactions.length} newest entr{transactions.length === 1 ? "y" : "ies"} · export has all
-                </span>
-                {transactions.length > 0 && <ExportTransactionsButton />}
-              </div>
-            </div>
-            {transactions.length === 0 ? (
-              <p className="mt-4 rounded-xl border border-dashed border-line bg-cream/50 px-4 py-6 text-center text-[0.8125rem] text-ink-3">
-                Your first top-up will show up here.
-              </p>
-            ) : (
-              <RecentTransactions rows={transactions.map(tx => ({
-                direction: walletEntryDirection(tx.type),
-                searchText: `${customerWalletDescription(tx.description)} ${tx.reference}`,
-                transaction: {
-                  id: tx.id,
-                  userId: tx.userId,
-                  orderId: tx.orderId,
-                  type: tx.type,
-                  amount: tx.amount,
-                  balanceAfter: tx.balanceAfter,
-                  description: tx.description,
-                  reference: tx.reference,
-                  createdAt: tx.createdAt,
-                  direction: walletEntryDirection(tx.type),
-                },
-                content: (
-                  <div key={tx.id} className="flex min-w-0 items-start gap-3 py-3.5">
-                    <span aria-hidden="true" className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-base font-semibold ${walletEntryDirection(tx.type) === "in" ? "bg-emerald-50 text-emerald-700" : walletEntryDirection(tx.type) === "out" ? "bg-lav-50 text-lav-700" : "bg-cream text-ink-2"}`}>{walletEntryDirection(tx.type) === "in" ? "↙" : walletEntryDirection(tx.type) === "out" ? "↗" : "•"}</span>
-                    <div className="min-w-0 flex-1">
-                      <p className="[overflow-wrap:anywhere] text-[0.8125rem] font-medium text-ink">{customerWalletDescription(tx.description)}</p>
-                      <p className="[overflow-wrap:anywhere] text-micro text-ink-3">
-                        {tx.reference} ·{" "}
-                        {new Date(tx.createdAt).toLocaleString("en-NG", {
-                          day: "numeric",
-                          month: "short",
-                          year: "numeric",
-                          hour: "2-digit",
-                          minute: "2-digit",
-                        })}
-                      </p>
-                    </div>
-                    <div className="shrink-0 text-right">
-                      <p
-                        className={`text-[0.8125rem] font-semibold ${
-                          walletEntryDirection(tx.type) === "in" ? "text-emerald-600" : "text-ink-2"
-                        }`}
-                      >
-                        {walletEntrySign(tx.type)}
-                        {formatNaira(tx.amount)}
-                      </p>
-                      <p className="text-micro text-ink-3">Bal. {formatNaira(tx.balanceAfter)}</p>
-                    </div>
-                  </div>
-                ),
-              }))} />
-            )}
-          </section>
-
+      <section id="activity" className="min-w-0 scroll-mt-24 rounded-[1.5rem] border border-line dark:border-lav-400/20 bg-[#fffdfa] dark:bg-[#140f22] p-4 sm:p-5 shadow-xs">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-[1rem] font-semibold">Transaction history</h2>
+          <div className="flex items-center gap-2.5">
+            <span className="text-micro text-ink-3">
+              {transactions.length} newest entr{transactions.length === 1 ? "y" : "ies"} · export has all
+            </span>
+            {transactions.length > 0 && <ExportTransactionsButton />}
+          </div>
         </div>
-      </div>
+        {transactions.length === 0 ? (
+          <p className="mt-4 rounded-xl border border-dashed border-line bg-cream/50 px-4 py-6 text-center text-[0.8125rem] text-ink-3">
+            Your first top-up will show up here.
+          </p>
+        ) : (
+          <RecentTransactions rows={transactions.map(tx => ({
+            direction: walletEntryDirection(tx.type),
+            searchText: `${customerWalletDescription(tx.description)} ${tx.reference}`,
+            transaction: {
+              id: tx.id,
+              userId: tx.userId,
+              orderId: tx.orderId,
+              type: tx.type,
+              amount: tx.amount,
+              balanceAfter: tx.balanceAfter,
+              description: tx.description,
+              reference: tx.reference,
+              createdAt: tx.createdAt,
+              direction: walletEntryDirection(tx.type),
+            },
+            content: (
+              <div key={tx.id} className="flex min-w-0 items-start gap-3 py-3.5">
+                <span aria-hidden="true" className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-base font-semibold ${walletEntryDirection(tx.type) === "in" ? "bg-emerald-50 text-emerald-700" : walletEntryDirection(tx.type) === "out" ? "bg-lav-50 text-lav-700" : "bg-cream text-ink-2"}`}>{walletEntryDirection(tx.type) === "in" ? "↙" : walletEntryDirection(tx.type) === "out" ? "↗" : "•"}</span>
+                <div className="min-w-0 flex-1">
+                  <p className="[overflow-wrap:anywhere] text-[0.8125rem] font-medium text-ink">{customerWalletDescription(tx.description)}</p>
+                  <p className="[overflow-wrap:anywhere] text-micro text-ink-3">
+                    {tx.reference} ·{" "}
+                    {new Date(tx.createdAt).toLocaleString("en-NG", {
+                      day: "numeric",
+                      month: "short",
+                      year: "numeric",
+                      hour: "2-digit",
+                      minute: "2-digit",
+                    })}
+                  </p>
+                </div>
+                <div className="shrink-0 text-right">
+                  <p
+                    className={`text-[0.8125rem] font-semibold ${
+                      walletEntryDirection(tx.type) === "in" ? "text-emerald-600" : "text-ink-2"
+                    }`}
+                  >
+                    {walletEntrySign(tx.type)}
+                    {formatNaira(tx.amount)}
+                  </p>
+                  <p className="text-micro text-ink-3">Bal. {formatNaira(tx.balanceAfter)}</p>
+                </div>
+              </div>
+            ),
+          }))} />
+        )}
+      </section>
+
       <WithdrawalDashboard balance={withdrawable} userId={user.id} testMode={paystackTestMode} />
     </div>
   );
