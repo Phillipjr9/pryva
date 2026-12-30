@@ -17,6 +17,7 @@ export default async function IntegrationsPage() {
   const audit = checkoutAudit(state?.paused ?? null);
   const failed = feeds.filter(feed => feed.status === "Retry cooldown" || feed.status === "Store unavailable");
   const balances = feeds.filter(feed => feed.configured && feed.balance);
+  const now = Date.now();
   return (
     <div className="space-y-5">
       <header>
@@ -47,7 +48,7 @@ export default async function IntegrationsPage() {
         {!balances.length && <p className="text-sm text-ink-3">No balance checks configured.</p>}
         <div className="grid gap-2 sm:grid-cols-2">{balances.map(feed => {
           const check = checks.find(row => row.feed === feed.id);
-          const stale = check && Date.now() - check.checkedAt.getTime() > 36 * 3600_000;
+          const stale = check && now - check.checkedAt.getTime() > 36 * 3600_000;
           return <div key={feed.id} className={`rounded-xl border p-3 text-sm ${stale || check?.warning ? "border-amber-500 text-ink" : "border-line"}`}>
             <strong>{feed.name} · {feed.scope}</strong> · Last saved: {check?.message ?? "Not checked"}
             {stale && <p className="text-amber-900">Over 36 hours old · refresh before relying on this check.</p>}

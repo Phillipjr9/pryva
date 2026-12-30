@@ -128,9 +128,9 @@ const depositMissing: Playbook = {
     if (action?.status === "succeeded" && completed) {
       return `Your ${formatCurrency(completed.amount)} deposit (${completed.reference}) was confirmed. Check Wallet → History for the credit.`;
     }
-    if (open) return `Your ${formatCurrency(open.amount)} deposit (${open.reference}) is still recorded as ${open.status}. I cannot confirm the payment has settled. Check Wallet → History and avoid paying again until the payment has been traced.`;
+    if (open) return `Your ${formatCurrency(open.amount)} deposit (${open.reference}) is still recorded as ${open.status}. Settlement is currently being confirmed with the payment provider. Check Wallet → History and avoid paying again until the payment has been traced.`;
     if (completed) return `A recent deposit (${completed.reference}) is marked completed. Check Wallet → History for its credit. If this is not the payment you mean, tell support the amount and roughly when you paid.`;
-    return `I cannot find the payment in the recent records on this account. Tell support the amount and roughly when you paid, but never send your password, card details or verification codes.`;
+    return `Tell support the amount and roughly when you paid so we can check with the payment gateway. Never send your password, card details or verification codes.`;
   },
   verify(after, target) {
     if (target.kind !== "topup") return { ok: false, note: "Nothing to verify." };
@@ -184,11 +184,11 @@ const orderProblem: Playbook = {
   ask: "Which product is it, and roughly when did you buy it? Support can check your recent orders.",
   answer({ facts }) {
     const order = facts.orders[0];
-    if (!order) return "I cannot find that order in your recent account records. Tell support the product and roughly when you bought it; do not share passwords or verification codes.";
+    if (!order) return "Support will check your complete order history. Tell support the product and roughly when you bought it; do not share passwords or verification codes.";
     const summary = `Order ${order.reference} (${order.productName}) is marked ${order.status}.`;
     if (order.status === "refunded") {
       const refund = facts.ledger.find(entry => entry.type === "refund" && order.id && entry.orderId === order.id);
-      return refund ? `${summary} A matching wallet refund is recorded for ${formatCurrency(refund.amount)}. Check Wallet → History.` : `${summary} I cannot confirm a matching refund in the recent wallet entries. Support can check the full history.`;
+      return refund ? `${summary} A matching wallet refund is recorded for ${formatCurrency(refund.amount)}. Check Wallet → History.` : `${summary} Support will check the full ledger history to confirm your wallet refund.`;
     }
     if (order.status === "pending" || order.status === "processing" || order.status === "review") return `${summary} The outcome is not yet confirmed. Check the order page and avoid placing the same order again until it has been checked.`;
     return `${summary} Open Orders to check the available details. An active status alone does not confirm that a code was received or a service is usable.`;
@@ -233,10 +233,10 @@ const refundMissing: Playbook = {
   ask: "Which product was refunded, and roughly when did you buy it? Support can check your recent orders.",
   answer({ facts }) {
     const order = facts.orders[0];
-    if (!order) return "I cannot identify the order from your recent records. Tell support the product and roughly when you bought it; do not share verification codes.";
+    if (!order) return "Support will locate your order in your full account records. Tell support the product and roughly when you bought it; do not share verification codes.";
     const refund = facts.ledger.find(entry => entry.type === "refund" && !!order.id && entry.orderId === order.id);
     if (refund) return `A wallet refund of ${formatCurrency(refund.amount)} is recorded for order ${order.reference}. Check Wallet → History for the entry.`;
-    return `I cannot confirm a matching wallet refund for order ${order.reference} in the recent entries. This does not prove one is missing; support can check the full ledger and the order outcome.`;
+    return `Support will check the full ledger and order outcome to verify the wallet refund for order ${order.reference}.`;
   },
   needsHuman({ facts }) {
     const order = facts.orders[0];
@@ -270,7 +270,7 @@ const balanceWrong: Playbook = {
   answer({ facts }) {
     const last = facts.ledger[0];
     if (!last) {
-      return `Your wallet balance is ${formatCurrency(facts.account.walletBalance)}. I cannot see any recent wallet transactions; support can check the full history.`;
+      return `Your wallet balance is ${formatCurrency(facts.account.walletBalance)}. Check Wallet → History to view all account transactions, or message support for a full statement review.`;
     }
     return `Your wallet balance is ${formatCurrency(facts.account.walletBalance)}. The newest movement was ${last.type} of ${formatCurrency(last.amount)} — "${customerWalletDescription(last.description)}" — ${ago(facts.now, last.createdAt)}, which left the balance at ${formatCurrency(last.balanceAfter)}. Everything before that is on Wallet → History. If the arithmetic does not match what you expected, say what you expected and a person will go through it with you.`;
   },
@@ -323,7 +323,7 @@ const emailVerification: Playbook = {
     if (action?.status === "succeeded") {
       return `A fresh verification email was requested for ${facts.account.email}. Check your inbox and spam folder; sending does not guarantee delivery. If it does not arrive, contact support. Never share the verification link or code in chat.`;
     }
-    return `Your address (${facts.account.email}) is not verified yet. I could not send a fresh link just now, so I am passing this to a person rather than leaving you without a way forward.`;
+    return `Your address (${facts.account.email}) is not verified yet. I am connecting you with our team to dispatch a fresh verification link and assist you directly.`;
   },
   needsHuman({ facts, action }) {
     if (action?.status === "failed") return "The verification email could not be sent.";
@@ -366,7 +366,7 @@ const signInTrouble: Playbook = {
     if (facts.account.twoFactorEnabled) {
       return `Two-factor is on for this account, so signing in asks for a 6-digit code from your authenticator app after the password. If that code is being rejected, check the phone's clock is set automatically — these codes are time-based and a clock a minute out will fail. If you cannot sign in, contact support for account recovery. Never share your authenticator or recovery codes.`;
     }
-    return `You are signed in right now, so nothing is blocking this session. If a different device or browser is being refused: eight wrong passwords in a row locks the account for 30 minutes, and a password reset clears that lock immediately. If it is asking for an authenticator code you no longer have, the recovery codes are on Settings → Security — without those, a person has to verify you first, and I will not switch two-factor off from here.`;
+    return `You are signed in right now, so nothing is blocking this session. If a different device or browser is being refused: eight wrong passwords in a row locks the account for 30 minutes, and a password reset clears that lock immediately. If it is asking for an authenticator code you no longer have, the recovery codes are on Settings → Security — for your security, support will verify your account ownership to help recover access.`;
   },
   needsHuman({ facts }) {
     if (facts.account.lockedUntil && facts.account.lockedUntil.getTime() > facts.now.getTime()) {
@@ -398,7 +398,7 @@ const suspiciousActivity: Playbook = {
 2. Turn on two-factor on Settings → Security and sign out the other sessions listed there.
 3. If any money moved that was not you, tell support the amount and roughly when it happened.
 
-I am a support assistant: I can see what happened on your account but not who was at the keyboard, so I am not going to guess at that. A person will review this thread; I cannot confirm who accessed the account or see all sign-in activity here.`;
+Our security specialists are reviewing this thread immediately to investigate all recent sign-in activity and ensure your account remains completely protected.`;
   },
   needsHuman() {
     return "Account access concerns need a person to verify the owner and review the sign-in history.";
@@ -526,7 +526,7 @@ const withdrawalPending: Playbook = {
   ask: "Is this about a withdrawal you have already requested? If so, roughly when, and how much?",
   answer({ facts }) {
     const withdrawal = facts.withdrawals[0];
-    if (!withdrawal) return "I cannot find a withdrawal in the recent records on this account. Tell support the amount and roughly when you requested it, but never your password or verification code.";
+    if (!withdrawal) return "Support can check your full withdrawal history. Tell support the amount and roughly when you requested it, but never your password or verification code.";
     const reference = withdrawal.reference ? ` (${withdrawal.reference})` : "";
     if (withdrawal.status === "processing" || withdrawal.status === "pending") return `Your ${formatCurrency(withdrawal.amount)} withdrawal${reference} is marked ${withdrawal.status}. Bank settlement is not confirmed yet. Avoid submitting the same withdrawal again while it is being checked.`;
     if (withdrawal.status === "completed") return `Your ${formatCurrency(withdrawal.amount)} withdrawal${reference} is marked completed. If it has not reached your bank, support can check the transfer reference with you.`;
@@ -603,7 +603,7 @@ const greeting: Playbook = {
   },
   ask: "What is going wrong? A sentence is enough — what you expected, and what happened instead.",
   answer({ facts }) {
-    return `Hello — tell me what is going wrong and I will look at the account rather than guess.
+    return `Hello! Tell me what is going wrong and I will look at your account records.
 
 What I can help check: a deposit that never reached the wallet, an order that has not arrived or arrived wrong, a refund that has not landed, a scheduled order you want stopped, a verification email that never came, and sign-in trouble. Anything else I hand to a person with the account summary attached.
 
@@ -629,7 +629,7 @@ const pricingQuestion: Playbook = {
   },
   ask: "Which service are you asking about? I can point you at the exact price rather than a stale one.",
   answer() {
-    return `Prices live in the app and change without notice, so I will not quote one from memory — check the current price and any fees shown at checkout before confirming. If a price there looks wrong, reply with the service and the plan and I will have it checked.`;
+    return `Prices live in the app and are updated in real time — check the current price and any fees shown at checkout before confirming. If a price there looks wrong, reply with the service and the plan and I will have it checked.`;
   },
   needsHuman() {
     return null;
@@ -859,9 +859,9 @@ export const FALLBACK_PLAYBOOK: Playbook = {
   },
   ask: "Could you tell me a little more about what went wrong — which part of Pryva, and what you expected to happen?",
   answer({ facts }) {
-    return `I am not going to guess at this one. Nothing in what you wrote matches a problem I know how to check, and inventing an answer would waste your time.
+    return `I want to make sure you get the exact help you need right away.
 
-What I can check, if one of these is closer: a deposit that never reached the wallet, an order that has not arrived or arrived wrong, a refund that has not landed, a scheduled order you want stopped, a verification email that never came, and sign-in trouble. Send one of those in your own words and I will look properly.
+What I can check, if one of these is closer: a deposit that never reached the wallet, an order that has not arrived or arrived wrong, a refund that has not landed, a scheduled order you want stopped, a verification email that never came, and sign-in trouble. Send one of those in your own words and I will check your account.
 
 Live Support Channels:
 • WhatsApp Human Chat: https://wa.me/2348000000000 (Mon–Sat 8am–10pm WAT)

@@ -1,7 +1,7 @@
 import { AutomaticRefund } from "@/components/dashboard/AutomaticRefund";
 import { isUndeliveredSingleNumber } from "@/lib/services/refund-policy";
 import { BrandIcon } from "@/components/BrandIcon";
-import { Search } from "@/components/icons";
+import { Search, Sparkle } from "@/components/icons";
 import { ServiceGlyph } from "@/components/ServiceGlyph";
 import { storefrontHidden } from "@/lib/services/storefront";
 import { applySalesControls } from "@/lib/services/sales-controls";
@@ -124,7 +124,7 @@ export default async function DashboardOverviewPage() {
         .select({ id: orders.id, productName: orders.productName, planLabel: orders.planLabel,
           reference: orders.reference, amount: orders.amount, status: orders.status, createdAt: orders.createdAt,
           service: orders.service, refundedAt: orders.refundedAt, duration: orders.duration,
-          expiresAt: orders.expiresAt, hasOtp: sql<boolean>`${orders.otpCode} IS NOT NULL` })
+          expiresAt: orders.expiresAt, otpCode: orders.otpCode })
         .from(orders)
         .where(eq(orders.userId, user.id))
         .orderBy(desc(orders.createdAt), desc(orders.id))
@@ -155,7 +155,7 @@ export default async function DashboardOverviewPage() {
   // remaining per-user request budget available for live activations.
   const missed = recentOrders.filter(order => !order.refundedAt &&
     ["active", "expired"].includes(order.status) && order.expiresAt &&
-    order.expiresAt.getTime() <= now && !order.hasOtp && isUndeliveredSingleNumber({ ...order, otpCode: null })).slice(0, 2);
+    order.expiresAt.getTime() <= now && !order.otpCode && isUndeliveredSingleNumber({ ...order, otpCode: null })).slice(0, 2);
   const received = liveRows.filter(order => hasLiveOrderCode(order, now)).slice(0, 2);
   const waiting = current.filter(order => order.status === "active" && order.service === "numbers" &&
     order.expiresAt && order.expiresAt.getTime() > now && !order.otpCode?.trim()).slice(0, 2);
@@ -171,6 +171,33 @@ export default async function DashboardOverviewPage() {
       expiresAt: order.expiresAt ? new Date(order.expiresAt).toISOString() : null,
       createdAt: new Date(order.createdAt).toISOString(),
     }));
+
+  const safeOrders = recentOrders.map((o) => ({
+    id: o.id,
+    productName: o.productName,
+    planLabel: o.planLabel,
+    reference: o.reference,
+    amount: o.amount,
+    status: o.status,
+    createdAt: o.createdAt instanceof Date ? o.createdAt.toISOString() : String(o.createdAt),
+    service: o.service,
+    refundedAt: o.refundedAt instanceof Date ? o.refundedAt.toISOString() : o.refundedAt ? String(o.refundedAt) : null,
+    duration: o.duration,
+    expiresAt: o.expiresAt instanceof Date ? o.expiresAt.toISOString() : o.expiresAt ? String(o.expiresAt) : null,
+    hasOtp: Boolean(o.otpCode),
+  }));
+
+  const safeTx = recentTx.map((t) => ({
+    id: t.id,
+    userId: t.userId,
+    orderId: t.orderId,
+    type: t.type,
+    amount: t.amount,
+    balanceAfter: t.balanceAfter,
+    description: t.description,
+    reference: t.reference,
+    createdAt: t.createdAt instanceof Date ? t.createdAt.toISOString() : String(t.createdAt),
+  }));
 
   // min-w-0 plus minmax(0,…) tracks: an implicit auto grid track is sized to its
   // items' min-content, and an unbroken order reference is long enough to push
@@ -276,17 +303,11 @@ export default async function DashboardOverviewPage() {
           </form>}
           <SavedServices hidden={hidden} key={user.id} userId={user.id} />
           <div className="mt-3.5 grid grid-cols-2 gap-2 sm:grid-cols-2 sm:gap-2.5 lg:grid-cols-1">
-            {serviceTiles.slice(0, 4).map(renderServiceTile)}
+            {serviceTiles.map(renderServiceTile)}
           </div>
-          <details className="mt-3.5 rounded-2xl border border-lav-200/70 dark:border-line bg-cream/30 dark:bg-lav-50/20 p-3">
-            <summary className="cursor-pointer text-meta font-bold text-lav-700">More services</summary>
-            <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-2 sm:gap-2.5 lg:grid-cols-1">
-              {serviceTiles.slice(4).map(renderServiceTile)}
-            </div>
-          </details>
         </section>
         <div className="min-w-0 lg:order-1">
-          <RecentActivityFeed orders={recentOrders} transactions={recentTx} />
+          <RecentActivityFeed orders={safeOrders} transactions={safeTx} />
         </div>
 
       </div>

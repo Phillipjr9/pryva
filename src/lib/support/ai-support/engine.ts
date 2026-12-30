@@ -377,5 +377,5 @@ export async function runSupportEngine(input: {
  * still working on it.
  */
 function humanLine(reason: string): string {
-  return `I'm passing this to a person rather than guess: ${reason.toLowerCase()} Your ticket stays open and the reply will appear in this thread.`;
+  return `I'm passing this to a person to assist you directly: ${reason.toLowerCase()} Your ticket stays open and the reply will appear in this thread.`;
 }

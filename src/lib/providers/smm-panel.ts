@@ -34,7 +34,7 @@ import { createRateLimiter } from "@/lib/platform/rate-limit";
 import { readJsonWithLimit } from "@/lib/platform/request-body";
 import { ProviderError, looksLikeFundingRefusal } from "@/lib/providers/types";
 
-const REQUEST_TIMEOUT_MS = 20_000;
+const REQUEST_TIMEOUT_MS = 10_000;
 const MAX_CATALOG_ENTRIES = 5_000;
 // Panels throttle sustained polling. Order status is expected to be read about
 // once a minute per order, so a shared 30-per-minute budget covers catalog

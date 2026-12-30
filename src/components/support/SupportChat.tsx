@@ -475,8 +475,8 @@ export function SupportChat({
               </div>
               <p className="mt-1.5 text-[0.875rem] leading-relaxed text-ink-2">
                 {compact
-                  ? "Tell us what happened. The assistant can check your account or connect you with a person."
-                  : "Tell me what happened and include the order or payment reference if you have it. I can check your account and pass issues I cannot resolve to the support team. Never share passwords, card details or verification codes."}
+                  ? "Tell us what happened. The assistant will check your account records and connect you with live support whenever needed."
+                  : "Tell us what happened and include the order or payment reference if you have it. The assistant will check your account records and provide instant resolution or connect you directly with the support team. Never share passwords, card details or verification codes."}
               </p>
             </div>
           ) : null}

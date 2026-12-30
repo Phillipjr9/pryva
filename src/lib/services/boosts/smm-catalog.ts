@@ -39,6 +39,9 @@ export type BoostSnapshot = {
   fetchedAt: string;
 };
 
+const BOOST_CACHE_TTL_MS = 5 * 60_000;
+const BOOST_SNAPSHOT_MAX_AGE_MS = 15 * 60_000;
+
 let cache: { expires: number; snapshot: BoostSnapshot } | null = null;
 let inFlight: Promise<BoostSnapshot> | null = null;
 
@@ -47,7 +50,7 @@ export async function readBoostSnapshot(refresh = false): Promise<BoostSnapshot>
   if (!isSmmPanelConfigured()) throw new Error("Boosting supplier not configured");
   if (!persistentDatabaseConfigured()) return readLocalBoostSnapshot(refresh);
   const key = supplierCatalogueKey("boosts", `${smmPanelApiUrlSetting()}\0${process.env.SMM_PANEL_API_KEY?.trim() ?? ""}`);
-  return readSupplierCatalogue(key, () => readLocalBoostSnapshot(true));
+  return readSupplierCatalogue(key, () => readLocalBoostSnapshot(true), BOOST_SNAPSHOT_MAX_AGE_MS, BOOST_CACHE_TTL_MS);
 }
 
 /** Local coalescing also protects fallback/test environments. */
@@ -76,7 +79,7 @@ async function readLocalBoostSnapshot(refresh = false): Promise<BoostSnapshot> {
       balanceUnavailable: balance.status === "rejected",
       fetchedAt: new Date().toISOString(),
     };
-    cache = { snapshot, expires: Date.now() + 30_000 };
+    cache = { snapshot, expires: Date.now() + BOOST_CACHE_TTL_MS };
     return snapshot;
   })();
   try { return await inFlight; } finally { inFlight = null; }

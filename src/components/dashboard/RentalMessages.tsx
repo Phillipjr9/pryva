@@ -23,10 +23,14 @@ export function RentalMessages({ orderId, expires }: { orderId: string; expires:
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [lastChecked, setLastChecked] = useState<Date | null>(null);
+  const [isExpired, setIsExpired] = useState(() => Date.now() >= expires);
   const isMounted = useRef(false);
 
   const fetchMessages = useCallback(async (isInitial = false) => {
-    if (Date.now() >= expires) return;
+    if (Date.now() >= expires) {
+      setIsExpired(true);
+      return;
+    }
     setBusy(true);
     setError("");
     try {
@@ -56,15 +60,16 @@ export function RentalMessages({ orderId, expires }: { orderId: string; expires:
 
   useEffect(() => {
     isMounted.current = true;
-    // Auto-fetch messages on initial load so the rental inbox is immediately ready
-    void fetchMessages(true);
+    setIsExpired(Date.now() >= expires);
+    const timer = setTimeout(() => {
+      if (isMounted.current) void fetchMessages(true);
+    }, 0);
 
     return () => {
       isMounted.current = false;
+      clearTimeout(timer);
     };
-  }, [fetchMessages]);
-
-  const isExpired = Date.now() >= expires;
+  }, [fetchMessages, expires]);
 
   return (
     <section aria-labelledby="rental-messages-heading" className="rounded-2xl border border-line bg-[#fffdfa] p-4 sm:p-5">

@@ -104,12 +104,6 @@ export function OperatorNav({
     return initial;
   });
 
-  useEffect(() => {
-    if (currentSection) {
-      setOpenSections((prev) => ({ ...prev, [currentSection]: true }));
-    }
-  }, [currentSection]);
-
   function toggleSection(label: string) {
     setOpenSections((prev) => ({ ...prev, [label]: !prev[label] }));
   }

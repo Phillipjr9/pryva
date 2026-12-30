@@ -50,8 +50,12 @@ type FlatToken =
   | { kind: "op"; text: string }
   | { kind: "val"; value: unknown };
 
-function flattenSqlChunks(node: unknown, out: FlatToken[] = []): FlatToken[] {
+function flattenSqlChunks(node: unknown, out: FlatToken[] = [], visited = new Set<unknown>()): FlatToken[] {
   if (node === null || node === undefined) return out;
+  if (typeof node === "object" && node !== null) {
+    if (visited.has(node)) return out;
+    visited.add(node);
+  }
 
   if (
     typeof node === "string" ||
@@ -67,7 +71,7 @@ function flattenSqlChunks(node: unknown, out: FlatToken[] = []): FlatToken[] {
   // the values vanished, leaving `col in` with no right-hand side — which the
   // clause evaluator below treats as "no constraint", so every row matched.
   if (Array.isArray(node)) {
-    for (const entry of node) flattenSqlChunks(entry, out);
+    for (const entry of node) flattenSqlChunks(entry, out, visited);
     return out;
   }
 
@@ -83,7 +87,7 @@ function flattenSqlChunks(node: unknown, out: FlatToken[] = []): FlatToken[] {
   if (typeof node === "object" && "queryChunks" in node) {
     const chunks = (node as { queryChunks?: unknown[] }).queryChunks ?? [];
     for (const chunk of chunks) {
-      flattenSqlChunks(chunk, out);
+      flattenSqlChunks(chunk, out, visited);
     }
     return out;
   }
@@ -91,10 +95,14 @@ function flattenSqlChunks(node: unknown, out: FlatToken[] = []): FlatToken[] {
   if (typeof node === "object" && "value" in node) {
     const rawVal = (node as { value?: unknown }).value;
     if (Array.isArray(rawVal) && !("encoder" in node)) {
-      const text = rawVal.join("");
-      if (text.trim().length > 0) {
-        out.push({ kind: "op", text });
+      if (rawVal.every((item) => typeof item === "string")) {
+        const text = rawVal.join("");
+        if (text.trim().length > 0) {
+          out.push({ kind: "op", text });
+        }
+        return out;
       }
+      for (const entry of rawVal) flattenSqlChunks(entry, out, visited);
       return out;
     }
     out.push({ kind: "val", value: rawVal });

@@ -18,7 +18,7 @@ const overview = readFileSync(join(root, "app/dashboard/page.tsx"), "utf8");
  * labels truncate.
  */
 describe("overview service hub", () => {
-  const grid = overview.match(/className="mt-3 grid[^"]*"/)?.[0] ?? "";
+  const grid = overview.match(/className="mt-3(?:\.5)? grid[^"]*"/)?.[0] ?? "";
 
   it("places digital families alongside other quick actions", () => {
     for (const category of ["games", "topups", "gift-cards", "subscriptions", "prepaid"]) expect(overview).toContain(`category=${category}`);
@@ -32,15 +32,14 @@ describe("overview service hub", () => {
     expect(overview).toContain("separate from the free inbox");
   });
 
-  it("shows a short set of quick actions and keeps the rest under a disclosure", () => {
-    expect(overview).toContain("serviceTiles.slice(0, 4).map(renderServiceTile)");
-    expect(overview).toContain("serviceTiles.slice(4).map(renderServiceTile)");
-    expect(overview).toContain(">More services</summary>");
+  it("shows all service quick actions directly without collapsing behind a disclosure", () => {
+    expect(overview).toContain("serviceTiles.map(renderServiceTile)");
+    expect(overview).not.toContain(">More services</summary>");
     expect(overview).not.toContain("Recommended next");
   });
 
   it("keeps the shortcut status below the description instead of squeezing its label", () => {
-    const shortcut = overview.slice(overview.indexOf('href={accountShortcut.href}'), overview.indexOf('<div className="mt-3 grid'));
+    const shortcut = overview.slice(overview.indexOf('href={accountShortcut.href}'), overview.indexOf('<div className="mt-3'));
     expect(shortcut.indexOf("separate from the free inbox")).toBeLessThan(shortcut.indexOf("{SERVICE_STATE_LABEL[accountState]}"));
     expect(shortcut).not.toContain("<ArrowRight");
     expect(shortcut).not.toContain("hidden min-[390px]:inline");
@@ -60,7 +59,7 @@ describe("overview service hub", () => {
   it("is the section that sits in the narrow column", () => {
     expect(overview).toContain("lg:grid-cols-[minmax(0,1.25fr)_minmax(0,0.75fr)]");
     const section = overview.slice(overview.indexOf('aria-labelledby="select-service-title"'));
-    expect(section.slice(0, 200)).toContain("lg:order-2");
+    expect(section.slice(0, 300)).toContain("lg:order-2");
   });
 
   it("wraps descriptive labels instead of truncating service names", () => {

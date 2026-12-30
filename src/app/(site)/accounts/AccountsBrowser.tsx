@@ -514,7 +514,7 @@ export function AccountsBrowser({ purchaseEnabled, wallet }: { purchaseEnabled: 
           ))}
         </div>
 
-        {accountChoices.length > 0 ? <details><summary className="cursor-pointer text-meta font-semibold text-lav-700">More loaded platforms</summary><QuickShortcuts
+        {accountChoices.length > 0 ? <QuickShortcuts
           label="Find accounts by platform"
           title="Find a platform:"
           description="Additional shortcuts come from this loaded page. They search all currently available listings; stock can change."
@@ -532,7 +532,7 @@ export function AccountsBrowser({ purchaseEnabled, wallet }: { purchaseEnabled: 
           onClear={clearFilters}
           clearLabel="Clear filters"
           alwaysShowClear
-        /></details> : (searchInput || activeCategory !== null) && <button type="button" onClick={clearFilters} className="self-start text-meta font-semibold text-lav-700 hover:underline">Clear filters</button>}
+        /> : (searchInput || activeCategory !== null) && <button type="button" onClick={clearFilters} className="self-start text-meta font-semibold text-lav-700 hover:underline">Clear filters</button>}
         <label className="flex items-center gap-2 text-[0.875rem] text-ink-2">
           <input type="checkbox" checked={inStockOnly} onChange={(event) => { setInStockOnly(event.target.checked); setPage(1); }} />
           In stock only
