@@ -149,9 +149,14 @@ export async function issueEmailVerification(
 }
 
 export async function confirmEmailVerification(
-  token: string,
+  rawToken: string,
 ): Promise<{ ok: true; userId: string; firstVerification: boolean } | { ok: false; error: string }> {
-  if (typeof token !== "string" || token.length < 20 || token.length > 200) {
+  if (typeof rawToken !== "string") {
+    return { ok: false, error: VERIFY_INVALID_MESSAGE };
+  }
+
+  const token = rawToken.trim();
+  if (token.length < 20 || token.length > 200) {
     return { ok: false, error: VERIFY_INVALID_MESSAGE };
   }
 
@@ -170,24 +175,22 @@ export async function confirmEmailVerification(
 
   if (!row) return { ok: false, error: VERIFY_INVALID_MESSAGE };
 
-  // If the token was already redeemed, check if the account is verified
-  if (row.usedAt !== null) {
-    const [user] = await db
-      .select({ id: users.id, emailVerifiedAt: users.emailVerifiedAt })
-      .from(users)
-      .where(eq(users.id, row.userId))
-      .limit(1);
-
-    if (user?.emailVerifiedAt) {
-      return { ok: true, userId: row.userId, firstVerification: false };
-    }
-
+  // Check expiration: an expired link is always invalid
+  if (row.expiresAt.getTime() <= Date.now()) {
     return { ok: false, error: VERIFY_INVALID_MESSAGE };
   }
 
-  // Check expiration
-  if (row.expiresAt.getTime() <= Date.now()) {
-    return { ok: false, error: VERIFY_INVALID_MESSAGE };
+  const [user] = await db
+    .select({ id: users.id, emailVerifiedAt: users.emailVerifiedAt })
+    .from(users)
+    .where(eq(users.id, row.userId))
+    .limit(1);
+
+  if (!user) return { ok: false, error: VERIFY_INVALID_MESSAGE };
+
+  // If the account is already verified, return idempotent success
+  if (user.emailVerifiedAt !== null) {
+    return { ok: true, userId: row.userId, firstVerification: false };
   }
 
   // One transaction: marking the token used and recording the verification must
