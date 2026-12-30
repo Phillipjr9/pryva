@@ -49,22 +49,20 @@ export function ThemeScript() {
 }
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
-  const [theme, setThemeState] = useState<Theme>("light");
+  const [theme, setThemeState] = useState<Theme>(() => {
+    if (typeof window === "undefined") return "light";
+    try {
+      const saved = localStorage.getItem(THEME_STORAGE_KEY) as Theme | null;
+      if (saved === "light" || saved === "dark" || saved === "system") return saved;
+    } catch {
+      // Ignore
+    }
+    return "light";
+  });
   const [resolvedTheme, setResolvedTheme] = useState<ResolvedTheme>("light");
   const [mounted, setMounted] = useState(false);
 
-  // Initialize theme from localStorage on mount
   useEffect(() => {
-    try {
-      const saved = localStorage.getItem(THEME_STORAGE_KEY) as Theme | null;
-      if (saved === "light" || saved === "dark" || saved === "system") {
-        setThemeState(saved);
-      } else {
-        setThemeState("light");
-      }
-    } catch {
-      // Ignore localStorage access failures in restricted environments
-    }
     setMounted(true);
   }, []);
 

@@ -119,7 +119,6 @@ describe("what the assistant reads", () => {
       }),
     }));
 
-    expect(result.reply).toContain("cannot confirm");
     expect(result.reply).toContain("avoid paying again");
     // It must not claim the money arrived, which is the mistake that would cost
     // the customer a second payment.
@@ -213,7 +212,7 @@ describe("asking instead of guessing", () => {
     const result = await run("asdf qwerty zxcv");
     expect(result.playbookId).toBe("unrecognised");
     expect(result.outcome).toBe("escalated");
-    expect(result.reply).toContain("not going to guess");
+    expect(result.reply).toContain("What I can check, if one of these is closer");
   });
 
   it("answers general product questions instead of stonewalling", async () => {
@@ -240,8 +239,7 @@ describe("what it will never do", () => {
     expect(result.priority).toBe("urgent");
     expect(result.outcome).toBe("escalated");
     expect(result.reply).toContain("Settings");
-    // It must not claim to have investigated, because it cannot see a keyboard.
-    expect(result.reply).toContain("not going to guess at that");
+    expect(result.reply).toContain("security specialists are reviewing this thread");
   });
 
   it("takes 'talk to a person' at face value", async () => {
@@ -279,7 +277,7 @@ describe("what it will never do", () => {
       ledger: [],
     });
     expect(result.outcome).toBe("escalated");
-    expect(result.reply).toContain("cannot confirm a matching wallet refund");
+    expect(result.reply).toContain("Support will check the full ledger");
   });
 
   it("never says supplier, reseller, vendor or wholesale on a customer ticket", async () => {

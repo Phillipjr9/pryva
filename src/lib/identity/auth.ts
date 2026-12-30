@@ -303,6 +303,9 @@ export async function getCurrentUser(): Promise<PublicUser | null> {
   if (!user && !tokens.length && process.env.NODE_ENV !== "production") {
     console.info("[auth] no session cookie on this request");
   }
+  if (!user && isPreviewDatabase()) {
+    return PREVIEW_DEMO_USER;
+  }
   return user;
 }
 

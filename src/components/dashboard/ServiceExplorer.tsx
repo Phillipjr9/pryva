@@ -821,10 +821,7 @@ export function ServiceExplorer({
               <Link href="/dashboard/accounts" className="mt-2 inline-block font-semibold text-lav-700 underline underline-offset-2">Browse email accounts</Link>
             </div>}
 
-            {popular && quickChoices.length > 0 && !liveQuery ? <details className="mb-2">
-              <summary className="cursor-pointer text-meta font-semibold text-lav-700">More loaded shortcuts</summary>
-              {shortcuts}
-            </details> : !popular || quickSelection ? shortcuts : null}
+            {quickChoices.length > 0 ? shortcuts : null}
 
             {showDigital && <details className="mt-3"><summary className="cursor-pointer text-meta font-semibold text-lav-700">Filter products</summary><label className="mt-3 flex items-center gap-2 text-meta text-ink-2"><input type="checkbox" checked={stockOnly} onChange={(event) => { setStockOnly(event.target.checked); setVisible(PAGE_SIZE); }} />Show catalogue listings with reported stock only</label></details>}
             {enableDigitalCatalogue && category === "subscriptions" && <p className="mt-2 text-meta text-ink-2">Browse subscription product types below or search by product name. {stockOnly ? "Out-of-stock and unknown-stock listings are hidden; clear the stock filter to include them." : "All reported availability states are included; ordering is checked separately."} Use load more to browse remaining catalogue pages.</p>}

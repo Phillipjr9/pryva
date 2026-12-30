@@ -136,7 +136,7 @@ describe("the ticket itself", () => {
     expect((await getSupportContext(USER, other.id)).linkedOrder).toBeNull();
   });
 
-  it("alerts the admin inbox when a customer opens a support request", async () => {
+  it("does not alert admin inbox on first AI chat message, but alerts when escalated", async () => {
     vi.stubEnv("RESEND_API_KEY", "test-key");
     vi.stubEnv("RESEND_FROM_EMAIL", "Pryva <hello@pryva.test>");
     vi.stubEnv("ADMIN_EMAILS", "ops@example.com, support@pryva.test");
@@ -147,10 +147,33 @@ describe("the ticket itself", () => {
 
     const { ticket } = await tickets.createTicket({ userId: USER, body: "I need help with my wallet balance" });
 
+    // Initial message to AI does not spam admin
+    expect(fetchSpy).not.toHaveBeenCalled();
+
+    // When escalated because AI could not resolve, admin is alerted
+    await tickets.escalateTicket(ticket.id);
+
     expect(fetchSpy).toHaveBeenCalledTimes(1);
     const payload = JSON.parse(fetchSpy.mock.calls[0][1]!.body as string);
     expect(payload.to).toEqual(["ops@example.com", "support@pryva.test"]);
     expect(payload.subject).toMatch(/new support request/i);
+    expect(payload.html).toContain(ticket.id);
+  });
+
+  it("alerts the admin inbox immediately when a customer submits via contact channel", async () => {
+    vi.stubEnv("RESEND_API_KEY", "test-key");
+    vi.stubEnv("RESEND_FROM_EMAIL", "Pryva <hello@pryva.test>");
+    vi.stubEnv("ADMIN_EMAILS", "ops@example.com, support@pryva.test");
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(JSON.stringify({ id: "ticket_alert_contact" }), {
+      status: 200,
+      headers: { "content-type": "application/json" },
+    }));
+
+    const { ticket } = await tickets.createTicket({ userId: USER, body: "General inquiry from contact form", channel: "contact" });
+
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    const payload = JSON.parse(fetchSpy.mock.calls[0][1]!.body as string);
+    expect(payload.to).toEqual(["ops@example.com", "support@pryva.test"]);
     expect(payload.html).toContain(ticket.id);
   });
 

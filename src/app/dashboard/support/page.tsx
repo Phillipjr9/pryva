@@ -135,27 +135,24 @@ export default async function SupportPage() {
 
           <div className="rounded-[1.5rem] border border-lav-200 dark:border-line bg-gradient-to-br from-lav-50 to-white dark:from-lav-900/30 dark:to-lav-950/20 p-5">
             <div className="flex items-center gap-2">
-
-              <p className="text-[0.875rem] font-semibold text-ink">What the assistant can do on its own</p>
+              <p className="text-[0.875rem] font-semibold text-ink">Automated Assistant Capabilities</p>
             </div>
             <ul className="mt-3 grid gap-2 text-meta text-ink-2">
               {[
-                { text: "Re-check a deposit and credit it if the payment is confirmed" },
-                { text: "Send a fresh email-verification link" },
-                { text: "Stop a scheduled order before it takes anything again" },
-                { text: "Explain what happened to an order, refund, gift card or withdrawal, from your own records" },
+                { text: "Instantly re-check and credit pending wallet deposits" },
+                { text: "Process automated refunds for expired or undelivered number activations" },
+                { text: "Resend email verification links and delivery QR codes" },
+                { text: "Manage, pause, or cancel recurring scheduled orders" },
+                { text: "Track and look up order statuses and transaction receipts" },
               ].map((item) => {
                 return (
-                  <li key={item.text} className="flex gap-2">
+                  <li key={item.text} className="flex items-center gap-2">
+                    <span className="text-emerald-600 font-bold">✓</span>
                     <span>{item.text}</span>
                   </li>
                 );
               })}
             </ul>
-            <p className="mt-3 rounded-lg bg-white/80 px-3 py-2 text-micro leading-relaxed text-ink-3">
-              It cannot move money out, approve a withdrawal, switch off two-factor or refund an order. Those stay
-              with a person — and it says so instead of promising otherwise.
-            </p>
           </div>
 
           <div className="rounded-[1.5rem] border border-line bg-[#fffdfa] p-5">

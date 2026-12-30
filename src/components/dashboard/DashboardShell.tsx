@@ -225,8 +225,6 @@ export function DashboardShell({
     if (item.category === "topups" && hidden.includes("stars")) return [{ ...item, label: "Digital top-ups" }];
     return hidden.includes(item.category ?? item.nav) ? [] : [item];
   }) }));
-  // Marketplace is the main entry point; direct service shortcuts remain one click away.
-  const primaryBuyCount = 1;
   const isItemActive = (item: NavItem) => isRouteActive(pathname, item.href) &&
     (item.href !== "/dashboard/services" || (item.category ? item.category === selectedCategory : !selectedCategory));
 
@@ -235,14 +233,6 @@ export function DashboardShell({
     Buy: true,
     You: true,
   });
-
-  useEffect(() => {
-    for (const group of groups) {
-      if (group.items.some(isItemActive)) {
-        setOpenGroups((prev) => ({ ...prev, [group.label]: true }));
-      }
-    }
-  }, [pathname, selectedCategory]);
 
   function toggleGroup(label: string) {
     setOpenGroups((prev) => ({ ...prev, [label]: !prev[label] }));
@@ -340,13 +330,7 @@ export function DashboardShell({
               </button>
               {isOpen && (
                 <div className="grid gap-0.5">
-                  {(group.label === "Buy" ? group.items.slice(0, primaryBuyCount) : group.items).map(renderNavItem)}
-                  {group.label === "Buy" && (
-                    <details key={pathname + (selectedCategory ?? "")} open={group.items.slice(primaryBuyCount).some(isItemActive)} className="group/more">
-                      <summary className="cursor-pointer rounded-xl px-3 py-2 text-[0.8125rem] font-semibold text-lav-700 dark:text-lav-300 hover:bg-white dark:hover:bg-lav-50/40 focus-visible:outline-2 focus-visible:outline-lav-500">More services</summary>
-                      <div className="grid gap-0.5">{group.items.slice(primaryBuyCount).map(renderNavItem)}</div>
-                    </details>
-                  )}
+                  {group.items.map(renderNavItem)}
                 </div>
               )}
             </div>

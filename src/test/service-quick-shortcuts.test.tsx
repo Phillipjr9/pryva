@@ -64,13 +64,12 @@ describe("quick app and product discovery", () => {
     expect(within(screen.getByRole("region", { name: "Apps for single-use numbers" })).getByRole("button", { name: /Telegram.*1 option/ })).toBeTruthy();
   });
 
-  it("lets users reveal and select apps beyond the first dozen without dropping the rest", async () => {
+  it("lets users directly see and select apps beyond the first dozen without dropping the rest", async () => {
     const apps = Array.from({ length: 16 }, (_, index) => otp(`App ${String(index + 1).padStart(2, "0")}`, index + 1));
     vi.stubGlobal("fetch", feeds({ ng: { verification: apps } }));
     render(<ServiceExplorer initialCountry="ng" initialCategory="numbers" />);
     await within(await screen.findByRole("group", { name: "Quick app and product shortcuts" })).findByRole("button", { name: "App 01" });
-    expect(within(quick()).queryByRole("button", { name: "App 16" })).toBeNull();
-    fireEvent.click(within(quick()).getByRole("button", { name: "Show more shortcuts (4 remaining)" }));
+    expect(within(quick()).getByRole("button", { name: "App 16" })).toBeTruthy();
     fireEvent.click(within(quick()).getByRole("button", { name: "App 16" }));
     const section = screen.getByRole("region", { name: "Apps for single-use numbers" });
     expect(within(section).getByRole("button", { name: /App 16.*1 option/ }).getAttribute("aria-expanded")).toBe("true");

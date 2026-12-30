@@ -68,23 +68,28 @@ export async function createTicket(input: {
     .values({ ticketId: ticket.id, authorRole: "customer", authorUserId: input.userId, body })
     .returning();
 
-  try {
-    const [customer] = await db
-      .select({ name: users.name, email: users.email })
-      .from(users)
-      .where(eq(users.id, input.userId))
-      .limit(1);
+  // Contact form messages bypass the AI assistant and alert operators immediately.
+  // Dashboard AI support chat messages do not alert admins on the first message;
+  // instead, if the AI cannot resolve the request, it will notify admins upon escalation.
+  if (input.channel === "contact") {
+    try {
+      const [customer] = await db
+        .select({ name: users.name, email: users.email })
+        .from(users)
+        .where(eq(users.id, input.userId))
+        .limit(1);
 
-    await sendSupportAlertForTicket({
-      ticketId: ticket.id,
-      subject,
-      userName: customer?.name ?? "Customer",
-      userEmail: customer?.email ?? "unknown@example.com",
-      message: body,
-      createdAt: new Date(),
-    });
-  } catch (error) {
-    logger.warn("Support ticket alert email failed", { error, ticketId: ticket.id, userId: input.userId });
+      await sendSupportAlertForTicket({
+        ticketId: ticket.id,
+        subject,
+        userName: customer?.name ?? "Customer",
+        userEmail: customer?.email ?? "unknown@example.com",
+        message: body,
+        createdAt: new Date(),
+      });
+    } catch (error) {
+      logger.warn("Support ticket alert email failed", { error, ticketId: ticket.id, userId: input.userId });
+    }
   }
 
   return { ticket, message };
@@ -143,27 +148,73 @@ export async function addCustomerMessage(input: {
     return created;
   });
 
-  // Notify admins that the customer sent a message.
-  try {
-    const [customer] = await db
-      .select({ name: users.name, email: users.email })
-      .from(users)
-      .where(eq(users.id, input.userId))
-      .limit(1);
-    if (customer) {
-      await notifyAdminsOfNewMessage({
-        messageId: message.id,
-        ticketId: input.ticket.id,
-        ticketSubject: input.ticket.subject,
-        customerName: customer.name ?? "Customer",
-        customerEmail: customer.email,
-      });
+  // Only notify admins of customer messages when the conversation is already in a human queue or escalated.
+  // For standard AI conversations, the AI assistant handles the reply and will notify admins if escalation is needed.
+  const isHumanHandled = input.ticket.status === "escalated" || input.ticket.channel === "order" || Boolean(input.ticket.assignedAdminId) || input.ticket.handledBy === "admin";
+  if (isHumanHandled) {
+    try {
+      const [customer] = await db
+        .select({ name: users.name, email: users.email })
+        .from(users)
+        .where(eq(users.id, input.userId))
+        .limit(1);
+      if (customer) {
+        await notifyAdminsOfNewMessage({
+          messageId: message.id,
+          ticketId: input.ticket.id,
+          ticketSubject: input.ticket.subject,
+          customerName: customer.name ?? "Customer",
+          customerEmail: customer.email,
+        });
+      }
+    } catch (error) {
+      logger.error("Failed to notify admins of customer message", { error, ticketId: input.ticket.id });
     }
-  } catch (error) {
-    logger.error("Failed to notify admins of customer message", { error, ticketId: input.ticket.id });
   }
 
   return message;
+}
+
+export async function notifyAdminsOfEscalatedTicket(ticketId: string, latestMessage?: string): Promise<void> {
+  try {
+    const ticket = await getTicket(ticketId);
+    if (!ticket) return;
+
+    const [customer] = await db
+      .select({ name: users.name, email: users.email })
+      .from(users)
+      .where(eq(users.id, ticket.userId))
+      .limit(1);
+
+    const userName = customer?.name ?? "Customer";
+    const userEmail = customer?.email ?? "unknown@example.com";
+
+    let preview = latestMessage;
+    if (!preview) {
+      const messages = await getThread(ticketId);
+      const lastCustMsg = messages.filter((m) => m.authorRole === "customer").pop();
+      preview = lastCustMsg?.body ?? ticket.subject;
+    }
+
+    await Promise.allSettled([
+      sendSupportAlertForTicket({
+        ticketId: ticket.id,
+        subject: ticket.subject,
+        userName,
+        userEmail,
+        message: preview,
+        createdAt: new Date(),
+      }),
+      notifyAdminsOfNewMessage({
+        ticketId: ticket.id,
+        ticketSubject: ticket.subject,
+        customerName: userName,
+        customerEmail: userEmail,
+      }),
+    ]);
+  } catch (error) {
+    logger.warn("Failed to notify admins of escalated ticket", { error, ticketId });
+  }
 }
 
 export async function addAssistantMessage(input: {
@@ -191,6 +242,14 @@ export async function addAssistantMessage(input: {
       .values({ ticketId: input.ticketId, authorRole: "assistant", body: input.body, trace: input.trace }).returning();
     return created;
   });
+
+  if (input.escalated || input.status === "escalated") {
+    try {
+      await notifyAdminsOfEscalatedTicket(input.ticketId, input.body);
+    } catch (err) {
+      logger.error("Failed to notify admins on assistant escalation", { error: err, ticketId: input.ticketId });
+    }
+  }
 
   if (input.resolved || input.status === "resolved") {
     try {
@@ -290,6 +349,12 @@ export async function escalateTicket(ticketId: string): Promise<void> {
     .update(supportTickets)
     .set({ status: "escalated", escalatedAt: new Date(), lastActivityAt: new Date(), handledBy: null })
     .where(and(eq(supportTickets.id, ticketId), ne(supportTickets.status, "closed")));
+
+  try {
+    await notifyAdminsOfEscalatedTicket(ticketId);
+  } catch (err) {
+    logger.error("Failed to notify admins on ticket escalation", { error: err, ticketId });
+  }
 }
 
 /**

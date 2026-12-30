@@ -41,16 +41,16 @@ export function D3MotionShowcase() {
   const [exportedStatus, setExportedStatus] = useState<string | null>(null);
 
   const isPlayingRef = useRef(isPlaying);
-  isPlayingRef.current = isPlaying;
-
   const speedRef = useRef(playbackSpeed);
-  speedRef.current = playbackSpeed;
-
   const viewModeRef = useRef(viewMode);
-  viewModeRef.current = viewMode;
-
   const currentTimeRef = useRef(currentTime);
-  currentTimeRef.current = currentTime;
+
+  useEffect(() => {
+    isPlayingRef.current = isPlaying;
+    speedRef.current = playbackSpeed;
+    viewModeRef.current = viewMode;
+    currentTimeRef.current = currentTime;
+  }, [isPlaying, playbackSpeed, viewMode, currentTime]);
 
   // Render function at explicit second timestamp
   const renderFrameAt = useCallback((seconds: number, targetCanvas?: HTMLCanvasElement | null) => {

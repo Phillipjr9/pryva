@@ -29,7 +29,15 @@ function SupportRatingCardInner({
   status,
 }: SupportRatingCardProps) {
   const searchParams = useSearchParams();
-  const [rating, setRating] = useState<number>(initialRating ?? 0);
+  const [rating, setRating] = useState<number>(() => {
+    if (initialRating) return initialRating;
+    const rateParam = searchParams?.get("rate") || searchParams?.get("rating");
+    if (rateParam) {
+      const parsed = parseInt(rateParam, 10);
+      if (parsed >= 1 && parsed <= 5) return parsed;
+    }
+    return 0;
+  });
   const [hoverRating, setHoverRating] = useState<number>(0);
   const [feedback, setFeedback] = useState<string>(initialFeedback ?? "");
   const [submittingRating, setSubmittingRating] = useState(false);
@@ -42,17 +50,6 @@ function SupportRatingCardInner({
   const [transcriptError, setTranscriptError] = useState<string | null>(null);
 
   const [reopened, setReopened] = useState(false);
-
-  // Pre-fill rating from URL param ?rate=X or ?rating=X (e.g. from email survey links)
-  useEffect(() => {
-    const rateParam = searchParams?.get("rate") || searchParams?.get("rating");
-    if (rateParam) {
-      const parsed = parseInt(rateParam, 10);
-      if (parsed >= 1 && parsed <= 5 && !initialRating) {
-        setRating(parsed);
-      }
-    }
-  }, [searchParams, initialRating]);
 
   const handleRatingSubmit = async (selectedRating?: number, shouldReopen?: boolean) => {
     const targetRating = selectedRating ?? rating;
@@ -242,7 +239,7 @@ function SupportRatingCardInner({
               </div>
             ) : rating <= 2 ? (
               <div className="rounded-xl border border-amber-300 bg-amber-50/90 p-3 text-meta text-amber-950">
-                <p className="font-semibold text-ink">We're sorry your experience wasn't ideal.</p>
+                <p className="font-semibold text-ink">We&apos;re sorry your experience wasn&apos;t ideal.</p>
                 <p className="mt-1 text-ink-2">
                   Would you like a senior human support specialist to take over this issue immediately?
                 </p>

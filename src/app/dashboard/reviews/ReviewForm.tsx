@@ -40,18 +40,17 @@ export function ReviewForm({
       : (orders[0]?.id ?? "");
 
   const [orderId, setOrderId] = useState(validInitialId);
+  const selectedOrderId =
+    orderId && orders.some((o) => o.id === orderId)
+      ? orderId
+      : (orders[0]?.id ?? "");
+
   const [rating, setRating] = useState(5);
   const [headline, setHeadline] = useState("");
   const [body, setBody] = useState("");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sent, setSent] = useState(false);
-
-  useEffect(() => {
-    if (orders.length > 0 && (!orderId || !orders.some((o) => o.id === orderId))) {
-      setOrderId(orders[0].id);
-    }
-  }, [orders, orderId]);
 
   if (orders.length === 0) {
     return (
@@ -74,7 +73,7 @@ export function ReviewForm({
     setError(null);
 
     const trimmedBody = body.trim();
-    if (!orderId) {
+    if (!selectedOrderId) {
       setError("Please select an order to review.");
       return;
     }
@@ -99,7 +98,7 @@ export function ReviewForm({
       const response = await fetch("/api/reviews", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ orderId, rating, headline, body: trimmedBody }),
+        body: JSON.stringify({ orderId: selectedOrderId, rating, headline, body: trimmedBody }),
       });
       const data = (await response.json().catch(() => ({}))) as { ok?: boolean; error?: string };
       if (!response.ok || !data.ok) {
