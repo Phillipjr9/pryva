@@ -106,6 +106,41 @@ describe("confirmEmailVerification", () => {
     }
   });
 
+  it("succeeds when user clicks an earlier unexpired token after a resend", async () => {
+    const firstToken = "first-verification-token-123456789";
+    const secondToken = "second-verification-token-123456789";
+
+    // First token issued
+    await database.insert(emailVerificationTokens).values({
+      userId: USER_ID,
+      tokenHash: hashToken(firstToken),
+      expiresAt: new Date(Date.now() + 24 * 3600 * 1000),
+      usedAt: new Date(), // marked used by resend/supersede routine
+    });
+
+    // Second token issued
+    await database.insert(emailVerificationTokens).values({
+      userId: USER_ID,
+      tokenHash: hashToken(secondToken),
+      expiresAt: new Date(Date.now() + 24 * 3600 * 1000),
+      usedAt: null,
+    });
+
+    // User clicks the link from their first email in their inbox
+    const result = await verification.confirmEmailVerification(firstToken);
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.userId).toBe(USER_ID);
+    }
+
+    const [user] = await database.select().from(users);
+    expect(user.emailVerifiedAt).toBeTruthy();
+
+    // Clicking the second token also succeeds idempotently
+    const secondResult = await verification.confirmEmailVerification(secondToken);
+    expect(secondResult.ok).toBe(true);
+  });
+
   it("rejects an expired verification token", async () => {
     const rawToken = "expired-verification-token-123456789";
     await database.insert(emailVerificationTokens).values({
