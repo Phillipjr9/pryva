@@ -494,3 +494,29 @@ it("matches USA when Fleexa SMS6 directory lists country as USA or United States
   expect(usApps[0]).toMatchObject({ ref: "sms6:187:wa", name: "WhatsApp", stock: 12, costNgn: 600 });
   expect(usApps[1]).toMatchObject({ ref: "sms6:187:tg", name: "Telegram", stock: 20, costNgn: 450 });
 });
+
+it("does not fail when multiple entries match USA and correctly extracts unmetered stock flag", async () => {
+  const { fleexaSms6Apps } = await import("@/lib/providers/fleexa");
+  const send = vi.fn(async (url: string) => {
+    if (url.endsWith("/sms6/countries")) {
+      return Response.json({
+        data: {
+          "187": { id: "187", code: "usa", name: "USA" },
+          "188": { id: "188", code: "us", name: "United States" },
+        },
+      });
+    }
+    return Response.json({
+      data: [
+        { id: "wa", name: "WhatsApp", available: 1, cost_ngn: 600 },
+        { id: "tg", name: "Telegram", count: 25, price_kobo: 45000 },
+      ],
+    });
+  });
+  vi.stubGlobal("fetch", send);
+  const usApps = await fleexaSms6Apps("us", { freshCountry: true });
+  expect(usApps).toHaveLength(2);
+  // available: 1 is unmetered pool availability (stock: null)
+  expect(usApps[0]).toMatchObject({ name: "WhatsApp", stock: null, costNgn: 600 });
+  expect(usApps[1]).toMatchObject({ name: "Telegram", stock: 25, costNgn: 450 });
+});
