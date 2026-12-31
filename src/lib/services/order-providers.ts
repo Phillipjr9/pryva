@@ -14,6 +14,8 @@ import "server-only";
  */
 export const ORDER_PROVIDERS = {
   mobile: "clubkonnect",
+  /** 5SIM.net verification numbers */
+  fivesim: "fivesim",
   /** Historical Fleexa OTP orders and the separate live number-rental path. */
   fleexa: "fleexa",
   /**
@@ -37,12 +39,12 @@ export const ORDER_PROVIDERS = {
 export type OrderProvider = (typeof ORDER_PROVIDERS)[keyof typeof ORDER_PROVIDERS];
 
 export const FLEEXA_PROVIDER = ORDER_PROVIDERS.fleexa;
+export const FIVESIM_PROVIDER = ORDER_PROVIDERS.fivesim;
 
 /**
- * Providers that may appear on number orders: Bitcall for new single-use OTP,
- * plus Fleexa for historical OTP orders and the separate rental path.
+ * Providers that may appear on number orders: 5SIM, Bitcall, and legacy Fleexa.
  */
-export const NUMBER_PROVIDERS: readonly string[] = [ORDER_PROVIDERS.fleexa, ORDER_PROVIDERS.bitcall];
+export const NUMBER_PROVIDERS: readonly string[] = [ORDER_PROVIDERS.fivesim, ORDER_PROVIDERS.bitcall, ORDER_PROVIDERS.fleexa];
 
 export function isNumberProvider(provider: string | null): boolean {
   return provider !== null && NUMBER_PROVIDERS.includes(provider);

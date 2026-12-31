@@ -115,14 +115,14 @@ afterEach(() => {
 
 describe("supplier order", () => {
   it("defaults to Bitcall first for OTP integrations", () => {
-    expect(otpSupplierOrder()).toEqual(["bitcall", "fleexa"]);
+    expect(otpSupplierOrder()).toEqual(["fivesim", "bitcall", "fleexa"]);
   });
 
   it("lets an environment list reorder suppliers without dropping any", async () => {
     vi.resetModules();
     vi.stubEnv("OTP_PROVIDER_ORDER", " bitcall ");
     const fresh = await import("@/lib/services/numbers/otp-suppliers");
-    expect(fresh.otpSupplierOrder()).toEqual(["bitcall", "fleexa"]);
+    expect(fresh.otpSupplierOrder()).toEqual(["bitcall", "fivesim", "fleexa"]);
     vi.resetModules();
   });
 });

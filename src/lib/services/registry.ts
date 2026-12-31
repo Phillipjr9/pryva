@@ -97,7 +97,7 @@ export type LaneId = (typeof LANE_IDS)[number];
  * A name, not a check: `service-config.ts` maps each one to the `is…Configured`
  * function, so exactly one module reads environment variables for this purpose.
  */
-export type SupplierSource = "fleexa" | "smm" | "marketplace" | "bitcall";
+export type SupplierSource = "fivesim" | "fleexa" | "smm" | "marketplace" | "bitcall";
 
 /**
  * What a family is allowed to promise.

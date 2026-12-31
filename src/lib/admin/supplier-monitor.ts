@@ -6,6 +6,7 @@ import { catalogSnapshots } from "@/db/schema";
 import { supplierCatalogueKey } from "@/lib/platform/supplier-key";
 import { persistentDatabaseConfigured } from "@/lib/platform/database-config";
 import { getBitcallBalance, isBitcallConfigured } from "@/lib/providers/bitcall";
+import { getFiveSimProfile, isFiveSimConfigured } from "@/lib/providers/fivesim";
 import { getFleexaBalance, isFleexaConfigured } from "@/lib/providers/fleexa";
 import { getSmmBalance, isSmmPanelConfigured, smmPanelApiUrlSetting } from "@/lib/providers/smm-panel";
 import { isAccsZoneConfigured } from "@/lib/providers/accszone";
@@ -24,9 +25,17 @@ export function fundingMessage({ balance, currency }: { balance: number | null; 
 export function monitoredFeeds() {
   const key = supplierCatalogueKey;
   const bitcall = `${process.env.BITCALL_KEY_ID?.trim() ?? ""}\0${process.env.BITCALL_API_SECRET?.trim() ?? ""}`;
+  const fivesim = process.env.FIVESIM_API_KEY?.trim() ?? "";
   const fleexa = process.env.FLEEXA_API_KEY?.trim() ?? "";
   const primary = isBulkaccConfigured(), secondary = isAccsZoneConfigured();
   return [
+    otpRoute() === "fivesim" ? { id: "otp", name: "5SIM.net", scope: "SMS OTP verification", configured: isFiveSimConfigured(), ttl: 30,
+      key: key("fivesim-otp:ng", fivesim),
+      refresh: async () => (await import("@/lib/providers/fivesim")).listFiveSimProducts("ng"),
+      balance: async () => {
+        const profile = await getFiveSimProfile().catch(() => null);
+        return profile ? fundingMessage({ balance: profile.balance, currency: "RUB" }) : "Balance unavailable";
+      } } :
     otpRoute() === "fleexa" ? { id: "otp", name: "Fleexa", scope: "SMS6 verification", configured: isFleexaConfigured(), ttl: 30,
       key: key("fleexa-sms6:ng", fleexa),
       refresh: async () => (await import("@/lib/providers/fleexa")).checkFleexaOtp6Nigeria(),

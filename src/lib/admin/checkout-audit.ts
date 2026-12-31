@@ -4,6 +4,7 @@ import { financialActionsUnavailable } from "@/lib/platform/financial-environmen
 import { persistentDatabaseConfigured } from "@/lib/platform/database-config";
 import { blocked, type Lane, type Source } from "@/lib/services/sales-controls";
 import { bitcallConfigurationIssues } from "@/lib/providers/bitcall";
+import { isFiveSimConfigured } from "@/lib/providers/fivesim";
 import { isFleexaConfigured } from "@/lib/providers/fleexa";
 import { isSmmPanelConfigured } from "@/lib/providers/smm-panel";
 import { isBulkaccConfigured } from "@/lib/providers/bulkacc";
@@ -29,7 +30,8 @@ export function checkoutAudit(paused: readonly string[] | null) {
     rows.push({ name, issues });
   }
   const bitcall = bitcallConfigurationIssues();
-  if (otpRoute() === "fleexa") add("Fleexa · SMS OTP verification", "otp", isFleexaConfigured(), "source:fleexa");
+  if (otpRoute() === "fivesim") add("5SIM.net · SMS OTP verification", "otp", isFiveSimConfigured(), "source:bitcall");
+  else if (otpRoute() === "fleexa") add("Fleexa · SMS OTP verification", "otp", isFleexaConfigured(), "source:fleexa");
   else add("Bitcall · SMS OTP verification", "otp", true, "source:bitcall", bitcall);
   add("Bitcall · eSIM", "esim", true, "source:bitcall", bitcall);
   add("Fleexa · rentals", "rentals", isFleexaConfigured());

@@ -8,7 +8,7 @@ import type { FleexaEmailProduct, FleexaSmsService } from "@/lib/providers/fleex
 import { isFleexaConfigured } from "@/lib/providers/fleexa";
 import { logger } from "@/lib/platform/logger";
 import { readSupplierSnapshot } from "@/lib/services/numbers/fleexa-catalog";
-import { normalizeCountryCode, readOtpOffersForSupplier } from "@/lib/services/numbers/otp-suppliers";
+import { normalizeCountryCode, otpSupplierConfigured, readOtpOffersForSupplier } from "@/lib/services/numbers/otp-suppliers";
 import { fulfilablePlans } from "@/lib/services/fulfillment";
 import { readBoostSnapshot } from "@/lib/services/boosts/smm-catalog";
 import { isSmmPanelConfigured } from "@/lib/providers/smm-panel";
@@ -63,7 +63,7 @@ export async function buildStockReport(options: { refresh?: boolean } = {}): Pro
   }
   const smsServices: FleexaSmsService[] = [];
   const unknownCountries = new Set<string>();
-  const otpConnected = otpRoute() === "fleexa" ? isFleexaConfigured() : isBitcallConfigured();
+  const otpConnected = otpSupplierConfigured(otpRoute());
   let otpError: string | null = otpConnected ? null : NOT_CONFIGURED;
   if (otpConnected) {
     // Reuse the same country-filtered reads as the storefront. The documented

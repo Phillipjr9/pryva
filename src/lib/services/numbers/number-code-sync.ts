@@ -4,6 +4,7 @@ import { and, eq, gte, inArray, isNotNull, isNull } from "drizzle-orm";
 import { db } from "@/db";
 import { orders } from "@/db/schema";
 import { getBitcallOtpActivation } from "@/lib/providers/bitcall";
+import { checkFiveSimOrder } from "@/lib/providers/fivesim";
 import { checkFleexaSms } from "@/lib/providers/fleexa";
 import { logger } from "@/lib/platform/logger";
 import { NUMBER_PROVIDERS } from "@/lib/services/order-providers";
@@ -54,6 +55,21 @@ export async function readNumberCode(order: {
 }): Promise<NumberCodeRead> {
   const reference = order.providerRequestId;
   if (!reference) return { code: null, message: null, status: "pending" };
+
+  if (order.provider === "fivesim" || reference.startsWith("fivesim:")) {
+    const fiveSimId = reference.replace(/^fivesim:/, "");
+    const check = await checkFiveSimOrder(fiveSimId);
+    const lastSms = check.sms.length > 0 ? check.sms[check.sms.length - 1] : null;
+    const code = lastSms ? (lastSms.code ?? lastSms.text) : null;
+    const message = lastSms ? lastSms.text : null;
+    const isCancelled = check.status === "CANCELED" || check.status === "TIMEOUT" || check.status === "BANNED";
+    return {
+      supplierRefunded: isCancelled,
+      code,
+      message,
+      status: check.status === "FINISHED" || Boolean(code) ? "delivered" : isCancelled ? "cancelled" : "pending",
+    };
+  }
 
   if (order.provider === "bitcall") {
     const activation = await getBitcallOtpActivation(reference);

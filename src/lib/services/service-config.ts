@@ -25,6 +25,7 @@ import {
  */
 
 const SUPPLIERS: Record<SupplierSource, () => boolean> = {
+  fivesim: PROVIDERS.fivesim.configured,
   fleexa: PROVIDERS.fleexa.configured,
   smm: PROVIDERS.smm.configured,
   bitcall: PROVIDERS.bitcall.configured,

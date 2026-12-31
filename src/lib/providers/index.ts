@@ -3,6 +3,7 @@ import "server-only";
 import { isAccsZoneConfigured } from "@/lib/providers/accszone";
 import { isBitcallConfigured } from "@/lib/providers/bitcall";
 import { isBulkaccConfigured } from "@/lib/providers/bulkacc";
+import { isFiveSimConfigured } from "@/lib/providers/fivesim";
 import { isFleexaConfigured } from "@/lib/providers/fleexa";
 import { isSmmPanelConfigured } from "@/lib/providers/smm-panel";
 import { isTempMailConfigured } from "@/lib/providers/tempmail";
@@ -22,6 +23,12 @@ import { PROVIDER_IDS, type ProviderDescriptor, type ProviderId } from "@/lib/pr
  * order tag, which is why the inbox row has an empty list.
  */
 export const PROVIDERS: Record<ProviderId, ProviderDescriptor> = {
+  fivesim: {
+    id: "fivesim",
+    label: "5SIM.net SMS verification gateway",
+    configured: isFiveSimConfigured,
+    supplies: ["numbers"],
+  },
   fleexa: {
     id: "fleexa",
     label: "Number & inbox gateway",

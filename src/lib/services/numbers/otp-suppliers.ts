@@ -13,11 +13,17 @@ import {
   type BitcallOtpCountryEntry,
   type BitcallOtpOffer,
 } from "@/lib/providers/bitcall";
+import {
+  buyFiveSimActivation,
+  FiveSimError,
+  isFiveSimConfigured,
+  listFiveSimProducts,
+} from "@/lib/providers/fivesim";
 import { persistentDatabaseConfigured } from "@/lib/platform/database-config";
 import { readSupplierCatalogue, supplierCatalogueKey } from "@/lib/platform/supplier-catalogue-snapshot";
 import { buyFleexaSms6, buyFleexaSmsNumber, fleexaSms6Apps, FleexaError, isFleexaConfigured, listFleexaSmsServices, quoteFleexaSms4App } from "@/lib/providers/fleexa";
 import { logger } from "@/lib/platform/logger";
-import { otpAmountToNgn, supplierAmountWithRates, otpNgnRates } from "@/lib/payments/supplier-currency";
+import { otpAmountToNgn, supplierAmountWithRates, otpNgnRates, supplierNgnRates } from "@/lib/payments/supplier-currency";
 import { EXPLORER_COUNTRIES } from "@/lib/content/explorer-countries";
 
 /**
@@ -29,9 +35,9 @@ import { EXPLORER_COUNTRIES } from "@/lib/content/explorer-countries";
  * reconciliation when it cannot prove the provider refused the operation.
  */
 
-export type OtpSupplierId = "fleexa" | "bitcall";
+export type OtpSupplierId = "fivesim" | "fleexa" | "bitcall";
 
-export const OTP_SUPPLIERS: readonly OtpSupplierId[] = ["bitcall", "fleexa"] as const;
+export const OTP_SUPPLIERS: readonly OtpSupplierId[] = ["fivesim", "bitcall", "fleexa"] as const;
 
 export type OtpOffer = {
   supplier: OtpSupplierId;
@@ -105,7 +111,9 @@ export function otpSupplierOrder(): OtpSupplierId[] {
 }
 
 export function otpSupplierConfigured(supplier: OtpSupplierId): boolean {
-  return supplier === "fleexa" ? isFleexaConfigured() : isBitcallConfigured();
+  if (supplier === "fivesim") return isFiveSimConfigured();
+  if (supplier === "bitcall") return isBitcallConfigured();
+  return isFleexaConfigured();
 }
 
 /** Canonicalise country codes and common provider spellings to the ISO codes we sell. */
@@ -204,10 +212,33 @@ function withBudget<T>(work: (signal: AbortSignal) => Promise<T>, ms: number): P
   });
 }
 
+async function fivesimOffers(country: string, regionName: string, signal?: AbortSignal): Promise<OtpOffer[]> {
+  if (!isFiveSimConfigured()) return [];
+  const products = await listFiveSimProducts(country, { signal });
+  return products.flatMap((product) => {
+    const app = readableApp(product.name);
+    return app
+      ? [
+          {
+            supplier: "fivesim" as const,
+            country,
+            ref: `fivesim:${product.name}`,
+            app,
+            costNgn: product.costNgn,
+            stock: product.quantity > 0 ? product.quantity : null,
+          },
+        ]
+      : [];
+  });
+}
+
 /** Reads one supplier's catalogue. Throws when it cannot be read. */
 async function fetchOffers(
   supplier: OtpSupplierId, country: string, regionName: string, signal?: AbortSignal, refresh = false, freshCountry = false,
 ): Promise<{ offers: OtpOffer[]; partial: boolean }> {
+  if (supplier === "fivesim") {
+    return { offers: await fivesimOffers(country, regionName, signal), partial: false };
+  }
   return supplier === "fleexa"
     ? { offers: await fleexaOffers(country, regionName, freshCountry, signal), partial: false }
     : bitcallOffers(country, regionName, signal, refresh);
@@ -564,7 +595,11 @@ export async function readOtpOffersForSupplier(
   // credential scope, not one per shopper per instance. A partial or failed
   // walk never replaces a good complete value — the previous snapshot stays
   // visible marked stale.
-  const sharedKey = supplier === "fleexa" ? supplierCatalogueKey(`fleexa-sms6:${country.toLowerCase()}`, process.env.FLEEXA_API_KEY ?? "") : supplierCatalogueKey(`bitcall-otp:${country.toLowerCase()}`, bitcallOtpIdentity());
+  const sharedKey = supplier === "fivesim"
+    ? supplierCatalogueKey(`fivesim-otp:${country.toLowerCase()}`, process.env.FIVESIM_API_KEY ?? "")
+    : supplier === "fleexa"
+    ? supplierCatalogueKey(`fleexa-sms6:${country.toLowerCase()}`, process.env.FLEEXA_API_KEY ?? "")
+    : supplierCatalogueKey(`bitcall-otp:${country.toLowerCase()}`, bitcallOtpIdentity());
   try {
     const snapshot = await readSupplierCatalogue(
       sharedKey,
@@ -646,6 +681,7 @@ function bitcallCatalogueCooldown(error: unknown): number | null {
 }
 
 function errorCodeOf(error: unknown): string {
+  if (error instanceof FiveSimError) return error.code ?? "FIVESIM_ERROR";
   if (error instanceof FleexaError) return error.code ?? "UPSTREAM_ERROR";
   if (error instanceof BitcallError) return error.code ?? "BIT_CALL_ERROR";
   const name = error instanceof Error ? error.name : "";
@@ -661,6 +697,24 @@ export async function buyOtpNumber(
   onAccepted?: (providerRequestId: string) => Promise<void> | void,
 ): Promise<BoughtNumber> {
   if (offer.supplier !== otpRoute()) throw new FleexaError("Route paused", 409, "SERVICE_UNAVAILABLE");
+  if (offer.supplier === "fivesim") {
+    const product = offer.ref.replace(/^fivesim:/, "");
+    const order = await buyFiveSimActivation(offer.country, product, "any", {
+      onAccepted: (id) => onAccepted?.(`fivesim:${id}`),
+    });
+    const rates = await supplierNgnRates(["RUB"]);
+    const costNgn = supplierAmountWithRates(order.priceRub, "RUB", rates) ?? offer.costNgn;
+    const firstCode = order.sms.length > 0 ? (order.sms[0].code ?? order.sms[0].text) : null;
+    return {
+      supplier: "fivesim",
+      providerCostNgn: costNgn,
+      providerRequestId: `fivesim:${order.id}`,
+      number: order.phone,
+      code: firstCode,
+      app: offer.app,
+      expiresAt: order.expiresAt,
+    };
+  }
   if (offer.supplier === "fleexa" && offer.ref.startsWith("sms6:")) {
     const order = await buyFleexaSms6(offer.ref, onAccepted);
     return { supplier: "fleexa", providerCostNgn: order.priceNgn ?? offer.costNgn, providerRequestId: order.requestId,

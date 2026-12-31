@@ -16,7 +16,7 @@ import { retryAfterReset } from "@/lib/platform/retry-after";
 import { CatalogueReadTimeout, withCatalogueReadTimeout } from "@/lib/platform/catalogue-read-timeout";
 import { logger } from "@/lib/platform/logger";
 import { isFundingFailure } from "@/lib/providers/types";
-import { readOtpOffersForSupplier } from "@/lib/services/numbers/otp-suppliers";
+import { otpSupplierConfigured, readOtpOffersForSupplier } from "@/lib/services/numbers/otp-suppliers";
 import { bitcallOtpItemsForCountry, otpCatalogProviderError } from "@/lib/services/numbers/otp-catalog";
 import { isPreviewDatabase } from "@/lib/platform/demo-policy";
 
@@ -165,7 +165,7 @@ export async function GET(request: NextRequest) {
   const readBoost = () => attempt("social", isSmmPanelConfigured(), readBudget, () => readBoostSnapshot(refresh));
   const readEsim = () => attempt("esim", isBitcallConfigured() || (requestedFeed === "esim" && isFleexaConfigured()), readBudget, () => readEsimCatalog(refresh));
   let otpRetryAfter: number | null = null;
-  const readOtp = () => attempt("verification", otpRoute() === "fleexa" ? isFleexaConfigured() : isBitcallConfigured(), readBudget, async () => {
+  const readOtp = () => attempt("verification", otpSupplierConfigured(otpRoute()), readBudget, async () => {
     const read = await readOtpOffersForSupplier(otpRoute(), country.code, country.name, undefined, refresh);
     if (read.errorCode === "RATE_LIMITED" || read.errorCode === "LOCAL_RATE_BUDGET") {
       otpRetryAfter = read.retryAfterSeconds ?? 60;

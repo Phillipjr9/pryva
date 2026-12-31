@@ -1,4 +1,5 @@
 import { getFleexaBalance } from "@/lib/providers/fleexa";
+import { getFiveSimProfile } from "@/lib/providers/fivesim";
 import { otpRoute } from "@/lib/services/numbers/otp-route";
 import { bitcallKeyEnvironment, getBitcallBalance, isBitcallConfigured } from "@/lib/providers/bitcall";
 import { getUsdToNgnRate } from "@/lib/payments/exchange-rate";
@@ -36,7 +37,7 @@ export type SupplierHealthPlan = {
 };
 
 export type SupplierHealthReport = {
-  routing: { purchaseSupplier: "fleexa" | "bitcall"; diagnosticOrder: string[]; configured: Record<string, boolean> };
+  routing: { purchaseSupplier: "fivesim" | "fleexa" | "bitcall"; diagnosticOrder: string[]; configured: Record<string, boolean> };
   gateway: {
     keyEnvironment: string | null;
     balance: { amount: number | null; currency: string | null; amountNgn: number | null } | null;
@@ -63,6 +64,11 @@ export async function readSupplierHealth(options: { country?: string | null } = 
   const rate = otpRoute() === "bitcall" && Object.values(configured).some(Boolean) ? await getUsdToNgnRate() : null;
 
   const balance = await (async () => {
+    if (otpRoute() === "fivesim") {
+      if (!configured.fivesim) return null;
+      const profile = await getFiveSimProfile().catch(() => null);
+      return profile ? { amount: profile.balance, currency: "RUB", amountNgn: await supplierAmountToNgn(profile.balance, "RUB") } : null;
+    }
     if (otpRoute() === "fleexa") {
       if (!configured.fleexa) return null;
       const wallet = await getFleexaBalance().catch(() => null);

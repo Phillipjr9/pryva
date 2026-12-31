@@ -13,6 +13,7 @@
  */
 
 export const PROVIDER_IDS = [
+  "fivesim",
   "fleexa",
   "bitcall",
   "accszone",
