@@ -18,6 +18,8 @@ export const ORDER_PROVIDERS = {
   fivesim: "fivesim",
   /** Historical Fleexa OTP orders and the separate live number-rental path. */
   fleexa: "fleexa",
+  /** SimJuno eSIM and number rentals */
+  simjuno: "simjuno",
   /**
    * Seeded by the in-memory preview store. Nothing was purchased or delivered and
    * there is no provider to ask for a release, so a refund of one correctly fails
@@ -40,11 +42,17 @@ export type OrderProvider = (typeof ORDER_PROVIDERS)[keyof typeof ORDER_PROVIDER
 
 export const FLEEXA_PROVIDER = ORDER_PROVIDERS.fleexa;
 export const FIVESIM_PROVIDER = ORDER_PROVIDERS.fivesim;
+export const SIMJUNO_PROVIDER = ORDER_PROVIDERS.simjuno;
 
 /**
- * Providers that may appear on number orders: 5SIM, Bitcall, and legacy Fleexa.
+ * Providers that may appear on number orders: 5SIM, Bitcall, SimJuno, and legacy Fleexa.
  */
-export const NUMBER_PROVIDERS: readonly string[] = [ORDER_PROVIDERS.fivesim, ORDER_PROVIDERS.bitcall, ORDER_PROVIDERS.fleexa];
+export const NUMBER_PROVIDERS: readonly string[] = [
+  ORDER_PROVIDERS.fivesim,
+  ORDER_PROVIDERS.bitcall,
+  ORDER_PROVIDERS.simjuno,
+  ORDER_PROVIDERS.fleexa,
+];
 
 export function isNumberProvider(provider: string | null): boolean {
   return provider !== null && NUMBER_PROVIDERS.includes(provider);

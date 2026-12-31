@@ -6,6 +6,7 @@ import { orders } from "@/db/schema";
 import { getBitcallOtpActivation } from "@/lib/providers/bitcall";
 import { checkFiveSimOrder } from "@/lib/providers/fivesim";
 import { checkFleexaSms } from "@/lib/providers/fleexa";
+import { getSimJunoRentalMessages } from "@/lib/providers/simjuno";
 import { logger } from "@/lib/platform/logger";
 import { NUMBER_PROVIDERS } from "@/lib/services/order-providers";
 import { SINGLE_NUMBER_WINDOW } from "@/lib/services/refund-policy";
@@ -79,6 +80,19 @@ export async function readNumberCode(order: {
       // onto the order page is how a customer learns who we buy from.
       message: null,
       status: normalise(activation.status, Boolean(activation.code)),
+    };
+  }
+
+  if (order.provider === "simjuno" || reference.startsWith("simjuno:")) {
+    const rentalId = reference.replace(/^simjuno:/, "");
+    const messages = await getSimJunoRentalMessages(rentalId);
+    const lastMsg = messages.length > 0 ? messages[messages.length - 1] : null;
+    const code = lastMsg?.code ?? null;
+    const message = lastMsg?.text ?? null;
+    return {
+      code,
+      message,
+      status: code ? "delivered" : "pending",
     };
   }
 

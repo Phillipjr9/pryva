@@ -9,6 +9,7 @@ import { readSupplierSnapshot, supplierItemsForCountry } from "@/lib/services/nu
 import { isSmmPanelConfigured } from "@/lib/providers/smm-panel";
 import { boostItems, readBoostSnapshot } from "@/lib/services/boosts/smm-catalog";
 import { isBitcallConfigured } from "@/lib/providers/bitcall";
+import { isSimJunoConfigured } from "@/lib/providers/simjuno";
 import { esimItemsForAllDestinations, esimItemsForCountry, esimReportedCountries, ESIM_CATALOGUE_LIMIT, readEsimCatalog } from "@/lib/services/esim/esim-catalog";
 import { explorerCountry, filterExplorerItems, type ExplorerItem } from "@/lib/services/service-explorer";
 import { catalogRateLimiter } from "@/lib/platform/rate-limit";
@@ -163,7 +164,7 @@ export async function GET(request: NextRequest) {
   if (!readBudget) return preflightUnavailable("rate-limit", new CatalogueReadTimeout());
   const readSocial = () => attempt("numbers", isFleexaConfigured(), readBudget, () => readSupplierSnapshot(refresh));
   const readBoost = () => attempt("social", isSmmPanelConfigured(), readBudget, () => readBoostSnapshot(refresh));
-  const readEsim = () => attempt("esim", isBitcallConfigured() || (requestedFeed === "esim" && isFleexaConfigured()), readBudget, () => readEsimCatalog(refresh));
+  const readEsim = () => attempt("esim", isSimJunoConfigured() || isBitcallConfigured() || (requestedFeed === "esim" && isFleexaConfigured()), readBudget, () => readEsimCatalog(refresh));
   let otpRetryAfter: number | null = null;
   const readOtp = () => attempt("verification", otpSupplierConfigured(otpRoute()), readBudget, async () => {
     const read = await readOtpOffersForSupplier(otpRoute(), country.code, country.name, undefined, refresh);

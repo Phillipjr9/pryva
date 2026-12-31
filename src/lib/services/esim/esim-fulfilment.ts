@@ -7,6 +7,7 @@ import { db } from "@/db";
 import { orders, users, walletReservations, type Order } from "@/db/schema";
 import type { EsimOffer } from "@/lib/services/esim/esim-catalog";
 import { buyFleexaEsimPlan } from "@/lib/providers/fleexa";
+import { buySimJunoEsim } from "@/lib/providers/simjuno";
 import {
   buyBitcallEsimPlan,
   getBitcallEsimOrder,
@@ -146,6 +147,24 @@ export async function purchaseEsim(
   offer: EsimOffer,
   onAccepted: (providerOrderId: string) => Promise<void>,
 ): Promise<EsimPurchaseOutcome> {
+  // If this is a SimJuno eSIM plan
+  if (offer.planId.startsWith("pln_sj_")) {
+    const bought = await buySimJunoEsim({ packageSlug: offer.planId });
+    await onAccepted(bought.orderId);
+    const activationCode = bought.ac || `LPA:1$smdp.simjuno.com$${bought.esimId}`;
+    const installUrl = bought.qrCodeUrl || `https://esimsetup.apple.com/esim_qrcode_provisioning?carddata=${encodeURIComponent(activationCode)}`;
+    return {
+      kind: "delivered",
+      delivery: {
+        provider: ESIM_PROVIDER,
+        providerRequestId: bought.orderId,
+        iccid: bought.esimId,
+        activationCode,
+        installUrl,
+      },
+    };
+  }
+
   // If this is a Fleexa eSIM plan
   if (offer.planId.startsWith("pln_flx_")) {
     const bought = await buyFleexaEsimPlan(offer.planId);

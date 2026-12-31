@@ -5,6 +5,7 @@ import { isBitcallConfigured } from "@/lib/providers/bitcall";
 import { isBulkaccConfigured } from "@/lib/providers/bulkacc";
 import { isFiveSimConfigured } from "@/lib/providers/fivesim";
 import { isFleexaConfigured } from "@/lib/providers/fleexa";
+import { isSimJunoConfigured } from "@/lib/providers/simjuno";
 import { isSmmPanelConfigured } from "@/lib/providers/smm-panel";
 import { isTempMailConfigured } from "@/lib/providers/tempmail";
 import { PROVIDER_IDS, type ProviderDescriptor, type ProviderId } from "@/lib/providers/types";
@@ -40,6 +41,12 @@ export const PROVIDERS: Record<ProviderId, ProviderDescriptor> = {
     label: "Number & eSIM gateway",
     configured: isBitcallConfigured,
     supplies: ["numbers", "esim"],
+  },
+  simjuno: {
+    id: "simjuno",
+    label: "SimJuno eSIM & number rental gateway",
+    configured: isSimJunoConfigured,
+    supplies: ["esim", "numbers"],
   },
   accszone: {
     id: "accszone",

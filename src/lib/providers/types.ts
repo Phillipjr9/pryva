@@ -16,6 +16,7 @@ export const PROVIDER_IDS = [
   "fivesim",
   "fleexa",
   "bitcall",
+  "simjuno",
   "accszone",
   "bulkacc",
   "smm",
