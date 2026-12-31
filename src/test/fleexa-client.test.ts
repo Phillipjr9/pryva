@@ -447,3 +447,25 @@ it("returns an empty array when an SMS6 destination country is not in the direct
   const result = await fleexaSms6Apps("de");
   expect(result).toEqual([]);
 });
+
+it("parses array-formatted SMS6 country lists and diverse price field names", async () => {
+  const { fleexaSms6Apps } = await import("@/lib/providers/fleexa");
+  const send = vi.fn(async (url: string) => {
+    if (url.endsWith("/sms6/countries")) {
+      return Response.json({ data: [{ countryId: "1", country_code: "NG", name: "Nigeria" }] });
+    }
+    return Response.json({
+      data: [
+        { app_id: "wa", service_name: "WhatsApp", available: 5, price: 350 },
+        { service_id: "tg", serviceName: "Telegram", count: 10, rate: 200 },
+        { id: "go", name: "Google", stock: 2, amount: "150.50" },
+      ],
+    });
+  });
+  vi.stubGlobal("fetch", send);
+  const apps = await fleexaSms6Apps("ng", { freshCountry: true });
+  expect(apps).toHaveLength(3);
+  expect(apps[0]).toMatchObject({ ref: "sms6:1:wa", name: "WhatsApp", stock: 5, costNgn: 350 });
+  expect(apps[1]).toMatchObject({ ref: "sms6:1:tg", name: "Telegram", stock: 10, costNgn: 200 });
+  expect(apps[2]).toMatchObject({ ref: "sms6:1:go", name: "Google", stock: 2, costNgn: 151 });
+});

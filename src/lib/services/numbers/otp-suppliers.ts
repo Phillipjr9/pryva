@@ -154,7 +154,7 @@ export function matchesCountry(value: string | null, code: string, regionName: s
 function readableApp(value: string | null): string | null {
   if (typeof value !== "string") return null;
   const cleaned = value.replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim();
-  if (!cleaned || cleaned.length > 40) return null;
+  if (!cleaned || cleaned.length > 80) return null;
   if (/bitcall|fleexa/i.test(cleaned)) return null;
   return cleaned;
 }
@@ -231,10 +231,12 @@ async function fleexaOffers(country: string, regionName: string, freshCountry: b
   if (!isFleexaConfigured()) return [];
   if (otpRoute() === "fleexa") {
     const rows = await fleexaSms6Apps(country, { freshCountry, signal });
-    return rows.flatMap(({ ref, name, costNgn, stock }) => {
-      const app = readableApp(name);
-      return app ? [{ supplier: "fleexa" as const, country, ref, app, costNgn, stock }] : [];
-    });
+    if (rows.length > 0) {
+      return rows.flatMap(({ ref, name, costNgn, stock }) => {
+        const app = readableApp(name);
+        return app ? [{ supplier: "fleexa" as const, country, ref, app, costNgn, stock }] : [];
+      });
+    }
   }
   const services = await listFleexaSmsServices();
   const offersByKey = new Map<string, OtpOffer>();
@@ -244,7 +246,7 @@ async function fleexaOffers(country: string, regionName: string, freshCountry: b
     const key = app ?? country;
     const next: OtpOffer = {
       supplier: "fleexa",
-      ref: country,
+      ref: service.id ?? country,
       country,
       app,
       costNgn: service.priceNgn,
