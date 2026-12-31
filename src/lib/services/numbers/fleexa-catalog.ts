@@ -157,14 +157,24 @@ export function supplierItemsForCountry(snapshot: SupplierSnapshot, countryCode:
      */
     const brand = mailProviderBrand(name, entry.domain);
     const faviconDomain = mailProviderFaviconDomain(name, entry.domain);
+    const price = retail(entry.priceNgn, "numbers");
+    const itemUid = itemId("email", id, "global");
     add({
-      id: itemId("email", id, "global"), category: "email", name, description: "Free temporary inbox", tag: "Free",
-      artwork: brand ? { kind: "brand", name: brand } : faviconDomain ? { kind: "site-favicon", domain: faviconDomain } : { kind: "unidentified-inbox" }, source: "live", coverage: "not-country-specific",
-      // No price, and deliberately so. What the feed charges us per inbox is our
-      // cost of running a free tool, not a price a customer sees. Marking it up
-      // here would put a number on something we have decided to give away, and
-      // `retail()` would happily compute one -- so it is not called at all.
-      stock: safeUnitCount(entry.stock), myUnits: null, price: null, action: null,
+      id: itemUid,
+      category: "email",
+      name,
+      description: price ? "Paid Fleexa Email OTP verification inbox" : "Free temporary inbox",
+      tag: price ? "Email OTP" : "Free",
+      artwork: brand ? { kind: "brand", name: brand } : faviconDomain ? { kind: "site-favicon", domain: faviconDomain } : { kind: "unidentified-inbox" },
+      source: "live",
+      coverage: "not-country-specific",
+      stock: safeUnitCount(entry.stock),
+      myUnits: null,
+      price,
+      action: {
+        label: price ? "Buy email OTP" : "Open inbox",
+        href: "/dashboard/inbox",
+      },
     });
   }
   for (const entry of snapshot.rentals) {

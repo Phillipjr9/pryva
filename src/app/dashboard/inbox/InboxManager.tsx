@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-
 import { EmptyState } from "@/components/dashboard/EmptyState";
 
 type InboxView = {
@@ -22,19 +21,38 @@ type MessageView = {
   receivedAt: string | null;
 };
 
+export type PaidEmailProduct = {
+  id: string;
+  name: string;
+  domain: string | null;
+  costNgn: number | null;
+  priceNgn: number | null;
+  stock: number | null;
+};
+
 /**
  * How often an open inbox checks itself for mail.
  */
 const POLL_INTERVAL_MS = 15_000;
 
-export function InboxManager({ manageOnly = false }: { manageOnly?: boolean } = {}) {
+export function InboxManager({
+  manageOnly = false,
+  initialProductId = null,
+}: {
+  manageOnly?: boolean;
+  initialProductId?: string | null;
+} = {}) {
   const [inboxes, setInboxes] = useState<InboxView[]>([]);
+  const [emailProducts, setEmailProducts] = useState<PaidEmailProduct[]>([]);
+  const [selectedProductId, setSelectedProductId] = useState<string | null>(initialProductId);
+  const [showBuyModal, setShowBuyModal] = useState(false);
   const [configured, setConfigured] = useState(true);
   const [disabledReason, setDisabledReason] = useState<"preview" | "not_configured" | null>(null);
   const [loadState, setLoadState] = useState<"loading" | "ready" | "error">("loading");
   const [messages, setMessages] = useState<MessageView[]>([]);
   const [code, setCode] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
+  const [buyingPaid, setBuyingPaid] = useState(false);
   const [checking, setChecking] = useState(false);
   const [discardingId, setDiscardingId] = useState<string | null>(null);
   const [selectingId, setSelectingId] = useState<string | null>(null);
@@ -74,8 +92,23 @@ export function InboxManager({ manageOnly = false }: { manageOnly?: boolean } = 
       .catch(() => {
         if (!controller.signal.aborted) setLoadState("error");
       });
+
+    fetch("/api/inbox/products", { signal: controller.signal, cache: "no-store" })
+      .then(async (res) => {
+        const data = await res.json();
+        if (res.ok && data.ok && Array.isArray(data.products)) {
+          setEmailProducts(data.products);
+          if (initialProductId && data.products.some((p: PaidEmailProduct) => p.id === initialProductId)) {
+            setSelectedProductId(initialProductId);
+          } else if (data.products.length > 0 && !selectedProductId) {
+            setSelectedProductId(data.products[0].id);
+          }
+        }
+      })
+      .catch(() => {});
+
     return () => controller.abort();
-  }, [reloadKey]);
+  }, [reloadKey, initialProductId]);
 
   const checkForMail = useCallback(
     async (inboxId: string, silent = false) => {
@@ -157,6 +190,39 @@ export function InboxManager({ manageOnly = false }: { manageOnly?: boolean } = 
       setError("Could not create an inbox. Try again.");
     } finally {
       setCreating(false);
+    }
+  }
+
+  async function handleBuyPaidEmail(productId?: string) {
+    setBuyingPaid(true);
+    setError(null);
+    try {
+      const response = await fetch("/api/inbox/purchase", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        cache: "no-store",
+        body: JSON.stringify({ productId: productId ?? selectedProductId }),
+      });
+      const data = await response.json();
+      if (!response.ok || !data.ok) {
+        setError(data?.error ?? "Could not purchase email OTP.");
+        return;
+      }
+      setMessages([]);
+      setCode(null);
+      setLastChecked(null);
+      setShowBuyModal(false);
+
+      const newInbox = data.inbox as InboxView;
+      setInboxes((current) => [
+        newInbox,
+        ...current.map((ib) => (ib.status === "active" ? { ...ib, status: "saved" } : ib)),
+      ]);
+      void checkForMail(newInbox.id);
+    } catch {
+      setError("Could not purchase email OTP. Try again.");
+    } finally {
+      setBuyingPaid(false);
     }
   }
 
@@ -267,7 +333,7 @@ export function InboxManager({ manageOnly = false }: { manageOnly?: boolean } = 
             onClick={reload}
             className="btn border border-line bg-white !px-4 !py-2.5 !text-[0.8125rem] sm:!text-[0.8125rem] text-ink hover:border-lav-200"
           >
-             Try again
+            Try again
           </button>
         </div>
       </div>
@@ -291,40 +357,108 @@ export function InboxManager({ manageOnly = false }: { manageOnly?: boolean } = 
     );
   }
 
+  const selectedProduct = emailProducts.find((p) => p.id === selectedProductId) ?? emailProducts[0] ?? null;
+
   return (
     <div className="space-y-5">
-      <p className="text-[0.8125rem] text-ink-3">Temporary mailboxes use third-party providers and may not be private. Avoid sensitive information. Saved messages may remain in your account after discard.</p>
-      {!configured && <p className="text-[0.8125rem] text-ink-3">New inbox creation is temporarily unavailable. You can still access existing inboxes.</p>}
-      {/* Active Mailbox Card */}
-      <div className="rounded-2xl border border-line bg-white p-5">
-        {manageOnly && !active ? <p>Only existing inboxes are available.</p> : !active ? (
-          <div className="space-y-4">
+      <p className="text-[0.8125rem] text-ink-3">
+        Temporary mailboxes use third-party providers and may not be private. Avoid sensitive information. Saved messages may remain in your account after discard.
+      </p>
+      {!configured && (
+        <p className="text-[0.8125rem] text-amber-700">
+          New inbox creation is temporarily unavailable. You can still access existing inboxes.
+        </p>
+      )}
+
+      {/* When no active inbox, show choice between Free and Paid Fleexa OTP */}
+      {!active && !manageOnly && (
+        <div className="grid gap-4 md:grid-cols-2">
+          {/* Free Card */}
+          <div className="flex flex-col justify-between rounded-2xl border border-emerald-200 bg-white p-5">
             <div>
-              <h2 className="text-[1rem] font-medium text-ink">Create a disposable email</h2>
-              <p className="mt-1 text-[0.8125rem] leading-relaxed text-ink-2">
-                Generate a temporary address for verification emails. The app checks it for new
-                messages automatically; how long the address and messages remain available depends
-                on the mailbox provider.
+              <div className="flex items-center gap-2">
+                <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-micro font-semibold uppercase tracking-wider text-emerald-800">
+                  Free
+                </span>
+                <span className="text-meta text-ink-3">Daily allowance</span>
+              </div>
+              <h2 className="mt-2.5 text-[1.0625rem] font-semibold text-ink">Free Temporary Inbox</h2>
+              <p className="mt-1.5 text-[0.8125rem] leading-relaxed text-ink-2">
+                Generate a free disposable address for 1 quick verification code. Live for the session and checked every 15 seconds.
               </p>
             </div>
-            <button
-              type="button"
-              onClick={() => void handleCreate()}
-              disabled={creating || !configured}
-              className="btn btn-primary !py-2.5 !text-[0.8125rem] disabled:opacity-50"
-            >
-              {creating ? (
-                <>
-                   Creating…
-                </>
-              ) : (
-                <>
-                   Create free inbox
-                </>
-              )}
-            </button>
+            <div className="mt-5">
+              <button
+                type="button"
+                onClick={() => void handleCreate()}
+                disabled={creating || !configured}
+                className="btn btn-primary w-full !py-2.5 !text-[0.8125rem] disabled:opacity-50"
+              >
+                {creating ? "Creating free inbox…" : "Create free inbox"}
+              </button>
+            </div>
           </div>
-        ) : (
+
+          {/* Paid Fleexa Email OTP Card */}
+          <div className="flex flex-col justify-between rounded-2xl border border-lav-300 bg-white p-5">
+            <div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="rounded-full bg-lav-100 px-2.5 py-0.5 text-micro font-semibold uppercase tracking-wider text-lav-800">
+                  Paid Email OTP
+                </span>
+                {selectedProduct?.priceNgn ? (
+                  <span className="text-[0.9375rem] font-bold text-ink">
+                    ₦{selectedProduct.priceNgn.toLocaleString()}
+                  </span>
+                ) : null}
+              </div>
+              <h2 className="mt-2.5 text-[1.0625rem] font-semibold text-ink">Fleexa Email OTP Inbox</h2>
+              <p className="mt-1.5 text-[0.8125rem] leading-relaxed text-ink-2">
+                Dedicated domain address for higher delivery rates across specific apps and services. 24-hour activation lifetime.
+              </p>
+
+              {emailProducts.length > 0 && (
+                <div className="mt-3">
+                  <label htmlFor="email-product-select" className="block text-meta font-medium text-ink-2 mb-1">
+                    Select email domain / service
+                  </label>
+                  <select
+                    id="email-product-select"
+                    value={selectedProductId ?? ""}
+                    onChange={(e) => setSelectedProductId(e.target.value)}
+                    className="w-full rounded-xl border border-line bg-cream/40 px-3 py-2 text-[0.8125rem] text-ink focus:border-lav-400 focus:outline-none"
+                  >
+                    {emailProducts.map((prod) => (
+                      <option key={prod.id} value={prod.id}>
+                        {prod.name} {prod.domain ? `(${prod.domain})` : ""} {prod.priceNgn ? `— ₦${prod.priceNgn.toLocaleString()}` : ""}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+            </div>
+
+            <div className="mt-5">
+              <button
+                type="button"
+                onClick={() => void handleBuyPaidEmail()}
+                disabled={buyingPaid || !configured || emailProducts.length === 0}
+                className="btn btn-primary w-full !py-2.5 !text-[0.8125rem] disabled:opacity-50"
+              >
+                {buyingPaid
+                  ? "Purchasing…"
+                  : selectedProduct?.priceNgn
+                    ? `Buy Email OTP (₦${selectedProduct.priceNgn.toLocaleString()})`
+                    : "Buy Email OTP"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Active Mailbox Card */}
+      {active && (
+        <div className="rounded-2xl border border-line bg-white p-5">
           <div className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="min-w-0 max-w-full">
@@ -332,6 +466,13 @@ export function InboxManager({ manageOnly = false }: { manageOnly?: boolean } = 
                   <p className="text-meta uppercase tracking-wide text-ink-3">Active inbox</p>
                   <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-micro font-medium text-emerald-700">
                     Live
+                  </span>
+                  <span
+                    className={`rounded-full px-2 py-0.5 text-micro font-medium ${
+                      active.tier === "paid" ? "bg-lav-100 text-lav-800" : "bg-slate-100 text-slate-700"
+                    }`}
+                  >
+                    {active.tier === "paid" ? "Paid OTP" : "Free"}
                   </span>
                 </div>
                 <p className="mt-1 [overflow-wrap:anywhere] font-mono text-[1rem] font-medium text-ink sm:text-[1.125rem]">
@@ -345,7 +486,6 @@ export function InboxManager({ manageOnly = false }: { manageOnly?: boolean } = 
                   onClick={() => void copyAddress(active.address, active.id)}
                   className="btn border border-line bg-white !px-3.5 !py-2 !text-[0.8125rem] sm:!text-[0.8125rem] text-ink hover:border-lav-200"
                 >
-
                   {copiedId === active.id ? "Copied" : "Copy"}
                 </button>
                 <button
@@ -354,25 +494,34 @@ export function InboxManager({ manageOnly = false }: { manageOnly?: boolean } = 
                   disabled={checking}
                   className="btn border border-line bg-white !px-3.5 !py-2 !text-[0.8125rem] sm:!text-[0.8125rem] text-ink hover:border-lav-200 disabled:opacity-50"
                 >
-
-                  Check mail
+                  {checking ? "Checking…" : "Check mail"}
                 </button>
-                <button
-                  type="button"
-                  hidden={manageOnly}
-                  onClick={() => void handleCreate()}
-                  disabled={creating || !configured}
-                  className="btn btn-primary !px-3.5 !py-2 !text-[0.8125rem] sm:!text-[0.8125rem] disabled:opacity-50"
-                >
-
-                  New email
-                </button>
+                {!manageOnly && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => void handleCreate()}
+                      disabled={creating || !configured}
+                      className="btn border border-line bg-white !px-3.5 !py-2 !text-[0.8125rem] sm:!text-[0.8125rem] text-ink hover:border-lav-200 disabled:opacity-50"
+                    >
+                      {creating ? "Creating…" : "New free email"}
+                    </button>
+                    {emailProducts.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setShowBuyModal(true)}
+                        className="btn btn-primary !px-3.5 !py-2 !text-[0.8125rem] sm:!text-[0.8125rem]"
+                      >
+                        Buy paid OTP
+                      </button>
+                    )}
+                  </>
+                )}
               </div>
             </div>
 
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-meta text-ink-3">
               <span className="flex items-center gap-1.5">
-
                 {lastChecked
                   ? `Checked at ${lastChecked.toLocaleTimeString()}`
                   : "Auto-refreshing every 15 seconds"}
@@ -414,28 +563,27 @@ export function InboxManager({ manageOnly = false }: { manageOnly?: boolean } = 
                         <button
                           type="button"
                           onClick={() => setOpened(isOpen ? null : key)}
-                          className="flex w-full items-start justify-between gap-3 px-4 py-3 text-left hover:bg-lav-50/40"
+                          className="flex w-full items-center justify-between p-3.5 text-left hover:bg-lav-50/20"
                         >
-                          <span className="min-w-0">
-                            {/* An inbox subject and sender are the record of who wrote
-                                and what about; wrapping them keeps the whole value
-                                readable instead of hiding the end of a message. */}
-                            <span className="block [overflow-wrap:anywhere] text-[0.8125rem] font-medium text-ink">
-                              {message.subject ?? "(no subject)"}
+                          <div className="min-w-0 flex-1">
+                            <p className="truncate text-[0.875rem] font-medium text-ink">
+                              {message.subject || "(No subject)"}
+                            </p>
+                            <p className="mt-0.5 truncate text-meta text-ink-3">
+                              From: {message.from || "Unknown sender"}
+                            </p>
+                          </div>
+                          {message.receivedAt && (
+                            <span className="ml-3 shrink-0 text-meta text-ink-3">
+                              {new Date(message.receivedAt).toLocaleTimeString()}
                             </span>
-                            <span className="mt-0.5 block [overflow-wrap:anywhere] text-meta text-ink-3">
-                              {message.from ?? "unknown sender"}
-                              {message.code ? ` · code ${message.code}` : ""}
-                            </span>
-                          </span>
-                          <span className="shrink-0 text-meta text-ink-3">
-                            {message.receivedAt
-                              ? new Date(message.receivedAt).toLocaleTimeString()
-                              : ""}
-                          </span>
+                          )}
                         </button>
+
                         {isOpen && message.body && (
-                          <EmailContentViewer body={message.body} />
+                          <div className="border-t border-line bg-cream/30 p-4">
+                            <EmailContentViewer body={message.body} />
+                          </div>
                         )}
                       </li>
                     );
@@ -444,27 +592,77 @@ export function InboxManager({ manageOnly = false }: { manageOnly?: boolean } = 
               </div>
             )}
 
-            <div className="border-t border-line pt-3">
+            <div className="flex justify-end pt-2">
               <button
                 type="button"
                 onClick={() => void handleDiscard(active.id)}
                 disabled={discardingId === active.id}
                 className="btn border border-rose-200 bg-white !px-3 !py-1.5 !text-[0.8125rem] text-rose-700 hover:bg-rose-50 disabled:opacity-50"
               >
-
                 Discard this email
               </button>
             </div>
           </div>
-        )}
-      </div>
+        </div>
+      )}
+
+      {/* Buy Paid OTP Modal / Dialog */}
+      {showBuyModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+          <div className="w-full max-w-md rounded-2xl border border-line bg-white p-6 shadow-xl">
+            <h3 className="text-[1.125rem] font-semibold text-ink">Buy Fleexa Email OTP</h3>
+            <p className="mt-1 text-[0.8125rem] text-ink-2">
+              Get a dedicated verification address for 24 hours. Your current inbox will be saved.
+            </p>
+
+            <div className="mt-4">
+              <label htmlFor="modal-product-select" className="block text-meta font-medium text-ink-2 mb-1.5">
+                Service / Domain
+              </label>
+              <select
+                id="modal-product-select"
+                value={selectedProductId ?? ""}
+                onChange={(e) => setSelectedProductId(e.target.value)}
+                className="w-full rounded-xl border border-line bg-cream/40 px-3 py-2 text-[0.875rem] text-ink focus:border-lav-400 focus:outline-none"
+              >
+                {emailProducts.map((prod) => (
+                  <option key={prod.id} value={prod.id}>
+                    {prod.name} {prod.domain ? `(${prod.domain})` : ""} {prod.priceNgn ? `— ₦${prod.priceNgn.toLocaleString()}` : ""}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="mt-6 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setShowBuyModal(false)}
+                className="btn border border-line bg-white !px-4 !py-2 !text-[0.8125rem] text-ink"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleBuyPaidEmail()}
+                disabled={buyingPaid}
+                className="btn btn-primary !px-4 !py-2 !text-[0.8125rem]"
+              >
+                {buyingPaid
+                  ? "Purchasing…"
+                  : selectedProduct?.priceNgn
+                    ? `Purchase (₦${selectedProduct.priceNgn.toLocaleString()})`
+                    : "Purchase"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {error && (
         <p
           role="alert"
           className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2.5 text-[0.8125rem] leading-relaxed text-rose-700"
         >
-
           {error}
         </p>
       )}
@@ -480,16 +678,6 @@ export function InboxManager({ manageOnly = false }: { manageOnly?: boolean } = 
                 to any saved email.
               </p>
             </div>
-            {!manageOnly && !active && (
-              <button
-                type="button"
-                onClick={() => void handleCreate()}
-                disabled={creating || !configured}
-                className="btn btn-primary !px-3.5 !py-2 !text-[0.8125rem]"
-              >
-                 Create new email
-              </button>
-            )}
           </div>
 
           <ul className="mt-4 divide-y divide-line rounded-xl border border-line">
@@ -515,6 +703,13 @@ export function InboxManager({ manageOnly = false }: { manageOnly?: boolean } = 
                           Active
                         </span>
                       )}
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-micro font-medium ${
+                          inbox.tier === "paid" ? "bg-lav-100 text-lav-800" : "bg-slate-100 text-slate-700"
+                        }`}
+                      >
+                        {inbox.tier === "paid" ? "Paid OTP" : "Free"}
+                      </span>
                     </div>
                     <span className="mt-0.5 block text-meta text-ink-3">
                       Created {new Date(inbox.createdAt).toLocaleDateString()}
@@ -538,7 +733,6 @@ export function InboxManager({ manageOnly = false }: { manageOnly?: boolean } = 
                         disabled={isSelecting}
                         className="btn min-h-11 border border-line bg-white !px-3 !py-1.5 !text-[0.8125rem] text-ink hover:border-lav-200 disabled:opacity-50"
                       >
-
                         Use this inbox
                       </button>
                     )}
@@ -584,99 +778,95 @@ function EmailContentViewer({ body }: { body: string }) {
 
         return normalized.replace(
           /<head>/i,
-          `<head><base target="_blank"><style>
-            html, body { margin: 0; padding: 0; background: #ffffff; color: #0f172a; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
-            * { box-sizing: border-box; }
-            body { line-height: 1.55; }
-            img, video, svg, iframe, table, td, th { max-width: 100%; }
-            img, video, svg { height: auto; display: block; }
-            a { color: #2563eb; text-decoration: underline; }
-            table { border-collapse: collapse; width: 100% !important; }
-            pre, code { white-space: pre-wrap; word-break: break-word; }
-            p, ul, ol, li { margin-top: 0; }
-          </style>`,
+          '<head><style>body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; line-height: 1.5; color: #1e1e24; word-break: break-word; } img { max-width: 100% !important; height: auto !important; } a { color: #5c4eb4; text-decoration: underline; } table { max-width: 100% !important; }</style>',
         );
       })()
-    : "";
+    : null;
 
-  const handleIframeLoad = () => {
-    try {
-      if (iframeRef.current?.contentWindow?.document?.body) {
-        const scrollH = iframeRef.current.contentWindow.document.body.scrollHeight;
-        if (scrollH > 100) {
-          setIframeHeight(Math.max(250, Math.min(scrollH + 30, 800)));
-        }
-      }
-    } catch {
-      // ignore
-    }
-  };
+  const plainText = body
+    .replace(/<style[\s\S]*?<\/style>/gi, "")
+    .replace(/<script[\s\S]*?<\/script>/gi, "")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&nbsp;/gi, " ")
+    .replace(/&amp;/gi, "&")
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;/gi, "'")
+    .replace(/\s{2,}/g, " ")
+    .trim();
 
   const handleCopy = async () => {
     try {
-      const textToCopy = isHtml
-        ? body.replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/\s+/g, " ").trim()
-        : body;
-      await navigator.clipboard.writeText(textToCopy);
+      await navigator.clipboard.writeText(plainText || body);
       setCopied(true);
-      window.setTimeout(() => setCopied(false), 2000);
+      setTimeout(() => setCopied(false), 2000);
     } catch {
-      // ignore
+      // Fallback or ignore
+    }
+  };
+
+  const handleIframeLoad = () => {
+    try {
+      const doc = iframeRef.current?.contentDocument;
+      if (doc?.body) {
+        const height = Math.max(doc.body.scrollHeight, doc.documentElement.scrollHeight, 200);
+        setIframeHeight(Math.min(height + 30, 800));
+      }
+    } catch {
+      // Sandboxed iframe cross-origin protection
     }
   };
 
   return (
-    <div className="border-t border-line/60 bg-slate-50/50 p-4">
-      {isHtml && (
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-line/40 pb-2.5">
-          <div className="flex items-center gap-1 rounded-lg border border-line bg-white p-0.5 text-[0.8125rem]">
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-2.5">
+        <div className="flex items-center gap-1.5 rounded-lg border border-line bg-white p-0.5 text-[0.75rem]">
+          {isHtml && (
             <button
               type="button"
               onClick={() => setViewMode("html")}
-              className={`rounded px-2.5 py-1 font-medium transition ${
-                viewMode === "html" ? "bg-lav-100 text-ink shadow-xs" : "text-ink-3 hover:text-ink"
+              className={`rounded-md px-2.5 py-1 font-medium transition-colors ${
+                viewMode === "html" ? "bg-lav-500 text-white" : "text-ink-2 hover:text-ink"
               }`}
             >
-              Rich Template
+              Formatted (HTML)
             </button>
-            <button
-              type="button"
-              onClick={() => setViewMode("text")}
-              className={`rounded px-2.5 py-1 font-medium transition ${
-                viewMode === "text" ? "bg-lav-100 text-ink shadow-xs" : "text-ink-3 hover:text-ink"
-              }`}
-            >
-              Plain Text
-            </button>
-          </div>
+          )}
           <button
             type="button"
-            onClick={() => void handleCopy()}
-            className="btn border border-line bg-white !px-2.5 !py-1 !text-[0.8125rem] text-ink hover:border-lav-200"
+            onClick={() => setViewMode("text")}
+            className={`rounded-md px-2.5 py-1 font-medium transition-colors ${
+              viewMode === "text" || !isHtml ? "bg-lav-500 text-white" : "text-ink-2 hover:text-ink"
+            }`}
           >
-
-            {copied ? "Copied" : "Copy text"}
+            Plain text
           </button>
         </div>
-      )}
 
-      {isHtml && viewMode === "html" ? (
-        <div className="overflow-hidden rounded-xl border border-line bg-white shadow-xs">
+        <button
+          type="button"
+          onClick={() => void handleCopy()}
+          className="btn border border-line bg-white !px-2.5 !py-1 !text-micro text-ink hover:border-lav-200"
+        >
+          {copied ? "Copied" : "Copy body"}
+        </button>
+      </div>
+
+      {viewMode === "html" && preparedHtml ? (
+        <div className="overflow-hidden rounded-xl border border-line bg-white">
           <iframe
             ref={iframeRef}
             srcDoc={preparedHtml}
-            sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox"
+            sandbox="allow-popups allow-popups-to-escape-sandbox"
+            title="Email message body"
             onLoad={handleIframeLoad}
-            style={{ height: `${iframeHeight}px` }}
-            className="w-full border-0 bg-white transition-[height]"
-            title="Email template design"
+            style={{ height: `${iframeHeight}px`, width: "100%", border: "none", display: "block" }}
           />
         </div>
       ) : (
-        <pre className="max-h-80 overflow-auto whitespace-pre-wrap [overflow-wrap:anywhere] rounded-xl border border-line bg-white p-4 font-mono text-[0.8125rem] leading-relaxed text-ink-2">
-          {isHtml
-            ? body.replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/\s+/g, " ").trim()
-            : body}
+        <pre className="max-h-[500px] overflow-auto whitespace-pre-wrap rounded-xl border border-line bg-white p-4 font-mono text-[0.8125rem] leading-relaxed text-ink">
+          {plainText || body}
         </pre>
       )}
     </div>
