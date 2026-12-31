@@ -44,6 +44,7 @@ export type FiveSimProfile = {
   rating: number;
   defaultCountry?: string;
   defaultOperator?: string;
+  frozenBalance?: number;
 };
 
 export type FiveSimProduct = {
@@ -123,8 +124,18 @@ async function fiveSimFetch(
   }
 
   try {
-    return await readJsonWithLimit(response, 2_097_152);
-  } catch {
+    const json = await readJsonWithLimit(response, 2_097_152);
+    if (typeof json === "string") {
+      if (json.includes("no free phones") || json.includes("out of stock") || json.includes("no product")) {
+        throw new FiveSimError("5SIM product out of stock", 503, "SERVICE_UNAVAILABLE");
+      }
+      if (json.includes("not enough user balance")) {
+        throw new FiveSimError("5SIM account balance is insufficient", 402, "INSUFFICIENT_BALANCE");
+      }
+    }
+    return json;
+  } catch (err) {
+    if (err instanceof FiveSimError) throw err;
     throw new FiveSimError("Invalid JSON from 5SIM", 502, "INVALID_RESPONSE");
   }
 }
@@ -136,13 +147,25 @@ export async function getFiveSimProfile(): Promise<FiveSimProfile> {
     throw new FiveSimError("Invalid profile response from 5SIM", 502, "INVALID_RESPONSE");
   }
   const record = data as Record<string, unknown>;
+  const defaultCountry = typeof record.default_country === "string"
+    ? record.default_country
+    : typeof record.default_country === "object" && record.default_country && "name" in record.default_country
+    ? String((record.default_country as { name?: unknown }).name)
+    : undefined;
+  const defaultOperator = typeof record.default_operator === "string"
+    ? record.default_operator
+    : typeof record.default_operator === "object" && record.default_operator && "name" in record.default_operator
+    ? String((record.default_operator as { name?: unknown }).name)
+    : undefined;
+
   return {
     id: typeof record.id === "number" ? record.id : 0,
     email: typeof record.email === "string" ? record.email : "",
     balance: typeof record.balance === "number" ? record.balance : 0,
     rating: typeof record.rating === "number" ? record.rating : 0,
-    defaultCountry: typeof record.default_country === "string" ? record.default_country : undefined,
-    defaultOperator: typeof record.default_operator === "string" ? record.default_operator : undefined,
+    defaultCountry,
+    defaultOperator,
+    frozenBalance: typeof record.frozen_balance === "number" ? record.frozen_balance : 0,
   };
 }
 
@@ -285,6 +308,32 @@ export async function buyFiveSimActivation(
   return order;
 }
 
+/** Purchase a long-term hosting/rental number from 5SIM */
+export async function buyFiveSimHosting(
+  iso: string,
+  product: "3hours" | "1day" | "10days" | "1month" | string,
+  operator = "any",
+  options: { onAccepted?: (id: string) => void | Promise<void>; signal?: AbortSignal } = {},
+): Promise<FiveSimOrder> {
+  const country = toFiveSimCountry(iso);
+  const data = await fiveSimFetch(
+    `/user/buy/hosting/${encodeURIComponent(country)}/${encodeURIComponent(operator)}/${encodeURIComponent(product)}`,
+    options,
+  );
+
+  if (!data || typeof data !== "object") {
+    throw new FiveSimError("Invalid hosting purchase response from 5SIM", 502, "AMBIGUOUS_PURCHASE");
+  }
+
+  const order = parseFiveSimOrder(data as Record<string, unknown>);
+  if (!order.id || !order.phone) {
+    throw new FiveSimError("5SIM hosting purchase missing order ID or phone", 502, "AMBIGUOUS_PURCHASE");
+  }
+
+  await options.onAccepted?.(String(order.id));
+  return order;
+}
+
 /** Check order status and received SMS codes from 5SIM */
 export async function checkFiveSimOrder(orderId: string | number): Promise<FiveSimOrder> {
   const data = await fiveSimFetch(`/user/check/${encodeURIComponent(String(orderId))}`);
@@ -323,4 +372,27 @@ export async function banFiveSimOrder(orderId: string | number): Promise<boolean
     logger.warn("5SIM ban order error", { orderId: String(orderId), error: String(err) });
     return false;
   }
+}
+
+/** Get SMS inbox list for rented/hosting numbers */
+export async function getFiveSimHostingInbox(orderId: string | number): Promise<Array<{
+  id: number;
+  createdAt: string;
+  sender: string;
+  text: string;
+  code: string | null;
+}>> {
+  const data = await fiveSimFetch(`/user/sms/inbox/${encodeURIComponent(String(orderId))}`);
+  if (!data || typeof data !== "object") return [];
+  const rawList = Array.isArray((data as { Data?: unknown }).Data) ? (data as { Data: unknown[] }).Data : [];
+  return rawList.map((item) => {
+    const s = (item && typeof item === "object" ? item : {}) as Record<string, unknown>;
+    return {
+      id: typeof s.ID === "number" ? s.ID : typeof s.id === "number" ? s.id : 0,
+      createdAt: typeof s.created_at === "string" ? s.created_at : "",
+      sender: typeof s.sender === "string" ? s.sender : "",
+      text: typeof s.text === "string" ? s.text : "",
+      code: typeof s.code === "string" && s.code.trim().length > 0 ? s.code.trim() : null,
+    };
+  });
 }
