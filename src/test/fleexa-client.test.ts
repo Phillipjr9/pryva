@@ -520,3 +520,21 @@ it("does not fail when multiple entries match USA and correctly extracts unmeter
   expect(usApps[0]).toMatchObject({ name: "WhatsApp", stock: null, costNgn: 600 });
   expect(usApps[1]).toMatchObject({ name: "Telegram", stock: 25, costNgn: 450 });
 });
+
+it("resolves SMS4 app prices via quotes when /sms4/apps does not embed price fields", async () => {
+  const { quoteFleexaSms4App } = await import("@/lib/providers/fleexa");
+  const send = vi.fn(async (url: string) => {
+    if (url.includes("/sms4/prices?serviceName=whatsapp")) {
+      return Response.json({ data: { serviceName: "whatsapp", price_ngn: 650 } });
+    }
+    if (url.includes("/sms4/prices?serviceName=telegram")) {
+      return Response.json({ data: { serviceName: "telegram", price_ngn: 450 } });
+    }
+    return Response.json({ data: [] });
+  });
+  vi.stubGlobal("fetch", send);
+  const wa = await quoteFleexaSms4App("whatsapp");
+  const tg = await quoteFleexaSms4App("telegram");
+  expect(wa).toBe(650);
+  expect(tg).toBe(450);
+});
