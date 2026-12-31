@@ -104,7 +104,7 @@ export function clearRateCache(): void {
  * An operator can pin their actual funding rate; otherwise use the same public
  * source as the rest of the app, but validate its base and publication time.
  */
-export type NgnQuoteCurrency = "USD" | "EUR";
+export type NgnQuoteCurrency = "USD" | "EUR" | "RUB";
 export type NgnQuoteRate = { rate: number; source: "override" | "live"; fetchedAt: string };
 const QUOTE_RATE_MAX_AGE_MS = 36 * 60 * 60 * 1000;
 const QUOTE_RATE_FUTURE_SKEW_MS = 5 * 60 * 1000;

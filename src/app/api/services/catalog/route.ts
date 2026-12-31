@@ -9,6 +9,7 @@ import { readSupplierSnapshot, supplierItemsForCountry } from "@/lib/services/nu
 import { isSmmPanelConfigured } from "@/lib/providers/smm-panel";
 import { boostItems, readBoostSnapshot } from "@/lib/services/boosts/smm-catalog";
 import { isBitcallConfigured } from "@/lib/providers/bitcall";
+import { isSimJunoConfigured } from "@/lib/providers/simjuno";
 import { esimItemsForAllDestinations, esimItemsForCountry, esimReportedCountries, ESIM_CATALOGUE_LIMIT, readEsimCatalog } from "@/lib/services/esim/esim-catalog";
 import { explorerCountry, filterExplorerItems, type ExplorerItem } from "@/lib/services/service-explorer";
 import { catalogRateLimiter } from "@/lib/platform/rate-limit";
@@ -16,7 +17,7 @@ import { retryAfterReset } from "@/lib/platform/retry-after";
 import { CatalogueReadTimeout, withCatalogueReadTimeout } from "@/lib/platform/catalogue-read-timeout";
 import { logger } from "@/lib/platform/logger";
 import { isFundingFailure } from "@/lib/providers/types";
-import { readOtpOffersForSupplier } from "@/lib/services/numbers/otp-suppliers";
+import { otpSupplierConfigured, readOtpOffersForSupplier } from "@/lib/services/numbers/otp-suppliers";
 import { bitcallOtpItemsForCountry, otpCatalogProviderError } from "@/lib/services/numbers/otp-catalog";
 import { isPreviewDatabase } from "@/lib/platform/demo-policy";
 
@@ -163,9 +164,9 @@ export async function GET(request: NextRequest) {
   if (!readBudget) return preflightUnavailable("rate-limit", new CatalogueReadTimeout());
   const readSocial = () => attempt("numbers", isFleexaConfigured(), readBudget, () => readSupplierSnapshot(refresh));
   const readBoost = () => attempt("social", isSmmPanelConfigured(), readBudget, () => readBoostSnapshot(refresh));
-  const readEsim = () => attempt("esim", isBitcallConfigured() || (requestedFeed === "esim" && isFleexaConfigured()), readBudget, () => readEsimCatalog(refresh));
+  const readEsim = () => attempt("esim", isSimJunoConfigured() || (requestedFeed === "esim" && isFleexaConfigured()), readBudget, () => readEsimCatalog(refresh));
   let otpRetryAfter: number | null = null;
-  const readOtp = () => attempt("verification", otpRoute() === "fleexa" ? isFleexaConfigured() : isBitcallConfigured(), readBudget, async () => {
+  const readOtp = () => attempt("verification", otpSupplierConfigured(otpRoute()), readBudget, async () => {
     const read = await readOtpOffersForSupplier(otpRoute(), country.code, country.name, undefined, refresh);
     if (read.errorCode === "RATE_LIMITED" || read.errorCode === "LOCAL_RATE_BUDGET") {
       otpRetryAfter = read.retryAfterSeconds ?? 60;

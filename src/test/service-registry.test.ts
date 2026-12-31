@@ -89,12 +89,12 @@ describe("lanes", () => {
   });
 
   it("splits a shared supplier by what was bought", () => {
-    // eSIM and numbers share one gateway, so provider alone cannot attribute an
+    // eSIM and numbers share gateways, so provider alone cannot attribute an
     // order. The registry is what makes the split derivable rather than retyped.
     const numbers = SERVICE_LANES.find((lane) => lane.id === "numbers")!;
     const esim = SERVICE_LANES.find((lane) => lane.id === "esim")!;
-    expect(numbers.providers).toContain(ORDER_PROVIDERS.bitcall);
-    expect(esim.providers).toContain(ORDER_PROVIDERS.bitcall);
+    expect(numbers.providers).toContain(ORDER_PROVIDERS.simjuno);
+    expect(esim.providers).toContain(ORDER_PROVIDERS.simjuno);
     expect(numbers.services).toEqual(["numbers"]);
     expect(esim.services).toEqual(["esim"]);
   });

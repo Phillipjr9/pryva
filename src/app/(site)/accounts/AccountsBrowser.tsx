@@ -17,6 +17,21 @@ import { PlatformBadge, platformFor } from "@/components/PlatformBadge";
 import { QuickShortcuts } from "@/components/QuickShortcuts";
 import { UnitsStatus } from "@/components/dashboard/UnitsStatus";
 import { warrantyBadge, warrantyLabel } from "@/lib/services/warranty";
+import {
+  Check,
+  Copy,
+  Lock,
+  Shield,
+  ShieldCheck,
+  Sparkle,
+  Wallet,
+  Bolt,
+  AlertCircle,
+  X,
+  Zap,
+  ArrowRight,
+  ShoppingCart,
+} from "@/components/icons";
 import { readAccountCategories, readAccountListings, type AccountCategory, type AccountListing, type AccountMeta } from "@/lib/services/accounts/catalogue-display";
 import { accountPlatformShortcuts, type AccountShortcut } from "@/lib/services/accounts/platform-shortcuts";
 
@@ -739,7 +754,7 @@ export function AccountsBrowser({ purchaseEnabled, wallet }: { purchaseEnabled: 
       {/* Purchase modal */}
       {selected && (
         <div
-          className="fixed inset-0 z-50 flex items-end justify-center bg-ink/40 p-4 backdrop-blur-sm sm:items-center"
+          className="fixed inset-0 z-[100] flex items-end justify-center bg-ink/60 dark:bg-black/80 p-0 backdrop-blur-md sm:items-center sm:p-4 animate-in fade-in duration-200"
           role="dialog"
           aria-modal="true"
           aria-label={
@@ -759,241 +774,440 @@ export function AccountsBrowser({ purchaseEnabled, wallet }: { purchaseEnabled: 
             }
           }}
         >
-          <div className="max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-2xl border border-line bg-white p-5 shadow-xl">
-            {result ? (
-              <div>
-                <div className="flex items-center gap-2">
-                  <span className="flex h-8 w-8 items-center justify-center rounded-full bg-emerald-100 text-emerald-700">
-                    ✓
-                  </span>
-                  <h3 className="text-[1rem] font-semibold text-ink">Delivered — {result.accounts.length} account(s)</h3>
-                </div>
-                <p className="mt-1 text-[0.8125rem] text-ink-2">
-                  Reference <span className="font-semibold text-ink">{result.reference}</span> ·{" "}
-                  {formatNaira(result.totalNgn)} charged to your wallet
-                </p>
+          <div className="relative flex flex-col w-full max-w-lg max-h-[88dvh] sm:max-h-[92dvh] rounded-t-[2rem] sm:rounded-3xl border border-line/80 dark:border-line bg-white dark:bg-[#140f22] shadow-[0_-12px_40px_rgba(0,0,0,0.25)] sm:shadow-2xl overflow-hidden focus:outline-none">
+            {/* Top mobile drag indicator */}
+            <div className="mx-auto mt-2.5 mb-1 h-1.5 w-12 shrink-0 rounded-full bg-ink/20 dark:bg-white/20 sm:hidden" aria-hidden="true" />
 
-                <div className="mt-4 max-h-64 space-y-2 overflow-y-auto rounded-xl border border-line bg-cream/60 p-3">
-                  {result.accounts.map((account, index) => (
-                    <div key={index} className="flex items-center gap-2">
-                      <code className="flex-1 break-all rounded-lg bg-white px-2.5 py-1.5 font-mono text-meta text-ink">
-                        <AccountFields line={account} format={customGuide?.format} />
-                      </code>
-                      <button
-                        type="button"
-                        onClick={() => void copy(account, index)}
-                        className="shrink-0 rounded-lg border border-line bg-white px-2 py-1 text-meta font-semibold text-ink-2 hover:border-lav-300"
-                      >
-                        {copied === index ? "Copied" : "Copy"}
-                      </button>
-                    </div>
-                  ))}
-                </div>
-
-                <p className="mt-3 text-meta text-ink-3">
-                  Save these now and treat them like passwords.
-                </p>
-                {result.warning && (
-                  <p role="alert" className="mt-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-[0.8125rem] text-amber-900">
-                    {result.warning}
+            {/* Header bar */}
+            <div className="flex items-center justify-between gap-3 border-b border-line/80 dark:border-line px-5 py-3.5 sm:px-6 sm:py-4 bg-white/95 dark:bg-[#140f22]/95 backdrop-blur-md shrink-0">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-lav-100 text-lav-700 dark:bg-lav-950 dark:text-lav-300 shadow-xs">
+                  {result ? <Check width={18} height={18} /> : <ShoppingCart width={18} height={18} />}
+                </span>
+                <div className="min-w-0">
+                  <h2 className="text-xs font-bold uppercase tracking-wider text-lav-800 dark:text-lav-300">
+                    {result ? "Order Delivered" : preparing ? "Order Confirmed" : pending ? "Review Required" : "Confirm Purchase"}
+                  </h2>
+                  <p className="truncate text-micro text-ink-3">
+                    {result ? `Reference: ${result.reference}` : selected.category || "Digital Account"}
                   </p>
-                )}
+                </div>
+              </div>
 
-                <UsageGuide custom={customGuide} kind="accounts" accountTitle={selected.title} reference={result.reference} />
-                <div className="mt-5 flex flex-wrap gap-2">
+              {!buying && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelected(null);
+                    setResult(null);
+                    setPreparing(null);
+                  }}
+                  aria-label="Close dialog"
+                  className="tap-row rounded-full p-2 text-ink-3 hover:bg-lav-50 hover:text-ink dark:hover:bg-lav-900/40 transition-colors"
+                >
+                  <X width={18} height={18} aria-hidden="true" />
+                </button>
+              )}
+            </div>
+
+            {/* Scrollable Modal Content */}
+            <div className="flex-1 overflow-y-auto overscroll-contain p-5 sm:p-6 space-y-4">
+              {result ? (
+                <div className="space-y-4">
+                  <div className="rounded-2xl border border-emerald-200 bg-emerald-50/80 p-4 dark:border-emerald-900/50 dark:bg-emerald-950/40">
+                    <div className="flex items-center gap-2.5 text-emerald-800 dark:text-emerald-200">
+                      <span className="grid size-7 shrink-0 place-items-center rounded-full bg-emerald-200 text-emerald-900 dark:bg-emerald-800 dark:text-emerald-100 font-bold text-xs">
+                        ✓
+                      </span>
+                      <div>
+                        <h3 className="text-sm font-bold">Delivered — {result.accounts.length} account(s)</h3>
+                        <p className="text-micro font-medium text-emerald-700 dark:text-emerald-300">
+                          {formatNaira(result.totalNgn)} charged to wallet · Reference: {result.reference}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="max-h-64 space-y-2 overflow-y-auto rounded-2xl border border-line bg-cream/60 dark:bg-[#181228] p-3 shadow-inner">
+                    {result.accounts.map((account, index) => (
+                      <div key={index} className="flex items-center gap-2">
+                        <code className="flex-1 break-all rounded-xl border border-line/70 bg-white dark:bg-[#140f22] px-3 py-2 font-mono text-meta text-ink shadow-xs select-all">
+                          <AccountFields line={account} format={customGuide?.format} />
+                        </code>
+                        <button
+                          type="button"
+                          onClick={() => void copy(account, index)}
+                          className="tap shrink-0 rounded-xl border border-line bg-white dark:bg-[#140f22] px-3 py-2 text-xs font-bold text-ink-2 hover:border-lav-300 hover:text-ink shadow-xs"
+                        >
+                          {copied === index ? "Copied" : "Copy"}
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+
+                  <p className="text-micro font-medium text-ink-3">
+                    💡 Treat these credentials like passwords. Save them securely immediately.
+                  </p>
+
+                  {result.warning && (
+                    <p role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs font-medium text-amber-900">
+                      {result.warning}
+                    </p>
+                  )}
+
+                  <UsageGuide custom={customGuide} kind="accounts" accountTitle={selected.title} reference={result.reference} />
+                </div>
+              ) : preparing ? (
+                <div className="space-y-4">
+                  <div className="rounded-2xl border border-lav-200 bg-lav-50/80 p-4 dark:border-lav-900/50 dark:bg-lav-950/40">
+                    <h3 className="text-sm font-bold text-lav-900 dark:text-lav-100">Order confirmed — being prepared</h3>
+                    <p role="status" className="mt-1.5 text-xs text-ink-2 leading-relaxed">
+                      {preparing.message}
+                    </p>
+                    {preparing.reference && (
+                      <p className="mt-2 break-all text-xs font-bold text-ink">
+                        Reference: {preparing.reference}
+                      </p>
+                    )}
+                  </div>
+                </div>
+              ) : pending ? (
+                <div className="space-y-4">
+                  <div className="rounded-2xl border border-amber-200 bg-amber-50/80 p-4 dark:border-amber-900/50 dark:bg-amber-950/40">
+                    <h3 className="text-sm font-bold text-amber-900 dark:text-amber-100">Purchase needs review</h3>
+                    <p role="status" className="mt-1.5 text-xs text-ink-2">{pending.message}</p>
+                    {pending.reference && <p className="mt-2 break-all text-xs font-bold text-ink">Reference: {pending.reference}</p>}
+                  </div>
+                </div>
+              ) : (
+                <div className="space-y-4">
+                  {/* Selected Item Overview Card */}
+                  <div className="rounded-2xl border border-lav-200/80 bg-gradient-to-br from-white via-lav-50/30 to-cream/40 dark:from-[#181228] dark:to-[#140f22] p-4 sm:p-5 shadow-xs">
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <h3 className="text-sm sm:text-base font-bold text-ink leading-snug">
+                          {selected.title}
+                        </h3>
+                        <p className="mt-1 text-xs font-bold text-lav-700 dark:text-lav-300">
+                          {formatNaira(selected.priceNgn)} <span className="text-micro font-normal text-ink-3">/ account</span>
+                        </p>
+                      </div>
+                      <span className="shrink-0 rounded-full border border-lav-200 bg-white dark:bg-[#140f22] px-2.5 py-1 text-micro font-bold uppercase tracking-wider text-lav-800 dark:text-lav-200 shadow-xs">
+                        {selected.fulfilment === "manual" ? "Manual Setup" : "Instant Delivery"}
+                      </span>
+                    </div>
+
+                    <div className="mt-3 flex flex-wrap items-center gap-2 pt-2 border-t border-line/60">
+                      <span className="inline-flex items-center gap-1 rounded-lg bg-emerald-50 dark:bg-emerald-950/50 px-2 py-0.5 text-micro font-semibold text-emerald-800 dark:text-emerald-300">
+                        <Zap width={12} height={12} />
+                        {selected.stock === null
+                          ? selected.fulfilment === "manual"
+                            ? "Confirmed after payment"
+                            : "Stock available"
+                          : `${selected.stock} available in stock`}
+                      </span>
+
+                      {(selected.warrantyDays ?? 0) > 0 && (
+                        <span className="inline-flex items-center gap-1 rounded-lg bg-lav-50 dark:bg-lav-950/50 px-2 py-0.5 text-micro font-semibold text-lav-800 dark:text-lav-300">
+                          <ShieldCheck width={12} height={12} />
+                          {warrantyLabel(selected.warrantyDays)}
+                        </span>
+                      )}
+                    </div>
+
+                    {selected.fulfilment === "manual" && (
+                      <p className="mt-2.5 rounded-xl border border-amber-200 bg-amber-50/90 dark:bg-amber-950/40 p-2.5 text-micro leading-relaxed text-amber-900 dark:text-amber-200">
+                        ⏳ This item is prepared for you after payment. Credentials will appear on your order page as soon as they are ready.
+                      </p>
+                    )}
+                  </div>
+
+                  {/* Quantity Stepper & Quick Presets */}
+                  <div className="rounded-2xl border border-line bg-white dark:bg-[#181228] p-4 shadow-xs">
+                    <div className="flex items-center justify-between gap-3">
+                      <div>
+                        <label htmlFor="quantity" className="text-xs font-bold uppercase tracking-wider text-ink">
+                          Quantity
+                        </label>
+                        <p className="text-micro text-ink-3">
+                          Min {selected.minQuantity} · Max {selected.maxQuantity}
+                        </p>
+                      </div>
+
+                      <div className="flex items-center gap-1.5 rounded-xl border border-line bg-lav-50/50 dark:bg-[#140f22] p-1 shadow-xs">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setRevised(null);
+                            setPromo(null);
+                            setPromoMessage(null);
+                            setQuantity((q) => Math.max(selected.minQuantity, q - 1));
+                          }}
+                          disabled={buying || promoBusy || quantity <= selected.minQuantity}
+                          aria-label="Decrease quantity"
+                          className="tap grid size-8 place-items-center rounded-lg border border-line bg-white dark:bg-[#181228] text-sm font-bold text-ink shadow-xs disabled:opacity-40"
+                        >
+                          −
+                        </button>
+                        <input
+                          id="quantity"
+                          type="number"
+                          min={selected.minQuantity}
+                          max={selected.maxQuantity}
+                          value={quantity}
+                          disabled={buying || promoBusy}
+                          onChange={(event) => {
+                            const next = Number(event.target.value);
+                            if (Number.isFinite(next)) {
+                              setRevised(null);
+                              setPromo(null);
+                              setPromoMessage(null);
+                              setQuantity(Math.min(selected.maxQuantity, Math.max(selected.minQuantity, Math.floor(next))));
+                            }
+                          }}
+                          className="w-12 text-center text-xs font-bold text-ink bg-transparent outline-none"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setRevised(null);
+                            setPromo(null);
+                            setPromoMessage(null);
+                            setQuantity((q) => Math.min(selected.maxQuantity, q + 1));
+                          }}
+                          disabled={buying || promoBusy || quantity >= selected.maxQuantity}
+                          aria-label="Increase quantity"
+                          className="tap grid size-8 place-items-center rounded-lg border border-line bg-white dark:bg-[#181228] text-sm font-bold text-ink shadow-xs disabled:opacity-40"
+                        >
+                          +
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Quick quantity selection pills */}
+                    <div className="mt-3 flex flex-wrap items-center gap-1.5 pt-2 border-t border-line/60">
+                      {[1, 2, 5, 10]
+                        .filter((n) => n >= selected.minQuantity && n <= selected.maxQuantity)
+                        .map((preset) => (
+                          <button
+                            key={preset}
+                            type="button"
+                            onClick={() => {
+                              setRevised(null);
+                              setPromo(null);
+                              setPromoMessage(null);
+                              setQuantity(preset);
+                            }}
+                            className={`tap rounded-lg px-2.5 py-1 text-micro font-bold transition-all shadow-xs ${
+                              quantity === preset
+                                ? "bg-lav-700 text-white"
+                                : "border border-line bg-white dark:bg-[#140f22] text-ink-2 hover:border-lav-300 hover:text-ink"
+                            }`}
+                          >
+                            {preset} {preset === 1 ? "unit" : "units"}
+                          </button>
+                        ))}
+                      {selected.stock !== null && selected.stock > 1 && selected.stock <= selected.maxQuantity && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setRevised(null);
+                            setPromo(null);
+                            setPromoMessage(null);
+                            setQuantity(selected.stock!);
+                          }}
+                          className={`tap rounded-lg px-2.5 py-1 text-micro font-bold transition-all shadow-xs ${
+                            quantity === selected.stock
+                              ? "bg-lav-700 text-white"
+                              : "border border-line bg-white dark:bg-[#140f22] text-ink-2 hover:border-lav-300 hover:text-ink"
+                          }`}
+                        >
+                          Max ({selected.stock})
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Promo Code Input */}
+                  <div className="rounded-2xl border border-line bg-white dark:bg-[#181228] p-4 shadow-xs">
+                    <label htmlFor="promo" className="text-xs font-bold uppercase tracking-wider text-ink">
+                      Promo code
+                    </label>
+                    <div className="mt-2 flex gap-2">
+                      <input
+                        id="promo"
+                        value={promoInput}
+                        onChange={(event) => setPromoInput(event.target.value.toUpperCase())}
+                        placeholder="Discount code (optional)"
+                        autoComplete="off"
+                        className="min-w-0 flex-1 rounded-xl border border-line bg-white dark:bg-[#140f22] px-3 py-2 text-xs font-bold uppercase tracking-wider text-ink outline-none placeholder:normal-case placeholder:font-normal placeholder:tracking-normal placeholder:text-ink-3 focus:border-lav-400"
+                      />
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => void applyPromo()}
+                        loading={promoBusy}
+                        disabled={buying || promoBusy || !promoInput.trim()}
+                        className="rounded-xl font-bold"
+                      >
+                        Apply
+                      </Button>
+                    </div>
+                    {promo && (
+                      <p className="mt-2 text-xs font-bold text-emerald-700 dark:text-emerald-400 flex items-center gap-1.5">
+                        <Check width={14} height={14} />
+                        {promo.message} · Saved {formatNaira(promo.savedNgn)}
+                      </p>
+                    )}
+                    {promoMessage && !promo && (
+                      <p className="mt-2 text-xs font-medium text-rose-700 dark:text-rose-400 flex items-center gap-1.5">
+                        <AlertCircle width={14} height={14} />
+                        {promoMessage}
+                      </p>
+                    )}
+                  </div>
+
+                  {/* Financial & Wallet Summary Card */}
+                  <div className="rounded-2xl border border-line bg-cream/70 dark:bg-[#140f22] p-4 shadow-xs space-y-2.5">
+                    <div className="flex items-center justify-between text-xs text-ink-2">
+                      <span>Subtotal ({quantity} × {formatNaira(selected.priceNgn)})</span>
+                      <span className="font-semibold text-ink">{formatNaira(selected.priceNgn * quantity)}</span>
+                    </div>
+
+                    {promo && (
+                      <div className="flex items-center justify-between text-xs text-emerald-700 dark:text-emerald-400">
+                        <span>Discount ({promo.code})</span>
+                        <span className="font-bold">−{formatNaira(promo.savedNgn)}</span>
+                      </div>
+                    )}
+
+                    <div className="flex items-center justify-between pt-2 border-t border-line/80 text-sm">
+                      <span className="font-bold text-ink">Total to Pay</span>
+                      <span className="text-base font-extrabold text-lav-900 dark:text-lav-200">
+                        {formatNaira(estimatedTotal)}
+                      </span>
+                    </div>
+
+                    {wallet && (
+                      <div className="pt-2 border-t border-line/80">
+                        <WalletSummary
+                          amount={estimatedTotal}
+                          balance={wallet.balance}
+                          resume={{
+                            userId: wallet.userId,
+                            path: "/dashboard/accounts",
+                            selection: {
+                              product: selected.slug,
+                              quantity,
+                              category: activeCategory,
+                              subcategory: activeSubcategory,
+                              sort,
+                              page,
+                              inStock: inStockOnly,
+                              title: search ? selected.title : undefined,
+                            },
+                          }}
+                        />
+                      </div>
+                    )}
+                  </div>
+
+                  {buyError && (
+                    <div className="rounded-2xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-800 dark:border-rose-900/50 dark:bg-rose-950/40 dark:text-rose-200">
+                      {buyError}
+                      {needsSignIn && (
+                        <>
+                          {" "}
+                          <Link href="/login?next=/accounts" className="font-bold underline">
+                            Sign in
+                          </Link>
+                        </>
+                      )}
+                    </div>
+                  )}
+
+                  {!canBuy(selected) && (
+                    <p role="status" className="text-xs font-medium text-amber-800 dark:text-amber-200">
+                      This listing needs a fresh availability check. Close this window and choose the current listing again.
+                    </p>
+                  )}
+                </div>
+              )}
+            </div>
+
+            {/* Sticky Action Footer Bar (ALWAYS visible above any bottom tabs or mobile viewports) */}
+            <div className="sticky bottom-0 z-20 border-t border-line/80 dark:border-line bg-white/95 dark:bg-[#140f22]/95 backdrop-blur-md p-4 sm:p-5 pb-safe sm:pb-5 shrink-0 shadow-[0_-4px_16px_rgba(0,0,0,0.06)] flex flex-col gap-2">
+              {result ? (
+                <div className="flex flex-wrap gap-2">
                   <Button
                     variant="secondary"
                     onClick={() => {
                       void navigator.clipboard.writeText(result.accounts.join("\n")).catch(() => undefined);
                     }}
+                    className="flex-1 font-bold"
                   >
                     Copy all
                   </Button>
-                  <Link prefetch={false} href={result.orderId ? `/dashboard/orders/${encodeURIComponent(result.orderId)}` : "/dashboard/orders"} className="btn btn-primary inline-flex items-center">
-                    {result.orderId ? "View order & instructions" : "View orders"}
+                  <Link
+                    prefetch={false}
+                    href={result.orderId ? `/dashboard/orders/${encodeURIComponent(result.orderId)}` : "/dashboard/orders"}
+                    className="btn btn-primary flex-1 inline-flex items-center justify-center font-bold text-center"
+                  >
+                    {result.orderId ? "View order" : "View orders"}
                   </Link>
                 </div>
-              </div>
-            ) : preparing ? (
-              <div>
-                <h3 className="text-[1rem] font-semibold text-ink">Order confirmed — being prepared</h3>
-                <p role="status" className="mt-3 text-[0.875rem] leading-relaxed text-ink-2">
-                  {preparing.message}
-                </p>
-                {preparing.reference && (
-                  <p className="mt-2 break-all text-[0.8125rem] font-semibold text-ink">
-                    Reference: {preparing.reference}
-                  </p>
-                )}
-                <div className="mt-5 flex flex-wrap gap-2">
-                  <Link href="/dashboard/orders" className="btn btn-primary inline-flex items-center">View orders</Link>
-                  <Link href="/dashboard/support" className="btn btn-secondary inline-flex items-center">Contact support</Link>
-                  <Button variant="ghost" onClick={() => { setSelected(null); setPreparing(null); }}>Close</Button>
-                </div>
-              </div>
-            ) : pending ? (
-              <div>
-                <h3 className="text-[1rem] font-semibold text-ink">Purchase needs review</h3>
-                <p role="status" className="mt-3 text-[0.875rem] text-ink-2">{pending.message}</p>
-                {pending.reference && <p className="mt-2 break-all text-[0.8125rem] font-semibold text-ink">Reference: {pending.reference}</p>}
-                <div className="mt-5 flex flex-wrap gap-2">
-                  <Link href="/dashboard/orders" className="btn btn-primary inline-flex items-center">View orders</Link>
-                  <Link href="/dashboard/support" className="btn btn-secondary inline-flex items-center">Contact support</Link>
-                  <Button variant="ghost" onClick={() => setSelected(null)}>Close</Button>
-                </div>
-              </div>
-            ) : (
-              <div>
-                <h3 className="text-[1rem] font-semibold text-ink">{selected.title}</h3>
-                <p className="mt-1 text-[0.8125rem] text-ink-2">
-                  {formatNaira(selected.priceNgn)} per account ·{" "}
-                  {selected.stock === null
-                    ? selected.fulfilment === "manual"
-                      ? "Confirmed after payment"
-                      : "Stock unknown"
-                    : `${selected.stock} in stock when last checked`}
-                </p>
-                {(selected.warrantyDays ?? 0) > 0 && (
-                  <p className="mt-1 text-meta text-ink-3">
-                    {warrantyLabel(selected.warrantyDays)} on this item.
-                  </p>
-                )}
-                {selected.fulfilment === "manual" && (
-                  <p className="mt-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-meta leading-relaxed text-amber-900">
-                    This item is prepared for you after payment rather than delivered instantly. It
-                    appears on your order page as soon as it is confirmed.
-                  </p>
-                )}
-
-                <div className="mt-4 flex items-center justify-between gap-3">
-                  <label htmlFor="quantity" className="text-[0.8125rem] font-medium text-ink">
-                    Quantity
-                  </label>
-                  <div className="flex items-center gap-2">
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      onClick={() => {
-                        setRevised(null);
-                        setPromo(null);
-                        setPromoMessage(null);
-                        setQuantity((q) => Math.max(selected.minQuantity, q - 1));
-                      }}
-                      disabled={buying || promoBusy || quantity <= selected.minQuantity}
-                      aria-label="Decrease quantity"
-                    >
-                      −
-                    </Button>
-                    <input
-                      id="quantity"
-                      type="number"
-                      min={selected.minQuantity}
-                      max={selected.maxQuantity}
-                      value={quantity}
-                      disabled={buying || promoBusy}
-                      onChange={(event) => {
-                        const next = Number(event.target.value);
-                        if (Number.isFinite(next)) {
-                          setRevised(null);
-                        setPromo(null);
-                          setPromoMessage(null);
-                          setQuantity(Math.min(selected.maxQuantity, Math.max(selected.minQuantity, Math.floor(next))));
-                        }
-                      }}
-                      className="w-16 rounded-lg border border-line bg-white px-2 py-1.5 text-center text-[0.875rem] text-ink outline-none focus:border-lav-400"
-                    />
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      onClick={() => {
-                        setRevised(null);
-                        setPromo(null);
-                        setPromoMessage(null);
-                        setQuantity((q) => Math.min(selected.maxQuantity, q + 1));
-                      }}
-                      disabled={buying || promoBusy || quantity >= selected.maxQuantity}
-                      aria-label="Increase quantity"
-                    >
-                      +
-                    </Button>
-                  </div>
-                </div>
-
-                <div className="mt-4">
-                  <label htmlFor="promo" className="text-meta font-medium text-ink-2">
-                    Promo code
-                  </label>
-                  <div className="mt-1.5 flex gap-2">
-                    <input
-                      id="promo"
-                      value={promoInput}
-                      onChange={(event) => setPromoInput(event.target.value.toUpperCase())}
-                      placeholder="Optional"
-                      autoComplete="off"
-                      className="min-w-0 flex-1 rounded-lg border border-line bg-white px-2.5 py-1.5 text-[0.8125rem] uppercase tracking-wide text-ink outline-none placeholder:normal-case placeholder:tracking-normal placeholder:text-ink-3 focus:border-lav-400"
-                    />
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      onClick={() => void applyPromo()}
-                      loading={promoBusy}
-                      disabled={buying || promoBusy || !promoInput.trim()}
-                    >
-                      Apply
-                    </Button>
-                  </div>
-                  {promo && <p className="mt-1.5 text-meta font-medium text-emerald-700">{promo.message}</p>}
-                  {promoMessage && !promo && <p className="mt-1.5 text-meta text-red-700">{promoMessage}</p>}
-                </div>
-
-                <div className="mt-4 rounded-xl border border-line bg-cream/70 p-3">
-                  <div className="flex items-center justify-between text-[0.875rem]">
-                    <span className="text-ink-2">Total</span>
-                    <span className="font-semibold text-ink">{formatNaira(estimatedTotal)}</span>
-                  </div>
-                  <p className="mt-1 text-meta text-ink-3">
-                    Paid from your PryvaLogs wallet. If the total changes, you’ll be asked to confirm it before payment.
-                  </p>
-                  {wallet && <WalletSummary amount={estimatedTotal} balance={wallet.balance} resume={{ userId: wallet.userId, path: "/dashboard/accounts", selection: {
-                    product: selected.slug, quantity, category: activeCategory, subcategory: activeSubcategory, sort, page, inStock: inStockOnly, title: search ? selected.title : undefined,
-                  } }} />}
-                  {promo && revised === null && (
-                    <p className="mt-1 text-meta font-medium text-emerald-700">
-                      {promo.code} applied — you save {formatNaira(promo.savedNgn)}.
-                    </p>
-                  )}
-                </div>
-
-                {buyError && (
-                  <div className="mt-3 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-[0.8125rem] text-red-800">
-                    {buyError}
-                    {needsSignIn && (
-                      <>
-                        {" "}
-                        <Link href="/login?next=/accounts" className="font-semibold underline">
-                          Sign in
-                        </Link>
-                      </>
-                    )}
-                  </div>
-                )}
-
-                {!canBuy(selected) && <p role="status" className="mt-3 text-meta text-amber-800">This listing needs a fresh availability check. Close this window and choose the current listing again.</p>}
-                <div className="mt-5 flex flex-wrap gap-2">
-                  <Button onClick={() => void buy()} loading={buying} disabled={
-                        promoBusy || !canBuy(selected) || (!!wallet && wallet.balance < estimatedTotal) ||
-                        quantity < selected.minQuantity ||
-                        quantity > selected.maxQuantity ||
-                        (selected.stock !== null && selected.stock < quantity)
-                      }>
-                    {buying ? "Buying…" : `Pay ${formatNaira(estimatedTotal)}`}
+              ) : preparing || pending ? (
+                <div className="flex flex-wrap gap-2">
+                  <Link href="/dashboard/orders" className="btn btn-primary flex-1 inline-flex items-center justify-center font-bold text-center">
+                    View orders
+                  </Link>
+                  <Button
+                    variant="ghost"
+                    onClick={() => {
+                      setSelected(null);
+                      setPreparing(null);
+                      setPending(null);
+                    }}
+                    className="flex-1 font-bold"
+                  >
+                    Close
                   </Button>
-                  <Button variant="ghost" onClick={() => setSelected(null)} disabled={buying}>
+                </div>
+              ) : (
+                <div className="flex flex-col gap-2">
+                  <Button
+                    onClick={() => void buy()}
+                    loading={buying}
+                    disabled={
+                      promoBusy ||
+                      !canBuy(selected) ||
+                      (!!wallet && wallet.balance < estimatedTotal) ||
+                      quantity < selected.minQuantity ||
+                      quantity > selected.maxQuantity ||
+                      (selected.stock !== null && selected.stock < quantity)
+                    }
+                    className="tap btn btn-primary flex min-h-12 w-full items-center justify-center gap-2 rounded-xl text-sm font-bold shadow-md"
+                  >
+                    {!buying && <Lock width={16} height={16} aria-hidden="true" />}
+                    <span>{buying ? "Processing Order…" : `Pay ${formatNaira(estimatedTotal)}`}</span>
+                  </Button>
+
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => setSelected(null)}
+                    disabled={buying}
+                    className="text-xs font-semibold text-ink-3 hover:text-ink"
+                  >
                     Cancel
                   </Button>
+
+                  <p className="text-center text-[11px] text-ink-3">
+                    🔒 Deducted securely from your PryvaLogs wallet balance.
+                  </p>
                 </div>
-              </div>
-            )}
+              )}
+            </div>
           </div>
         </div>
       )}

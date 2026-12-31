@@ -28,6 +28,13 @@ async function ngnRateFor(code: string): Promise<number | null> {
   if (code === "NGN") return 1;
   if (code === "USD") return (await getUsdToNgnRate()).rate;
   if (code === "EUR") return (await getFreshNgnRate("EUR"))?.rate ?? null;
+  if (code === "RUB") {
+    const live = (await getFreshNgnRate("RUB"))?.rate ?? null;
+    if (live) return live;
+    const usd = (await getUsdToNgnRate()).rate;
+    // Standard approximation fallback when RUB rate endpoint is cold (1 USD ~ 100 RUB)
+    return usd ? usd / 100 : 16;
+  }
   return null;
 }
 

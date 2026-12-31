@@ -3,7 +3,8 @@ import "server-only";
 import { financialActionsUnavailable } from "@/lib/platform/financial-environment";
 import { persistentDatabaseConfigured } from "@/lib/platform/database-config";
 import { blocked, type Lane, type Source } from "@/lib/services/sales-controls";
-import { bitcallConfigurationIssues } from "@/lib/providers/bitcall";
+import { isSimJunoConfigured } from "@/lib/providers/simjuno";
+import { isFiveSimConfigured } from "@/lib/providers/fivesim";
 import { isFleexaConfigured } from "@/lib/providers/fleexa";
 import { isSmmPanelConfigured } from "@/lib/providers/smm-panel";
 import { isBulkaccConfigured } from "@/lib/providers/bulkacc";
@@ -18,9 +19,6 @@ export function checkoutAudit(paused: readonly string[] | null) {
   if (!persistentDatabaseConfigured()) global.push("Persistent database not configured");
   if (financialActionsUnavailable()) global.push("Financial actions disabled in this environment");
   if (!paused) global.push("Sales controls unreadable — check database permissions and migration 0049");
-  if (process.env.OTP_SALES_ROUTE?.trim().toLowerCase() === "bitcall") {
-    global.push("Legacy OTP route override ignored: Bitcall verification is paused; new verification sales use Fleexa.");
-  }
   const rows: { name: string; issues: string[] }[] = [];
   function add(name: string, lane: Lane, configured: boolean, source?: Source, extra: string[] = []) {
     const issues = [...extra];
@@ -28,10 +26,9 @@ export function checkoutAudit(paused: readonly string[] | null) {
     if (paused && blocked(paused, lane, source)) issues.push(paused.includes(lane) ? "Service paused" : "Supplier paused");
     rows.push({ name, issues });
   }
-  const bitcall = bitcallConfigurationIssues();
-  if (otpRoute() === "fleexa") add("Fleexa · SMS OTP verification", "otp", isFleexaConfigured(), "source:fleexa");
-  else add("Bitcall · SMS OTP verification", "otp", true, "source:bitcall", bitcall);
-  add("Bitcall · eSIM", "esim", true, "source:bitcall", bitcall);
+  if (otpRoute() === "fivesim") add("5SIM.net · SMS OTP verification", "otp", isFiveSimConfigured(), "source:p1");
+  else add("Fleexa · SMS OTP verification", "otp", isFleexaConfigured(), "source:fleexa");
+  add("SimJuno · eSIM", "esim", isSimJunoConfigured(), "source:p1");
   add("Fleexa · rentals", "rentals", isFleexaConfigured());
   add("Fleexa · proxies", "proxies", isFleexaConfigured());
   add("SMM · social", "social", isSmmPanelConfigured());

@@ -1,6 +1,7 @@
 import { otpRoute } from "@/lib/services/numbers/otp-route";
 import { otpRetail } from "./numbers/otp-pricing";
 import { BitcallError, cancelBitcallOtpActivation, getBitcallOtpOffer, isBitcallConfigured } from "@/lib/providers/bitcall";
+import { cancelFiveSimOrder, isFiveSimConfigured } from "@/lib/providers/fivesim";
 import { plans, type Plan } from "@/lib/services/catalog";
 import {
   buyFleexaRental,
@@ -221,7 +222,8 @@ async function fulfillNumber(plan: Plan, intent: SmsIntent, options: FulfillPlan
 
   const source = otpRoute();
   if (source === "fleexa" && !options.otpOfferId) throw new FleexaError("Choose an app first", 409, "INVALID_OTP_SELECTION");
-  if (!(source === "fleexa" ? isFleexaConfigured() : isBitcallConfigured())) {
+  const isConfigured = source === "fivesim" ? isFiveSimConfigured() : isFleexaConfigured();
+  if (!isConfigured) {
     throw new FleexaError("Live OTP fulfilment is not configured", 503, "NO_API_KEY");
   }
 
@@ -427,6 +429,11 @@ export async function cancelUpstream(order: {
   duration?: string;
 }): Promise<boolean> {
   if (!order.providerRequestId) return false;
+
+  if (order.provider === "fivesim" || order.providerRequestId.startsWith("fivesim:")) {
+    const fiveSimId = order.providerRequestId.replace(/^fivesim:/, "");
+    return await cancelFiveSimOrder(fiveSimId);
+  }
 
   if (order.provider === "bitcall") {
     // The same gateway also sells eSIM profiles, which store the same provider

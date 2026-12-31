@@ -26,8 +26,8 @@ const numbers = SERVICE_LANES.find((lane) => lane.id === "numbers")!;
  */
 describe("number orders from either supplier", () => {
   it("counts both suppliers as this lane's responsibility", () => {
-    expect(numbers.providers).toContain("fleexa");
-    expect(numbers.providers).toContain("bitcall");
+    expect(numbers.providers).toContain("fivesim");
+    expect(numbers.providers).toContain("simjuno");
     expect(new Set(numbers.providers).size).toBe(numbers.providers.length);
   });
 

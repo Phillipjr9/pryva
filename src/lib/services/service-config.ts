@@ -25,9 +25,11 @@ import {
  */
 
 const SUPPLIERS: Record<SupplierSource, () => boolean> = {
+  fivesim: PROVIDERS.fivesim.configured,
   fleexa: PROVIDERS.fleexa.configured,
+  simjuno: PROVIDERS.simjuno.configured,
   smm: PROVIDERS.smm.configured,
-  bitcall: PROVIDERS.bitcall.configured,
+  bitcall: () => false,
   /**
    * Not a single adapter: the marketplace is a policy over two feeds and the
    * hand-prepared queue, and the gate is the policy rather than either feed. It

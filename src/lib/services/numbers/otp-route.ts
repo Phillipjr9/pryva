@@ -1,9 +1,10 @@
 /**
- * New verification sales use Fleexa only while Bitcall OTP is paused.
- * Ignore old deployment overrides: an environment variable must not silently
- * resume sales. Existing Bitcall orders still use their stored provider for
- * delivery and refunds, and Bitcall eSIMs are unaffected.
+ * Verification sales use 5SIM.net as the primary OTP provider.
+ * Existing historical orders still use their stored provider for
+ * delivery and refunds.
  */
-export function otpRoute(): "fleexa" | "bitcall" {
-  return "fleexa";
+export function otpRoute(): "fivesim" | "fleexa" {
+  const env = process.env.OTP_SALES_ROUTE?.trim().toLowerCase();
+  if (env === "fleexa" || env === "fivesim") return env;
+  return "fivesim";
 }

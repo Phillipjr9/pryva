@@ -132,7 +132,7 @@ const faqs = [
   },
   {
     q: "How do social and digital accounts work?",
-    a: "Accounts are delivered with full login details (email/username, password, and 2FA recovery codes). Once delivered, you can log in, verify credentials, and change account details to take full ownership.",
+    a: "Accounts are delivered with full login details (email/username, password, and 2FA recovery codes or secret keys for 2fa.run). Once delivered, you can log in, verify credentials, and change account details to take full ownership.",
   },
   {
     q: "Can I keep the same phone number for multiple codes?",

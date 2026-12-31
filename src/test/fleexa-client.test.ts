@@ -292,7 +292,8 @@ it.each([
 });
 
 it("uses only SMS6 for the selected Nigerian OTP from discovery to delivery and cancellation", async () => {
-  vi.stubEnv("OTP_SALES_ROUTE", "");
+  vi.stubEnv("OTP_SALES_ROUTE", "fleexa");
+  vi.stubEnv("FLEEXA_API_KEY", "flx_test_key");
   vi.stubEnv("BITCALL_KEY_ID", "also-configured");
   const { bitcallOtpItemsForCountry, findOtpCheckoutOffer } = await import("@/lib/services/numbers/otp-catalog");
   const { readOtpOffersForSupplier } = await import("@/lib/services/numbers/otp-suppliers");

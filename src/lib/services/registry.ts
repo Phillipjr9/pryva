@@ -97,7 +97,7 @@ export type LaneId = (typeof LANE_IDS)[number];
  * A name, not a check: `service-config.ts` maps each one to the `is…Configured`
  * function, so exactly one module reads environment variables for this purpose.
  */
-export type SupplierSource = "fleexa" | "smm" | "marketplace" | "bitcall";
+export type SupplierSource = "fivesim" | "fleexa" | "smm" | "marketplace" | "simjuno" | "bitcall";
 
 /**
  * What a family is allowed to promise.
@@ -151,7 +151,7 @@ export const SERVICES: readonly ServiceDefinition[] = [
     id: "verification",
     label: "SMS OTP verification",
     description: "App-specific numbers for receiving SMS verification codes",
-    sale: { kind: "supplier", source: "bitcall" },
+    sale: { kind: "supplier", source: "fivesim" },
     lane: null,
     sellsInto: ["numbers"],
     orderServices: [],
@@ -172,7 +172,7 @@ export const SERVICES: readonly ServiceDefinition[] = [
     id: "numbers",
     label: "Virtual numbers & rentals",
     description: "App-specific numbers, general plans and rentals",
-    sale: { kind: "supplier", source: "bitcall" },
+    sale: { kind: "supplier", source: "fivesim" },
     lane: "numbers",
     orderServices: ["numbers"],
     deliveryMinutes: 5,
@@ -182,7 +182,7 @@ export const SERVICES: readonly ServiceDefinition[] = [
     id: "esim",
     label: "eSIM data plans",
     description: "Travel data plans",
-    sale: { kind: "supplier", source: "bitcall" },
+    sale: { kind: "supplier", source: "simjuno" },
     lane: "esim",
     orderServices: ["esim"],
     deliveryMinutes: 5,

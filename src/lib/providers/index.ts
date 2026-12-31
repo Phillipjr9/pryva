@@ -3,7 +3,9 @@ import "server-only";
 import { isAccsZoneConfigured } from "@/lib/providers/accszone";
 import { isBitcallConfigured } from "@/lib/providers/bitcall";
 import { isBulkaccConfigured } from "@/lib/providers/bulkacc";
+import { isFiveSimConfigured } from "@/lib/providers/fivesim";
 import { isFleexaConfigured } from "@/lib/providers/fleexa";
+import { isSimJunoConfigured } from "@/lib/providers/simjuno";
 import { isSmmPanelConfigured } from "@/lib/providers/smm-panel";
 import { isTempMailConfigured } from "@/lib/providers/tempmail";
 import { PROVIDER_IDS, type ProviderDescriptor, type ProviderId } from "@/lib/providers/types";
@@ -22,6 +24,12 @@ import { PROVIDER_IDS, type ProviderDescriptor, type ProviderId } from "@/lib/pr
  * order tag, which is why the inbox row has an empty list.
  */
 export const PROVIDERS: Record<ProviderId, ProviderDescriptor> = {
+  fivesim: {
+    id: "fivesim",
+    label: "5SIM.net SMS verification gateway",
+    configured: isFiveSimConfigured,
+    supplies: ["numbers"],
+  },
   fleexa: {
     id: "fleexa",
     label: "Number & inbox gateway",
@@ -30,9 +38,15 @@ export const PROVIDERS: Record<ProviderId, ProviderDescriptor> = {
   },
   bitcall: {
     id: "bitcall",
-    label: "Number & eSIM gateway",
-    configured: isBitcallConfigured,
-    supplies: ["numbers", "esim"],
+    label: "Number & eSIM gateway (retired)",
+    configured: () => false,
+    supplies: [],
+  },
+  simjuno: {
+    id: "simjuno",
+    label: "SimJuno eSIM & number rental gateway",
+    configured: isSimJunoConfigured,
+    supplies: ["esim", "numbers"],
   },
   accszone: {
     id: "accszone",

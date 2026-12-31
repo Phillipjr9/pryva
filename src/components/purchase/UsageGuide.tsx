@@ -6,12 +6,12 @@ export { orderGuide, type GuideKey } from "@/lib/services/default-instructions";
 // Only show a platform hint for an unambiguous title. Never parse credential lines.
 function platformHint(title: string) {
   const hints: [RegExp, string][] = [
-    [/\b(gmail|google mail)\b/i, "Gmail: In the Gmail app, tap your profile picture → Add another account → Google. Use the full email address."],
+    [/\b(gmail|google mail)\b/i, "Gmail: In the Gmail app, tap your profile picture → Add another account → Google. Use the full email address. If prompted for 2-Step Verification, generate your 6-digit code at https://2fa.run using your 2FA secret key."],
     [/\b(outlook|hotmail)\b/i, "Outlook or Hotmail: Open Outlook → Add account. Enter the full email address and continue through Microsoft sign-in."],
-    [/\binstagram\b/i, "Instagram: In the account switcher, choose Add account → Log into existing account. Use the username without the @ sign."],
-    [/\bfacebook\b/i, "Facebook: Choose Log into another account. Use the supplied email or phone number, not the profile display name."],
-    [/\btiktok\b/i, "TikTok: Choose Log in → Use phone / email / username, then choose the tab matching the details supplied."],
-    [/\b(twitter|x account)\b/i, "X (Twitter): Choose Sign in and use the supplied username or email. Don’t use the profile display name."],
+    [/\binstagram\b/i, "Instagram: In the account switcher, choose Add account → Log into existing account. Use the username without the @ sign. If 2FA is required, get your 6-digit verification code at https://2fa.run or https://2fa.live using your 2FA secret key."],
+    [/\bfacebook\b/i, "Facebook: Choose Log into another account. Use the supplied email/phone or UID, and password. If Facebook prompts for two-factor authentication (2FA), copy your 2FA secret key and paste it into https://2fa.run (or https://2fa.live) to get your live 6-digit verification code."],
+    [/\btiktok\b/i, "TikTok: Choose Log in → Use phone / email / username, then choose the tab matching the details supplied. For 2FA codes, generate your 6-digit code at https://2fa.run."],
+    [/\b(twitter|x account)\b/i, "X (Twitter): Choose Sign in and use the supplied username or email. Don’t use the profile display name. If 2FA is requested, get your verification code at https://2fa.run."],
   ];
   const matches = hints.filter(([pattern]) => pattern.test(title));
   return matches.length === 1 ? matches[0][1] : undefined;
