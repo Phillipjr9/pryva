@@ -66,6 +66,10 @@ const faqCategories = [
         a: "Account credentials (usernames, email logins, passwords, and 2FA recovery keys where applicable) are delivered immediately to your order receipt and Dashboard under Orders as soon as payment is confirmed.",
       },
       {
+        q: "How do I get my 2FA verification code for Facebook or other accounts?",
+        a: "When your account includes a 2FA Secret Key (such as for Facebook, Instagram, Gmail, or X), copy the secret key and paste it into https://2fa.run or https://2fa.live (or use the built-in 2FA Code Generator on your order page) to instantly generate your live 6-digit login verification code.",
+      },
+      {
         q: "Are accounts pre-warmed and ready to use?",
         a: "Yes. Available accounts are aged and formatted according to their catalog specifications (e.g. aged accounts, verified profiles, or developer seats).",
       },

@@ -215,4 +215,19 @@ describe("CredentialList component UI & Copy actions", () => {
     expect(screen.getByText("fb_user_3")).toBeDefined();
     expect(screen.getByText(/Copy all 3 accounts/i)).toBeDefined();
   });
+
+  it("renders 2FA code generator helper with direct links to 2fa.run and 2fa.live for Facebook accounts", () => {
+    render(
+      <CredentialList
+        accounts={[
+          "100083920192839:FbPass1234!:JBSWY3DPEHPK3PXP",
+        ]}
+      />
+    );
+
+    expect(screen.getAllByText(/2FA Code Generator/i).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole("link", { name: /2fa\.run/i }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole("link", { name: /2fa\.live/i }).length).toBeGreaterThan(0);
+    expect(screen.getByRole("button", { name: /generate live 2fa code/i })).toBeDefined();
+  });
 });

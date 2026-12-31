@@ -6,6 +6,7 @@ export const helpLinks = {
   google: ["Google Play redemption", "https://play.google.com/redeem"],
   microsoft: ["Microsoft redemption", "https://redeem.microsoft.com/"],
   roblox: ["Roblox redemption", "https://www.roblox.com/redeem"],
+  twofa: ["2FA Verification Code Generator (2fa.run)", "https://2fa.run"],
 } as const;
 export const layouts = {
   email: ["Email", "Password"],

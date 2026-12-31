@@ -1,8 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { fieldsFor, type Format } from "@/lib/services/instructions";
-import { Copy, Check, Eye, EyeOff, User, Lock, Mail, Code, Sparkle, Shield, Globe, Phone } from "@/components/icons";
+import { Copy, Check, Eye, EyeOff, User, Lock, Mail, Code, Sparkle, Shield, Globe, Phone, ArrowUpRight } from "@/components/icons";
 
 export type ParsedField = {
   label: string;
@@ -24,6 +24,193 @@ export type ParsedField = {
     | "other";
   hint?: string;
 };
+
+/** Extract clean 2FA secret from otpauth:// URI or raw string */
+function extract2faSecret(input: string): string {
+  const trimmed = input.trim();
+  if (trimmed.startsWith("otpauth://")) {
+    try {
+      const url = new URL(trimmed);
+      const s = url.searchParams.get("secret");
+      if (s) return s.replace(/\s+/g, "");
+    } catch {
+      const match = /[?&]secret=([A-Z2-7]+)/i.exec(trimmed);
+      if (match) return match[1].replace(/\s+/g, "");
+    }
+  }
+  return trimmed.replace(/\s+/g, "");
+}
+
+/** Decode Base32 string to byte array */
+function base32ToBytes(base32: string): Uint8Array {
+  const clean = base32.toUpperCase().replace(/[\s=-]/g, "");
+  const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+  let bits = 0;
+  let value = 0;
+  const out: number[] = [];
+  for (const char of clean) {
+    const idx = alphabet.indexOf(char);
+    if (idx === -1) continue;
+    value = (value << 5) | idx;
+    bits += 5;
+    if (bits >= 8) {
+      out.push((value >>> (bits - 8)) & 0xff);
+      bits -= 8;
+    }
+  }
+  return new Uint8Array(out);
+}
+
+/** Compute standard RFC 6238 6-digit TOTP code client-side */
+async function computeTotpCode(secret: string): Promise<string | null> {
+  try {
+    const cleanSecret = extract2faSecret(secret);
+    const keyBytes = base32ToBytes(cleanSecret);
+    if (keyBytes.length === 0) return null;
+    const epoch = Math.floor(Date.now() / 1000);
+    const counter = Math.floor(epoch / 30);
+    const buffer = new ArrayBuffer(8);
+    const view = new DataView(buffer);
+    view.setBigUint64(0, BigInt(counter));
+
+    const cryptoKey = await window.crypto.subtle.importKey(
+      "raw",
+      keyBytes as unknown as ArrayBuffer,
+      { name: "HMAC", hash: "SHA-1" },
+      false,
+      ["sign"],
+    );
+    const signature = await window.crypto.subtle.sign("HMAC", cryptoKey, buffer);
+    const sigBytes = new Uint8Array(signature);
+    const offset = sigBytes[sigBytes.length - 1] & 0x0f;
+    const binary =
+      ((sigBytes[offset] & 0x7f) << 24) |
+      ((sigBytes[offset + 1] & 0xff) << 16) |
+      ((sigBytes[offset + 2] & 0xff) << 8) |
+      (sigBytes[offset + 3] & 0xff);
+    return (binary % 1000000).toString().padStart(6, "0");
+  } catch {
+    return null;
+  }
+}
+
+/** Interactive 2FA Helper card with 2fa.run links and instant code generator */
+function TwoFactorHelperCard({
+  rawSecret,
+  fieldKey,
+  onCopy,
+  copiedKey,
+}: {
+  rawSecret: string;
+  fieldKey: string;
+  onCopy: (text: string, key: string) => Promise<void>;
+  copiedKey: string | null;
+}) {
+  const secret = extract2faSecret(rawSecret);
+  const [totpCode, setTotpCode] = useState<string | null>(null);
+  const [secondsLeft, setSecondsLeft] = useState<number>(30);
+  const [isGenerating, setIsGenerating] = useState<boolean>(false);
+  const codeKey = `totp-${fieldKey}`;
+  const isCodeCopied = copiedKey === codeKey;
+
+  const refreshCode = async () => {
+    setIsGenerating(true);
+    const code = await computeTotpCode(secret);
+    setTotpCode(code);
+    const nowSec = Math.floor(Date.now() / 1000);
+    setSecondsLeft(30 - (nowSec % 30));
+    setIsGenerating(false);
+  };
+
+  useEffect(() => {
+    if (!totpCode) return;
+    const interval = setInterval(() => {
+      const nowSec = Math.floor(Date.now() / 1000);
+      const remaining = 30 - (nowSec % 30);
+      setSecondsLeft(remaining);
+      if (remaining === 30 || remaining === 29) {
+        void computeTotpCode(secret).then((code) => setTotpCode(code));
+      }
+    }, 1000);
+    return () => clearInterval(interval);
+  }, [totpCode, secret]);
+
+  return (
+    <div className="mt-3 rounded-xl border border-emerald-200/90 bg-emerald-50/60 dark:border-emerald-800/50 dark:bg-emerald-950/20 p-3 sm:p-3.5">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-emerald-200/60 pb-2.5 dark:border-emerald-800/40">
+        <div className="flex items-center gap-1.5">
+          <Shield width={14} height={14} className="text-emerald-700 dark:text-emerald-400 shrink-0" aria-hidden="true" />
+          <span className="text-xs font-bold text-emerald-950 dark:text-emerald-100">
+            2FA Code Generator (Facebook, IG, Google)
+          </span>
+        </div>
+
+        {/* Direct links to 2fa.run and 2fa.live */}
+        <div className="flex items-center gap-1.5">
+          <a
+            href="https://2fa.run"
+            target="_blank"
+            rel="noreferrer"
+            className="tap inline-flex min-h-7 items-center gap-1 rounded-md border border-emerald-300 bg-white px-2 text-[11px] font-bold text-emerald-900 shadow-2xs hover:bg-emerald-100/70 dark:border-emerald-700 dark:bg-emerald-900/60 dark:text-emerald-100"
+          >
+            <span>2fa.run</span>
+            <ArrowUpRight width={11} height={11} aria-hidden="true" />
+          </a>
+          <a
+            href="https://2fa.live"
+            target="_blank"
+            rel="noreferrer"
+            className="tap inline-flex min-h-7 items-center gap-1 rounded-md border border-emerald-300 bg-white px-2 text-[11px] font-bold text-emerald-900 shadow-2xs hover:bg-emerald-100/70 dark:border-emerald-700 dark:bg-emerald-900/60 dark:text-emerald-100"
+          >
+            <span>2fa.live</span>
+            <ArrowUpRight width={11} height={11} aria-hidden="true" />
+          </a>
+        </div>
+      </div>
+
+      <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2.5">
+        {totpCode ? (
+          <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
+            <div>
+              <p className="text-[10px] font-bold uppercase tracking-wider text-emerald-800/80 dark:text-emerald-300/80">
+                Live 6-Digit Code ({secondsLeft}s left)
+              </p>
+              <p className="font-mono text-base sm:text-lg font-extrabold tracking-widest text-emerald-950 dark:text-emerald-100">
+                {totpCode.slice(0, 3)} {totpCode.slice(3)}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => void onCopy(totpCode, codeKey)}
+              className={`tap inline-flex min-h-8 items-center gap-1.5 rounded-lg px-2.5 text-xs font-bold shadow-xs transition-all ${
+                isCodeCopied
+                  ? "bg-emerald-600 text-white"
+                  : "bg-emerald-700 text-white hover:bg-emerald-800 dark:bg-emerald-600 dark:hover:bg-emerald-500"
+              }`}
+            >
+              {isCodeCopied ? <Check width={13} height={13} /> : <Copy width={13} height={13} />}
+              <span>{isCodeCopied ? "Copied code!" : "Copy 6-Digit Code"}</span>
+            </button>
+          </div>
+        ) : (
+          <button
+            type="button"
+            onClick={() => void refreshCode()}
+            disabled={isGenerating}
+            className="tap inline-flex min-h-8 items-center gap-1.5 rounded-lg bg-emerald-700 px-3 text-xs font-bold text-white shadow-xs transition-all hover:bg-emerald-800 dark:bg-emerald-600 dark:hover:bg-emerald-500"
+          >
+            <Sparkle width={13} height={13} aria-hidden="true" />
+            <span>{isGenerating ? "Generating..." : "Generate Live 2FA Code"}</span>
+          </button>
+        )}
+
+        <p className="text-[11px] text-emerald-900/80 dark:text-emerald-200/80">
+          Paste your secret into <strong className="font-bold">2fa.run</strong> or copy code above when prompted for 2FA.
+        </p>
+      </div>
+    </div>
+  );
+}
 
 /**
  * Check if a string looks like browser cookies (JSON array of cookies or Netscape / Key-Value cookie string).
@@ -135,7 +322,7 @@ function classifyPart(
       value: trimmed,
       isSecret: false,
       type: "2fa",
-      hint: "Paste this code into 2fa.live or Google Authenticator to generate 6-digit login codes.",
+      hint: "Paste this key into https://2fa.run or https://2fa.live to generate your live 6-digit login verification code.",
     };
   }
 
@@ -336,7 +523,7 @@ export function parseAccountFields(line: string, format?: Format): ParsedField[]
           } else if (/^(?:2fa|totp|two_factor|twofactor|secret_key|secret)$/i.test(keyLower)) {
             type = "2fa";
             label = "2FA Secret Key (Authenticator)";
-            hint = "Use on 2fa.live or Google Authenticator to generate 6-digit login codes.";
+            hint = "Paste this key into https://2fa.run or https://2fa.live to generate your live 6-digit login code.";
           } else if (/^(?:email|mail|login_email)$/i.test(keyLower)) {
             type = "email";
             label = "Email Address";
@@ -390,7 +577,7 @@ export function parseAccountFields(line: string, format?: Format): ParsedField[]
       else if (/pass|pwd/i.test(keyLower)) type = "password";
       else if (/2fa|totp/i.test(keyLower)) {
         type = "2fa";
-        hint = "Use on 2fa.live or Google Authenticator to generate 6-digit login codes.";
+        hint = "Paste this key into https://2fa.run or https://2fa.live to generate your live 6-digit login code.";
       } else if (/cookie/i.test(keyLower)) {
         type = "cookie";
         hint = "Import into browser or anti-detect profile.";
@@ -660,20 +847,33 @@ export function CredentialList({ accounts, format }: { accounts: string[]; forma
             {(has2fa || hasCookies) && (
               <div className="mb-4 grid gap-2 text-meta">
                 {has2fa && (
-                  <div className="flex items-start gap-2 rounded-xl border border-emerald-200 bg-emerald-50/60 p-2.5 text-emerald-950">
-                    <Shield width={15} height={15} className="mt-0.5 text-emerald-700 shrink-0" aria-hidden="true" />
-                    <p className="text-xs leading-relaxed">
-                      <strong>2FA Code Generator:</strong> Copy your 2FA Secret Key below and paste it into{" "}
-                      <a
-                        href="https://2fa.live"
-                        target="_blank"
-                        rel="noreferrer"
-                        className="font-bold underline text-emerald-800 hover:text-emerald-950"
-                      >
-                        2fa.live
-                      </a>{" "}
-                      or Google Authenticator to generate your live 6-digit login codes.
-                    </p>
+                  <div className="flex items-start gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50/70 p-3 text-emerald-950 dark:border-emerald-800/60 dark:bg-emerald-950/30 dark:text-emerald-100">
+                    <Shield width={16} height={16} className="mt-0.5 text-emerald-700 dark:text-emerald-400 shrink-0" aria-hidden="true" />
+                    <div className="text-xs leading-relaxed space-y-1">
+                      <p>
+                        <strong>2FA Code Generator (Facebook & All Accounts):</strong> If Facebook, Instagram, Google, or any service prompts for a 6-digit verification code, copy your <strong>2FA Secret Key</strong> below and paste it into{" "}
+                        <a
+                          href="https://2fa.run"
+                          target="_blank"
+                          rel="noreferrer"
+                          className="font-bold underline text-emerald-800 dark:text-emerald-300 hover:text-emerald-950 inline-flex items-center gap-0.5"
+                        >
+                          <span>2fa.run</span>
+                          <ArrowUpRight width={11} height={11} className="inline" aria-hidden="true" />
+                        </a>{" "}
+                        or{" "}
+                        <a
+                          href="https://2fa.live"
+                          target="_blank"
+                          rel="noreferrer"
+                          className="font-bold underline text-emerald-800 dark:text-emerald-300 hover:text-emerald-950 inline-flex items-center gap-0.5"
+                        >
+                          <span>2fa.live</span>
+                          <ArrowUpRight width={11} height={11} className="inline" aria-hidden="true" />
+                        </a>{" "}
+                        (or click <em>Generate Live 2FA Code</em> below) to get your live code instantly.
+                      </p>
+                    </div>
                   </div>
                 )}
                 {hasCookies && (
@@ -761,6 +961,15 @@ export function CredentialList({ accounts, format }: { accounts: string[]; forma
                           <p className="mt-1.5 text-[11px] text-ink-3">
                             💡 {field.hint}
                           </p>
+                        )}
+
+                        {field.type === "2fa" && (
+                          <TwoFactorHelperCard
+                            rawSecret={field.value}
+                            fieldKey={fieldKey}
+                            onCopy={copyText}
+                            copiedKey={copiedKey}
+                          />
                         )}
                       </div>
                     </div>

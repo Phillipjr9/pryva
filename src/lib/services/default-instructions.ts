@@ -4,9 +4,10 @@ type Guide = { title: string; steps: readonly string[] };
 export const guides = {
   accounts: { title: "Sign in to your account", steps: [
     "Each line is one account. Copy one line at a time and check the listing for the order of the fields. Do not paste the entire line into the password box.",
-    "Open the platform’s official app or website and choose Sign in, not Create account. Enter the supplied username or email and password in their separate fields, exactly as provided.",
-    "If the field order is unclear, a login fails or you’re asked for verification you don’t control, stop and contact support. Never import session cookies or share login codes.",
-    "For an account transferred to you, follow the platform’s rules to update the password and recovery details and enable two-factor authentication. Do not change a shared account’s settings.",
+    "Open the platform’s official app or website and choose Sign in, not Create account. Enter the supplied username, email, or UID and password in their separate fields, exactly as provided.",
+    "If two-factor authentication (2FA) is requested (e.g. for Facebook, Instagram, or Google), copy your 2FA Secret Key and generate your live 6-digit login code via the 2FA Code Generator button on your order or an authenticator.",
+    "If the field order is unclear, a login fails or you’re asked for verification you don’t control, stop and contact support. Never share secret login codes or passwords.",
+    "For an account transferred to you, follow the platform’s rules to update the password and recovery details and enable your own two-factor authentication. Do not change a shared account’s settings.",
   ] },
   numbers: { title: "Receive your verification code", steps: [
     "Copy the assigned phone number from this order. In the app you selected, choose the matching country and enter the number. Don’t enter the country code twice.",
