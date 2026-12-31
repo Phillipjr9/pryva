@@ -145,6 +145,20 @@ describe("parseAccountFields supplier breakdown", () => {
     expect(fields[2].type).toBe("2fa");
     expect(fields[3].type).toBe("useragent");
   });
+
+  it("parses Facebook account with UID, password, recovery mail token, 2FA, and intact profile URL without colon splitting", () => {
+    const line =
+      "61597929055881:MyFbPass#123:ethanyblane987@hotmail.com|vveoupkc3|M.C549_BAY.0.U:HDT5EUGAXD7AJXL4:https://www.facebook.com/profile.php?id=61597929055881";
+    const fields = parseAccountFields(line);
+    expect(fields.length).toBe(5);
+
+    expect(fields[0].value).toBe("61597929055881");
+    expect(fields[1].value).toBe("MyFbPass#123");
+    expect(fields[2].value).toContain("ethanyblane987@hotmail.com");
+    expect(fields[3].value).toBe("HDT5EUGAXD7AJXL4");
+    expect(fields[4].type).toBe("profile-url");
+    expect(fields[4].value).toBe("https://www.facebook.com/profile.php?id=61597929055881");
+  });
 });
 
 describe("CredentialList component UI & Copy actions", () => {

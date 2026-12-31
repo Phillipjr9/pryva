@@ -81,7 +81,8 @@ function isAccessToken(str: string): boolean {
 /** Check if a string is a proxy */
 function isProxyString(str: string): boolean {
   const trimmed = str.trim();
-  if (/^(?:https?|socks5):\/\//i.test(trimmed)) return true;
+  if (/^socks5:\/\//i.test(trimmed)) return true;
+  if (/^https?:\/\/[^@\s]+:[^@\s]+@\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}:\d+/i.test(trimmed)) return true;
   return /^\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}:\d{2,5}(?::[^:]+:[^:]+)?$/.test(trimmed);
 }
 
@@ -412,6 +413,13 @@ export function parseAccountFields(line: string, format?: Format): ParsedField[]
     return placeholder;
   });
 
+  // Protect URLs e.g. https://www.facebook.com/...
+  lineToSplit = lineToSplit.replace(/https?:\/\/[^\s|:\t\n]+/gi, (match) => {
+    const placeholder = `__PROTECTED_ITEM_${protectedItems.length}__`;
+    protectedItems.push(match);
+    return placeholder;
+  });
+
   // Protect cookies e.g. c_user=...
   lineToSplit = lineToSplit.replace(/(?:c_user|auth_token|sessionid|datr)=[^\n|:\t]+/g, (match) => {
     const placeholder = `__PROTECTED_ITEM_${protectedItems.length}__`;
@@ -426,14 +434,19 @@ export function parseAccountFields(line: string, format?: Format): ParsedField[]
     return placeholder;
   });
 
-  // Choose the primary delimiter: prioritize pipe, tab, triple-dash, colon, newline
+  // Choose the primary delimiter by frequency (prioritizing the most frequent delimiter)
+  const candidateSeparators = ["---", "\t", ":", "|", ";", "\n"];
   let chosenSep: string | undefined;
-  if (lineToSplit.includes("|")) chosenSep = "|";
-  else if (lineToSplit.includes("---")) chosenSep = "---";
-  else if (lineToSplit.includes("\t")) chosenSep = "\t";
-  else if (lineToSplit.includes(":")) chosenSep = ":";
-  else if (lineToSplit.includes("\n")) chosenSep = "\n";
-  else if (lineToSplit.includes(";")) chosenSep = ";";
+  let maxCount = 0;
+
+  for (const sep of candidateSeparators) {
+    if (!lineToSplit.includes(sep)) continue;
+    const count = lineToSplit.split(sep).length - 1;
+    if (count > maxCount) {
+      maxCount = count;
+      chosenSep = sep;
+    }
+  }
 
   if (chosenSep) {
     const rawParts = lineToSplit
@@ -573,7 +586,7 @@ export function CredentialList({ accounts, format }: { accounts: string[]; forma
         return (
           <div
             key={accountIndex}
-            className="rounded-2xl border border-line bg-[#fffdfa] p-4 sm:p-5 shadow-xs"
+            className="rounded-2xl border border-line bg-[#fffdfa] p-3 sm:p-5 shadow-xs"
           >
             {/* Account Card Header */}
             <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-line/70 pb-3">
@@ -676,7 +689,7 @@ export function CredentialList({ accounts, format }: { accounts: string[]; forma
 
             {/* Structured Individual Fields Breakdown */}
             {isMultiField ? (
-              <div className="grid gap-3">
+              <div className="grid gap-2.5 sm:gap-3">
                 {fields.map((field, fieldIndex) => {
                   const fieldKey = `${accountIndex}-${fieldIndex}`;
                   const isRevealed = revealedSecrets[fieldKey];
@@ -686,37 +699,35 @@ export function CredentialList({ accounts, format }: { accounts: string[]; forma
                   return (
                     <div
                       key={fieldIndex}
-                      className="rounded-xl border border-line bg-white p-3.5 transition-all shadow-xs hover:border-lav-300"
+                      className="rounded-xl border border-line bg-white p-3 sm:p-3.5 transition-all shadow-xs hover:border-lav-300"
                     >
-                      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line/50 pb-2">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span
-                            className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-[11px] font-bold uppercase tracking-wider ${typeBadgeColor(
-                              field.type,
-                            )}`}
-                          >
-                            {fieldIcon(field.type)}
-                            <span>{field.label}</span>
-                          </span>
-                        </div>
+                      <div className="flex items-center justify-between gap-2 border-b border-line/50 pb-2">
+                        <span
+                          className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-[11px] font-bold uppercase tracking-wider ${typeBadgeColor(
+                            field.type,
+                          )}`}
+                        >
+                          {fieldIcon(field.type)}
+                          <span className="truncate">{field.label}</span>
+                        </span>
 
-                        <div className="flex items-center gap-1.5">
+                        <div className="flex items-center gap-1.5 shrink-0">
                           {field.isSecret && (
                             <button
                               type="button"
                               onClick={() => toggleSecret(fieldKey)}
                               aria-label={isRevealed ? `Hide ${field.label}` : `Reveal ${field.label}`}
-                              className="tap inline-flex min-h-8 items-center justify-center gap-1 rounded-lg border border-line bg-cream/40 px-2.5 text-xs font-bold text-ink-2 hover:bg-cream"
+                              className="tap inline-flex min-h-8 items-center justify-center gap-1 rounded-lg border border-line bg-cream/40 px-2 sm:px-2.5 text-xs font-bold text-ink-2 hover:bg-cream"
                             >
                               {isRevealed ? (
                                 <>
                                   <EyeOff width={13} height={13} aria-hidden="true" />
-                                  <span>Hide</span>
+                                  <span className="hidden sm:inline">Hide</span>
                                 </>
                               ) : (
                                 <>
                                   <Eye width={13} height={13} aria-hidden="true" />
-                                  <span>Reveal</span>
+                                  <span className="hidden sm:inline">Reveal</span>
                                 </>
                               )}
                             </button>
@@ -725,7 +736,7 @@ export function CredentialList({ accounts, format }: { accounts: string[]; forma
                             type="button"
                             onClick={() => void copyText(field.value, fieldKey)}
                             aria-label={`Copy ${field.label}`}
-                            className={`tap inline-flex min-h-8 items-center gap-1.5 rounded-lg px-3 text-xs font-bold shadow-xs transition-all ${
+                            className={`tap inline-flex min-h-8 items-center gap-1.5 rounded-lg px-2.5 sm:px-3 text-xs font-bold shadow-xs transition-all ${
                               isCopied
                                 ? "bg-emerald-600 text-white"
                                 : "bg-lav-700 text-white hover:bg-lav-800"
@@ -736,14 +747,14 @@ export function CredentialList({ accounts, format }: { accounts: string[]; forma
                             ) : (
                               <Copy width={13} height={13} aria-hidden="true" />
                             )}
-                            <span>{isCopied ? "Copied!" : `Copy ${field.label}`}</span>
+                            <span>{isCopied ? "Copied!" : "Copy"}</span>
                           </button>
                         </div>
                       </div>
 
-                      {/* Value Box */}
-                      <div className="mt-2.5">
-                        <p className="select-all font-mono text-[0.875rem] font-bold text-ink break-all leading-relaxed">
+                      {/* Full-width Value Box */}
+                      <div className="mt-2 w-full min-w-0 rounded-xl border border-line/60 bg-slate-50/80 dark:bg-slate-900/40 p-2.5 sm:p-3">
+                        <p className="w-full min-w-0 select-all font-mono text-xs sm:text-[0.875rem] font-bold text-ink break-all leading-relaxed whitespace-pre-wrap">
                           {displayValue}
                         </p>
                         {field.hint && (
