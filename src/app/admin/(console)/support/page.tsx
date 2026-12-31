@@ -175,7 +175,7 @@ export default async function AdminSupportPage({
             className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-micro font-medium ${ratingFilter === "low" ? "bg-rose-600 text-white font-bold" : "bg-white text-rose-800 ring-1 ring-rose-200 hover:bg-rose-50"}`}
           >
             <span>1-2★ Needs Review</span>
-            {summary.lowRatingCount > 0 ? <span className="rounded-full bg-rose-200/80 px-1 text-[0.65rem] font-bold text-rose-950">{summary.lowRatingCount}</span> : null}
+            {summary.lowRatingCount > 0 ? <span className="rounded-full bg-rose-200/80 px-1 text-[0.8125rem] font-bold text-rose-950">{summary.lowRatingCount}</span> : null}
           </Link>
           <Link
             href={filterHref({ rating: "high" })}

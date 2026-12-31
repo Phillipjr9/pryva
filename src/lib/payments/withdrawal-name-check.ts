@@ -166,9 +166,8 @@ export async function checkPayoutDestination(userId: string, accountName: string
     .where(eq(users.id, userId))
     .limit(1);
 
-  if (userRow?.name) {
-    const profileCheck = comparePayoutNames(userRow.name, accountName);
-    if (profileCheck.ok) return { ok: true, matched: "profile" };
+  if (userRow?.name && comparePayoutNames(userRow.name, accountName).ok) {
+    return { ok: true, matched: "profile" };
   }
 
   const approvedName = await payoutApprovalFor(userId);
@@ -176,11 +175,7 @@ export async function checkPayoutDestination(userId: string, accountName: string
     return { ok: true, matched: "approval" };
   }
 
-  if (!userRow?.name) {
-    return { ok: false, reason: "no-deposit" };
-  }
-
-  return { ok: false, reason: "mismatch" };
+  return { ok: false, reason: "no-deposit" };
 }
 
 export type PayoutNameReason = Extract<PayoutNameCheck, { ok: false }>["reason"];

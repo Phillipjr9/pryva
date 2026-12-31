@@ -118,7 +118,7 @@ export function ServiceCard({ item, countryName, demo = false }: { item: Explore
       </div>
       <div className="w-full border-t border-line/80 pt-3.5 tabular-nums">
         <div className="flex items-baseline justify-between gap-2">
-          <p className="break-words text-[1rem] font-bold text-ink sm:text-[1.0625rem]">{priceLine}</p>
+          <p className="break-words text-[1rem] font-bold text-ink sm:text-[1.125rem]">{priceLine}</p>
         </div>
         {item.source !== "tool" && (
           <p className="mt-1.5 flex items-center gap-1.5 text-meta text-ink-2">
@@ -235,7 +235,7 @@ function NumberAppOffers({
     <section aria-labelledby="number-apps-title" aria-busy={pending || undefined} className="glass-panel mt-6 rounded-[1.75rem] p-4 sm:p-5 shadow-[0_8px_32px_-8px_rgba(79,59,131,0.08)]">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h3 id="number-apps-title" className="text-[1rem] font-bold text-ink sm:text-[1.0625rem]">Apps for single-use numbers</h3>
+          <h3 id="number-apps-title" className="text-[1rem] font-bold text-ink sm:text-[1.125rem]">Apps for single-use numbers</h3>
           <p className="mt-0.5 text-meta text-ink-2">Choose a service to see its reported number offers for {countryName}. Availability and platform acceptance can change.</p>
         </div>
         {groups.length > 0 && (

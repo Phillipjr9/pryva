@@ -81,7 +81,7 @@ const sections = [
         <ul className="list-disc pl-5 space-y-1.5 text-ink-2">
           <li>Licensed payment gateway providers to process bank transfers, card checkouts, and payout disbursements.</li>
           <li>Transactional email delivery services to send order receipts, password resets, and critical account notices.</li>
-          <li>Upstream telecommunication carriers and inventory providers to provision phone numbers and eSIM profiles.</li>
+          <li>Telecommunication carriers and infrastructure networks to provision phone numbers and eSIM profiles.</li>
         </ul>
       </>
     ),

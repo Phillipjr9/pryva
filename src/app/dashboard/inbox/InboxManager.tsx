@@ -98,11 +98,11 @@ export function InboxManager({
         const data = await res.json();
         if (res.ok && data.ok && Array.isArray(data.products)) {
           setEmailProducts(data.products);
-          if (initialProductId && data.products.some((p: PaidEmailProduct) => p.id === initialProductId)) {
-            setSelectedProductId(initialProductId);
-          } else if (data.products.length > 0 && !selectedProductId) {
-            setSelectedProductId(data.products[0].id);
-          }
+          setSelectedProductId((prev) =>
+            initialProductId && data.products.some((p: PaidEmailProduct) => p.id === initialProductId)
+              ? initialProductId
+              : (prev || data.products[0]?.id || null),
+          );
         }
       })
       .catch(() => {});
@@ -370,7 +370,7 @@ export function InboxManager({
         </p>
       )}
 
-      {/* When no active inbox, show choice between Free and Paid Fleexa OTP */}
+      {/* When no active inbox, show choice between Free and Paid Email OTP */}
       {!active && !manageOnly && (
         <div className="grid gap-4 md:grid-cols-2">
           {/* Free Card */}
@@ -382,7 +382,7 @@ export function InboxManager({
                 </span>
                 <span className="text-meta text-ink-3">Daily allowance</span>
               </div>
-              <h2 className="mt-2.5 text-[1.0625rem] font-semibold text-ink">Free Temporary Inbox</h2>
+              <h2 className="mt-2.5 text-[1.125rem] font-semibold text-ink">Free Temporary Inbox</h2>
               <p className="mt-1.5 text-[0.8125rem] leading-relaxed text-ink-2">
                 Generate a free disposable address for 1 quick verification code. Live for the session and checked every 15 seconds.
               </p>
@@ -399,7 +399,7 @@ export function InboxManager({
             </div>
           </div>
 
-          {/* Paid Fleexa Email OTP Card */}
+          {/* Paid Email OTP Card */}
           <div className="flex flex-col justify-between rounded-2xl border border-lav-300 bg-white p-5">
             <div>
               <div className="flex items-center justify-between gap-2">
@@ -412,7 +412,7 @@ export function InboxManager({
                   </span>
                 ) : null}
               </div>
-              <h2 className="mt-2.5 text-[1.0625rem] font-semibold text-ink">Fleexa Email OTP Inbox</h2>
+              <h2 className="mt-2.5 text-[1.125rem] font-semibold text-ink">Dedicated Email OTP Inbox</h2>
               <p className="mt-1.5 text-[0.8125rem] leading-relaxed text-ink-2">
                 Dedicated domain address for higher delivery rates across specific apps and services. 24-hour activation lifetime.
               </p>
@@ -610,7 +610,7 @@ export function InboxManager({
       {showBuyModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
           <div className="w-full max-w-md rounded-2xl border border-line bg-white p-6 shadow-xl">
-            <h3 className="text-[1.125rem] font-semibold text-ink">Buy Fleexa Email OTP</h3>
+            <h3 className="text-[1.125rem] font-semibold text-ink">Buy Dedicated Email OTP</h3>
             <p className="mt-1 text-[0.8125rem] text-ink-2">
               Get a dedicated verification address for 24 hours. Your current inbox will be saved.
             </p>
@@ -821,13 +821,13 @@ function EmailContentViewer({ body }: { body: string }) {
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-2.5">
-        <div className="flex items-center gap-1.5 rounded-lg border border-line bg-white p-0.5 text-[0.75rem]">
+        <div className="flex items-center gap-1.5 rounded-lg border border-line bg-white p-0.5 text-[0.8125rem]">
           {isHtml && (
             <button
               type="button"
               onClick={() => setViewMode("html")}
               className={`rounded-md px-2.5 py-1 font-medium transition-colors ${
-                viewMode === "html" ? "bg-lav-500 text-white" : "text-ink-2 hover:text-ink"
+                viewMode === "html" ? "bg-lav-700 text-white" : "text-ink-2 hover:text-ink"
               }`}
             >
               Formatted (HTML)
@@ -837,7 +837,7 @@ function EmailContentViewer({ body }: { body: string }) {
             type="button"
             onClick={() => setViewMode("text")}
             className={`rounded-md px-2.5 py-1 font-medium transition-colors ${
-              viewMode === "text" || !isHtml ? "bg-lav-500 text-white" : "text-ink-2 hover:text-ink"
+              viewMode === "text" || !isHtml ? "bg-lav-700 text-white" : "text-ink-2 hover:text-ink"
             }`}
           >
             Plain text

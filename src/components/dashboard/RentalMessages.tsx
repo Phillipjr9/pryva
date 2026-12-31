@@ -60,8 +60,11 @@ export function RentalMessages({ orderId, expires }: { orderId: string; expires:
 
   useEffect(() => {
     isMounted.current = true;
-    setIsExpired(Date.now() >= expires);
     const timer = setTimeout(() => {
+      if (Date.now() >= expires) {
+        setIsExpired(true);
+        return;
+      }
       if (isMounted.current) void fetchMessages(true);
     }, 0);
 

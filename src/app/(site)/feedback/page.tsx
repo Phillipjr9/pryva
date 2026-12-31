@@ -27,7 +27,7 @@ export default async function PublicFeedbackPage() {
           <h1 className="mt-3 text-[2.2rem] font-medium tracking-tight text-ink sm:text-[2.9rem]">
             How can we improve our service for you?
           </h1>
-          <p className="mx-auto mt-4 max-w-2xl text-[1.0625rem] leading-relaxed text-ink-2">
+          <p className="mx-auto mt-4 max-w-2xl text-[1.125rem] leading-relaxed text-ink-2">
             PryvaLogs is built around what you need. Tell us what new accounts, apps, payment methods or features you want to see, and how we can make our platform faster and better for you.
           </p>
         </div>

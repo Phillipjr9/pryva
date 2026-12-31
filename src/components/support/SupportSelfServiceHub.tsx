@@ -93,7 +93,7 @@ export function SupportSelfServiceHub() {
             <span className="inline-flex items-center justify-center rounded-lg bg-lav-100 p-1.5 text-lav-800 shadow-xs">
               <Zap className="h-4 w-4" />
             </span>
-            <h2 id="self-service-title" className="text-[1.0625rem] font-bold text-ink sm:text-[1.125rem]">
+            <h2 id="self-service-title" className="text-[1.125rem] font-bold text-ink sm:text-[1.125rem]">
               Instant Self-Service Tools
             </h2>
           </div>

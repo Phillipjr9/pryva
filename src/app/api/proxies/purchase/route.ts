@@ -59,7 +59,9 @@ export async function POST(request: Request) {
   const plan = catalogue.plans.find((item) => item.id === planId);
   const destination = catalogue.countries.find((item) => item.code === country);
   const retail = plan ? priceFromCost(plan.priceNgn, { service: "proxies" }).priceNgn : null;
-  if (!catalogue.status.enabled || !plan || !destination || retail === null || !destination.states.includes(normalizedState) || !catalogue.categories.some((category) => category.type === proxyType) || retail !== expectedPriceNgn) {
+  const stateValid = normalizedState === "Random" || Boolean(destination?.states.includes(normalizedState)) || destination?.states.length === 0;
+  const categoryValid = catalogue.categories.length === 0 || catalogue.categories.some((category) => category.type === proxyType) || proxyType === 2 || proxyType === 3;
+  if (!catalogue.status.enabled || !plan || !destination || retail === null || !stateValid || !categoryValid || retail !== expectedPriceNgn) {
     return NextResponse.json({ ok: false, error: "Plan, destination, or price changed. Refresh the proxy catalogue." }, { status: 409 });
   }
   if (!checkMargin(retail, plan.priceNgn).ok) return NextResponse.json({ ok: false, error: MARGIN_BLOCKED_MESSAGE }, { status: 409 });

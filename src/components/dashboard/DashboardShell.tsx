@@ -322,7 +322,7 @@ export function DashboardShell({
               >
                 <span className="flex items-center gap-1.5">
                   <span>{group.label}</span>
-                  <span className="rounded-full bg-cream dark:bg-lav-950/60 px-1.5 py-0.2 text-[0.65rem] font-bold text-ink-3 dark:text-lav-300 group-hover/header:bg-lav-100 dark:group-hover/header:bg-lav-900 group-hover/header:text-lav-800 dark:group-hover/header:text-lav-200">
+                  <span className="rounded-full bg-cream dark:bg-lav-950/60 px-1.5 py-0.2 text-[0.8125rem] font-bold text-ink-3 dark:text-lav-300 group-hover/header:bg-lav-100 dark:group-hover/header:bg-lav-900 group-hover/header:text-lav-800 dark:group-hover/header:text-lav-200">
                     {group.items.length}
                   </span>
                 </span>

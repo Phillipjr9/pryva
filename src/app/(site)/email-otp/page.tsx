@@ -6,7 +6,7 @@ import { ServiceIcon } from "@/components/ServiceIcon";
 export const metadata: Metadata = {
   title: "Email OTP & Temporary Inboxes",
   description:
-    "Free disposable inboxes and dedicated Fleexa paid email OTP verification with live auto-refresh.",
+    "Free disposable inboxes and dedicated paid email OTP verification with live auto-refresh.",
 };
 
 export default function EmailOTPPage() {
@@ -60,11 +60,11 @@ export default function EmailOTPPage() {
               </div>
             </div>
 
-            {/* Paid Fleexa Email OTP */}
+            {/* Paid Email OTP */}
             <div className="flex flex-col justify-between rounded-2xl border border-lav-200 bg-lav-50 p-6 sm:p-8">
               <div>
                 <span className="rounded-full bg-lav-200 px-3 py-1 text-micro font-semibold uppercase tracking-wider text-lav-900">
-                  Fleexa Email OTP
+                  Dedicated Email OTP
                 </span>
                 <h2 className="mt-4 text-[1.375rem] font-semibold text-ink">
                   Dedicated Paid Email Verification
@@ -113,7 +113,7 @@ export default function EmailOTPPage() {
               Read this before using any temporary address
             </h2>
             <p className="text-[0.875rem] text-ink-2 leading-relaxed">
-              A temporary inbox is for a code you need once. It is not a mailbox you will get back:
+              A temporary inbox is for a code you need once. Nothing is kept once it is discarded or expires. It is not a mailbox you will get back:
               when it is discarded, or when it expires, anything sent to that address is gone and
               there is no way to recover it. Do not use one for a bank, a primary email account, or
               any service you might need to reset a password on later — a password reset sent to a
