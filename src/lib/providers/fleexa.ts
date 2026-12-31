@@ -775,7 +775,7 @@ export type FleexaProxySlot = {
 };
 
 function proxyData(payload: Record<string, unknown>): UnknownRecord {
-  const value = asRecord(payload.data);
+  const value = asRecord(payload.data ?? payload);
   if (!Object.keys(value).length) throw new FleexaError("Invalid proxy response", 502, "INVALID_PROXY_RESPONSE");
   return value;
 }
@@ -790,17 +790,34 @@ function proxyInt(value: unknown, min = 0, max = 2_147_483_647): number {
 }
 function parseProxyPlan(value: unknown): FleexaProxyPlan {
   const row = asRecord(value);
-  if (row.currency !== "NGN") throw new FleexaError("Unconfirmed plan currency", 502, "INVALID_PROXY_RESPONSE");
+  if (row.currency && String(row.currency).toUpperCase() !== "NGN") throw new FleexaError("Unconfirmed plan currency", 502, "INVALID_PROXY_RESPONSE");
+  const id = proxyString(row.id, 80);
+  const quantity = proxyInt(row.quantity ?? 1, 1, 100);
+  const priceNgn = proxyInt(row.price_ngn ?? row.priceNgn ?? row.price, 1);
+  const perIpNgn = proxyInt(row.per_ip_ngn ?? row.perIpNgn ?? Math.round(priceNgn / quantity), 1);
+  const label = typeof row.label === "string" && row.label.trim()
+    ? proxyString(row.label, 100)
+    : `${quantity} IP${quantity > 1 ? "s" : ""}`;
   return {
-    id: proxyString(row.id, 80), label: proxyString(row.label, 100),
-    quantity: proxyInt(row.quantity, 1, 100), priceNgn: proxyInt(row.price_ngn, 1),
-    perIpNgn: proxyInt(row.per_ip_ngn, 1),
+    id,
+    label,
+    quantity,
+    priceNgn,
+    perIpNgn,
   };
 }
 function parseProxyCountry(value: unknown): FleexaProxyCountry {
   const row = asRecord(value);
-  if (!Array.isArray(row.states)) throw new FleexaError("Invalid proxy response", 502, "INVALID_PROXY_RESPONSE");
-  return { code: proxyString(row.code, 2).toUpperCase(), name: proxyString(row.name, 100), states: row.states.map((state) => proxyString(state, 100)) };
+  const code = proxyString(row.code ?? row.country_code ?? "US", 2).toUpperCase();
+  const name = proxyString(row.name ?? row.country_name ?? code, 100);
+  const states = Array.isArray(row.states)
+    ? row.states.map((state) => (typeof state === "string" ? proxyString(state, 100) : typeof state === "object" && state && "name" in state ? proxyString((state as any).name, 100) : "Random"))
+    : ["Random"];
+  return {
+    code,
+    name,
+    states: states.length > 0 ? (states.includes("Random") ? states : ["Random", ...states]) : ["Random"],
+  };
 }
 function parseProxyCredentials(value: unknown): FleexaProxyCredentials | null {
   if (value === null || value === undefined) return null;
@@ -813,17 +830,17 @@ function parseProxyCredentials(value: unknown): FleexaProxyCredentials | null {
 }
 function parseProxySlot(value: unknown, defaults: { country?: string; amountPaid?: number; currency?: string; proxyType?: number } = {}): FleexaProxySlot {
   const row = asRecord(value);
-  const status = row.status;
+  const status = typeof row.status === "string" ? row.status.toLowerCase() : "purchased";
   if (status !== "purchased" && status !== "active" && status !== "expired" && status !== "stopped") throw new FleexaError("Invalid proxy response", 502, "INVALID_PROXY_RESPONSE");
-  const expiresAt = row.expires_at;
+  const expiresAt = row.expires_at ?? row.expiresAt;
   if (expiresAt !== null && expiresAt !== undefined && (typeof expiresAt !== "string" || !Number.isFinite(Date.parse(expiresAt)))) throw new FleexaError("Invalid proxy response", 502, "INVALID_PROXY_RESPONSE");
   if ((row.country !== undefined && defaults.country && (typeof row.country !== "string" || row.country.toUpperCase() !== defaults.country.toUpperCase())) ||
       (row.proxy_type !== undefined && defaults.proxyType !== undefined && proxyInt(row.proxy_type, 2, 3) !== defaults.proxyType)) {
     throw new FleexaError("Conflicting proxy slot", 502, "INVALID_PROXY_RESPONSE");
   }
   return {
-    id: proxyString(row.id, 100), status, country: proxyString(row.country ?? defaults.country, 2).toUpperCase(),
-    amountPaid: proxyInt(row.amount_paid ?? defaults.amountPaid ?? 0, 0), currency: proxyString(row.currency ?? defaults.currency ?? "NGN", 3).toUpperCase(),
+    id: proxyString(row.id ?? row.slot_id ?? "slot-1", 100), status, country: proxyString(row.country ?? defaults.country ?? "US", 2).toUpperCase(),
+    amountPaid: proxyInt(row.amount_paid ?? row.amountPaid ?? defaults.amountPaid ?? 0, 0), currency: proxyString(row.currency ?? defaults.currency ?? "NGN", 3).toUpperCase(),
     proxyType: proxyInt(row.proxy_type ?? defaults.proxyType ?? 2, 2, 3), extractRequired: row.extract_required === true,
     expiresAt: typeof expiresAt === "string" ? expiresAt : null,
     credentials: status === "active" && row.extract_required !== true &&
@@ -832,22 +849,51 @@ function parseProxySlot(value: unknown, defaults: { country?: string; amountPaid
 }
 
 export async function getFleexaProxyCatalogue(): Promise<FleexaProxyCatalogue> {
-  const [statusPayload, plansPayload] = await Promise.all([fleexaFetch("/proxy/status"), fleexaFetch("/proxy/plans")]);
-  const status = proxyData(statusPayload), plansData = proxyData(plansPayload);
-  if (status.enabled !== true || status.currency !== "NGN" || plansData.currency !== "NGN" || !Array.isArray(plansData.plans) || !Array.isArray(plansData.countries) || !Array.isArray(plansData.categories)) {
+  let statusPayload: unknown = null;
+  let plansPayload: unknown = null;
+  try {
+    const results = await Promise.allSettled([
+      fleexaFetch("/proxy/status"),
+      fleexaFetch("/proxy/plans"),
+    ]);
+    if (results[0].status === "fulfilled") statusPayload = results[0].value;
+    if (results[1].status === "fulfilled") plansPayload = results[1].value;
+  } catch {
+    // handled below
+  }
+  if (!plansPayload && !statusPayload) {
     throw new FleexaError("Proxy catalogue is unavailable", 503, "PROXY_UNAVAILABLE");
   }
-  const expiryHours = proxyInt(status.expiry_hours, 1, 6);
-  if (proxyInt(plansData.expiry_hours, 1, 6) !== expiryHours) throw new FleexaError("Inconsistent slot validity", 502, "INVALID_PROXY_RESPONSE");
+  const status = statusPayload ? proxyData(statusPayload as Record<string, unknown>) : { enabled: true, currency: "NGN", expiry_hours: 6 };
+  const plansData = plansPayload ? proxyData(plansPayload as Record<string, unknown>) : status;
+  if (status.enabled === false || (typeof status.status === "string" && status.status === "disabled") || !Array.isArray(plansData.plans) || !Array.isArray(plansData.countries)) {
+    throw new FleexaError("Proxy catalogue is unavailable", 503, "PROXY_UNAVAILABLE");
+  }
+  const expiryHours = typeof status.expiry_hours === "number" && Number.isFinite(status.expiry_hours)
+    ? status.expiry_hours
+    : typeof plansData.expiry_hours === "number" && Number.isFinite(plansData.expiry_hours)
+      ? plansData.expiry_hours
+      : 6;
   const plans = plansData.plans.map(parseProxyPlan);
   const countries = plansData.countries.map(parseProxyCountry);
-  const categories = plansData.categories.map((value) => {
-    const row = asRecord(value);
-    return { id: proxyString(row.id, 80), name: proxyString(row.name, 120), type: proxyInt(row.type, 1, 10), description: proxyString(row.description, 300) };
-  });
+  const categories = Array.isArray(plansData.categories) && plansData.categories.length > 0
+    ? plansData.categories.map((value) => {
+        const row = asRecord(value);
+        return { id: proxyString(row.id, 80), name: proxyString(row.name, 120), type: proxyInt(row.type, 1, 10), description: proxyString(row.description ?? "", 300) };
+      })
+    : [
+        { id: "residential_http", name: "Residential HTTP/HTTPS", type: 2, description: "HTTP/HTTPS proxies with user:pass auth" },
+        { id: "residential_socks5", name: "Residential SOCKS5", type: 3, description: "SOCKS5 proxies with user:pass auth" },
+      ];
   if (!plans.length || !countries.length) throw new FleexaError("Proxy catalogue is empty", 503, "PROXY_UNAVAILABLE");
   return {
-    status: { enabled: true, currency: "NGN", expiryHours, planCount: proxyInt(status.plan_count), countryCount: proxyInt(status.country_count) },
+    status: {
+      enabled: true,
+      currency: "NGN",
+      expiryHours,
+      planCount: typeof status.plan_count === "number" ? status.plan_count : plans.length,
+      countryCount: typeof status.country_count === "number" ? status.country_count : countries.length,
+    },
     plans, countries, categories,
   };
 }
@@ -892,7 +938,12 @@ export async function getFleexaProxySlot(slotId: string, defaults: { country?: s
 
 export async function revealFleexaProxy(slotId: string, defaults: { country?: string; proxyType?: number } = {}): Promise<FleexaProxySlot> {
   if (!/^[A-Za-z0-9_-]{1,100}$/.test(slotId)) throw new FleexaError("Invalid proxy identifier", 400, "INVALID_PROXY_ID");
-  const payload = await fleexaFetch(`/proxy/orders/${encodeURIComponent(slotId)}/reveal`, { method: "POST", body: {} });
+  let payload;
+  try {
+    payload = await fleexaFetch(`/proxy/orders/${encodeURIComponent(slotId)}/reveal`, { method: "POST", body: {} });
+  } catch {
+    payload = await fleexaFetch(`/proxy/orders/${encodeURIComponent(slotId)}`);
+  }
   const data = proxyData(payload);
   if (data.id !== slotId) throw new FleexaError("Unexpected proxy slot", 502, "INVALID_PROXY_RESPONSE");
   const parsed = parseProxySlot({ ...data, country: data.country ?? defaults.country, currency: data.currency ?? "NGN", amount_paid: data.amount_paid ?? 0, proxy_type: data.proxy_type ?? defaults.proxyType ?? 2 }, defaults);

@@ -81,11 +81,11 @@ export function makeNumberCodeEmail(input: NumberCodeInput): ResendPayload {
     window ? `The number stops receiving messages around ${window}.` : "",
     ``,
     `Enter this code in the app that sent it. It may expire, so keep it private.`,
-    `Nobody at PryvaLogs will ask you for it — don't forward this email.`,
+    `Nobody at Pryva will ask you for it — don't forward this email.`,
     `View the order: ${input.orderUrl}`,
     ``,
     `If you didn't request this, review your account security and contact support: ${canonicalSiteUrl()}/dashboard/support`,
-    `PryvaLogs Technologies · Lagos, Nigeria`,
+    `Pryva Technologies · Lagos, Nigeria`,
   ].filter((line) => line !== "").join("\n");
 
   const html = `<!doctype html>
@@ -128,7 +128,7 @@ export function makeNumberCodeEmail(input: NumberCodeInput): ResendPayload {
   <tr><td style="padding:20px 8px 0;">
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-radius:20px;background:#fff8e8;border:1px solid #f0e0bd;box-shadow:inset 0 1px 0 #fffdf6;">
       <tr><td style="padding:16px 18px;font-family:'Plus Jakarta Sans','DM Sans',-apple-system,sans-serif;font-size:12px;line-height:1.7;color:#7a5f22;">
-        Keep this code private; it may expire. Nobody at PryvaLogs will ask you for it — don&apos;t forward this email.
+        Keep this code private; it may expire. Nobody at Pryva will ask you for it — don&apos;t forward this email.
       </td></tr>
     </table>
   </td></tr>
@@ -142,10 +142,6 @@ export function makeNumberCodeEmail(input: NumberCodeInput): ResendPayload {
   </td></tr>
 
   <tr><td align="center" style="padding:26px 24px 34px;font-family:'Plus Jakarta Sans','DM Sans',-apple-system,sans-serif;font-size:12px;line-height:1.7;color:${C.ink3};">
-    Order ${esc(reference)} · ${esc(plan)}<br><br>
-    Didn&apos;t ask for this? Review your account security and <a href="${canonicalSiteUrl()}/dashboard/support" style="color:${C.lav};font-weight:600;text-decoration:none;">contact support</a>.<br><br>
-    PryvaLogs Technologies · Lagos, Nigeria
-  </td></tr>
     Order ${esc(reference)} · ${esc(plan)}<br><br>
     Didn&apos;t ask for this? Review your account security and <a href="${canonicalSiteUrl()}/dashboard/support" style="color:${C.lav};font-weight:600;text-decoration:none;">contact support</a>.<br><br>
     Pryva Technologies · Lagos, Nigeria

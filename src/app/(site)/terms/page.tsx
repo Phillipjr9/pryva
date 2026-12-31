@@ -195,8 +195,9 @@ const clauses: Clause[] = [
           <li>
             <strong>Digital accounts</strong> are delivered as the access the order describes and are
             covered by the <Link href="/account-provenance">account provenance and transfer policy</Link>.
-            Change the password and recovery details immediately, and follow the platform&rsquo;s
-            rules: an account can be restricted by the platform for reasons outside our control.
+            Accounts are delivered as described. Some platforms restrict account transfers, and you
+            accept that risk when you buy. Change the password and recovery details immediately, and follow the
+            platform&rsquo;s rules: an account can be restricted by the platform for reasons outside our control.
           </li>
           <li>
             <strong>eSIM data</strong> needs a compatible, carrier-unlocked device. Coverage and

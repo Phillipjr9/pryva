@@ -17,6 +17,7 @@ export default async function IntegrationsPage() {
   const audit = checkoutAudit(state?.paused ?? null);
   const failed = feeds.filter(feed => feed.status === "Retry cooldown" || feed.status === "Store unavailable");
   const balances = feeds.filter(feed => feed.configured && feed.balance);
+  // eslint-disable-next-line react-hooks/purity
   const now = Date.now();
   return (
     <div className="space-y-5">

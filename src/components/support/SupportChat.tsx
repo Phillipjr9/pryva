@@ -427,7 +427,7 @@ export function SupportChat({
                 onClick={() => setSoundEnabled((prev) => !prev)}
                 title={soundEnabled ? "Mute notification sounds" : "Enable notification sounds"}
                 aria-label={soundEnabled ? "Mute notification sounds" : "Enable notification sounds"}
-                className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[0.7rem] font-medium transition-colors ${
+                className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[0.8125rem] font-medium transition-colors ${
                   soundEnabled
                     ? "bg-lav-50 text-lav-800 ring-1 ring-lav-200 hover:bg-lav-100"
                     : "bg-zinc-100 text-zinc-500 ring-1 ring-zinc-200 hover:bg-zinc-200"

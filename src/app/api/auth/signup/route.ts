@@ -40,6 +40,7 @@ export async function POST(request: Request) {
       name?: unknown;
       email?: unknown;
       password?: unknown;
+      confirmPassword?: unknown;
       ref?: unknown;
       captchaToken?: unknown;
       fax?: unknown;
@@ -76,6 +77,9 @@ export async function POST(request: Request) {
     }
     if (password.length < 8 || password.length > 128) {
       return Response.json({ ok: false, error: "Use a password between 8 and 128 characters." }, { status: 400 });
+    }
+    if (fields.confirmPassword !== undefined && (typeof fields.confirmPassword !== "string" || fields.confirmPassword !== password)) {
+      return Response.json({ ok: false, error: "The two passwords do not match." }, { status: 400 });
     }
 
     // The bot challenge, checked before the account is written. Deliberately

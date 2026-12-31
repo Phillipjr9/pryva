@@ -39,14 +39,16 @@ export const PER_REQUEST_ROUTES: ReadonlySet<string> = new Set([
   "/accounts",
   "/contact",
   "/digital-services",
-  "/faq",
   "/esim",
+  "/faq",
+  "/feedback",
   "/login",
   "/pricing",
   "/reviews",
   "/signup",
   "/status",
   "/testimonials",
+  "/verify-email",
   "/virtual-numbers",
 ]);
 

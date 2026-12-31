@@ -154,7 +154,20 @@ export function ProxyShop({ manageOnly = false, wallet }: { manageOnly?: boolean
         <p className="font-semibold text-ink">Plans could not be loaded</p>
         <p className="mt-1 text-meta text-ink-2">{catalogueError} You have not been charged.</p>
         <button type="button" className="btn btn-ghost mt-3" onClick={() => { setCatalogueError(""); setAttempt((count) => count + 1); }}>Try again</button>
-      </div> : !catalogue ? <p role="status">Loading current plans…</p> : <div className="mt-6 grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2">
+      </div> : !catalogue ? (
+        <div className="space-y-4 py-4" role="status">
+          <div className="flex items-center gap-2 text-sm font-medium text-lav-800">
+            <span className="inline-block size-3.5 animate-spin rounded-full border-2 border-lav-300 border-t-lav-700" aria-hidden="true" />
+            <span>Loading current plans…</span>
+          </div>
+          <div className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2 animate-pulse" aria-hidden="true">
+            <div className="h-12 rounded-xl bg-cream/70" />
+            <div className="h-12 rounded-xl bg-cream/70" />
+            <div className="h-12 rounded-xl bg-cream/70" />
+            <div className="h-12 rounded-xl bg-cream/70" />
+          </div>
+        </div>
+      ) : <div className="mt-6 grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2">
         <label className="text-meta font-medium">Plan<select className="mt-1 block w-full rounded-xl border border-line bg-white p-3" value={planId} onChange={(event) => setPlanId(event.target.value)}>{!planId && <option value="">Choose a plan</option>}{catalogue.plans.map((plan) => <option key={plan.id} value={plan.id}>{plan.label} · {plan.quantity} IP{plan.quantity === 1 ? "" : "s"} · {money.format(plan.priceNgn)}</option>)}</select></label>
         <label className="text-meta font-medium">Country<select className="mt-1 block w-full rounded-xl border border-line bg-white p-3" value={countryCode} onChange={(event) => { const nextCode = event.target.value; const nextCountry = catalogue.countries.find((entry) => entry.code === nextCode); setCountryCode(nextCode); setState(nextCountry?.states.includes("Random") ? "Random" : nextCountry?.states[0] ?? ""); }}>{!countryCode && <option value="">Choose a country</option>}{catalogue.countries.map((country) => <option key={country.code} value={country.code}>{country.name} ({country.code})</option>)}</select></label>
         <label className="text-meta font-medium">State / region<select className="mt-1 block w-full rounded-xl border border-line bg-white p-3" value={state} onChange={(event) => setState(event.target.value)}>{states.map((option) => <option key={option} value={option}>{option}</option>)}</select></label>
@@ -167,7 +180,12 @@ export function ProxyShop({ manageOnly = false, wallet }: { manageOnly?: boolean
     </section></>}
     <section id="slots" className="scroll-mt-24 space-y-3">
       <h2 className="text-xl font-semibold">Your proxy slots</h2>
-      {slotError ? <p role="alert">Could not refresh your slots. Check Orders before buying again.</p> : totals ? <p className="text-meta">At last refresh: {totals.available} unused · {totals.active} active</p> : <p>Loading slots…</p>}
+      {slotError ? <p role="alert">Could not refresh your slots. Check Orders before buying again.</p> : totals ? <p className="text-meta">At last refresh: {totals.available} unused · {totals.active} active</p> : (
+        <div className="flex items-center gap-2 text-meta text-ink-3">
+          <span className="inline-block size-3 animate-spin rounded-full border-2 border-lav-300 border-t-lav-700" aria-hidden="true" />
+          <span>Loading slots…</span>
+        </div>
+      )}
       <button className="btn btn-ghost" disabled={busy} onClick={() => void loadSlots()}>Refresh slots</button>
       {slots.some(slot => slot.status === "purchased" || slot.status === "active") && <ConfirmationGuide kind="proxies" reference={purchaseReference} compact />}
       {!slots.length && totals && !slotError ? <p className="rounded-xl border border-line bg-white p-4 text-meta text-ink-2">No proxy slots yet.</p> : slots.map((slot) => {

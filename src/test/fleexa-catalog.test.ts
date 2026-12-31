@@ -2,13 +2,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SupplierSnapshot } from "@/lib/services/numbers/fleexa-catalog";
 
 const supplier = vi.hoisted(() => ({
-  configured: vi.fn(), sms: vi.fn(), email: vi.fn(), rentals: vi.fn(),
+  configured: vi.fn(), sms: vi.fn(), email: vi.fn(), rentals: vi.fn(), proxies: vi.fn(),
 }));
 vi.mock("@/lib/providers/fleexa", () => ({
   isFleexaConfigured: supplier.configured,
   listFleexaSmsServices: supplier.sms,
   listFleexaEmailProducts: supplier.email,
   listFleexaRentAreas: supplier.rentals,
+  getFleexaProxyCatalogue: supplier.proxies,
 }));
 
 const snapshot: SupplierSnapshot = {
@@ -20,7 +21,12 @@ const snapshot: SupplierSnapshot = {
   ],
 };
 
-beforeEach(() => { vi.resetModules(); vi.clearAllMocks(); supplier.configured.mockReturnValue(true); });
+beforeEach(() => {
+  vi.resetModules();
+  vi.clearAllMocks();
+  supplier.configured.mockReturnValue(true);
+  supplier.proxies.mockResolvedValue({ plans: [], countries: [], categories: [], status: { enabled: true, currency: "NGN", expiryHours: 6, planCount: 0, countryCount: 0 } });
+});
 afterEach(() => { vi.useRealTimers(); vi.unstubAllEnvs(); });
 
 describe("read-only supplier catalog", () => {
@@ -177,6 +183,7 @@ describe("read-only supplier catalog", () => {
     supplier.sms.mockRejectedValue(new Error("down"));
     supplier.email.mockRejectedValue(new Error("down"));
     supplier.rentals.mockRejectedValue(new Error("down"));
+    supplier.proxies.mockRejectedValue(new Error("down"));
     const { readSupplierSnapshot } = await import("@/lib/services/numbers/fleexa-catalog");
     await expect(readSupplierSnapshot()).rejects.toThrow("Supplier catalog unavailable");
   });

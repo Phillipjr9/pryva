@@ -8,6 +8,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type ReactNode,
 } from "react";
 import { useServerInsertedHTML } from "next/navigation";
@@ -29,6 +30,8 @@ const ThemeContext = createContext<ThemeContextValue>({
   resolvedTheme: "light",
   setTheme: () => {},
 });
+
+const emptySubscribe = () => () => {};
 
 export const themeScript = `(function(){try{var t=localStorage.getItem('${THEME_STORAGE_KEY}')||'light';var d=t==='dark'||(t==='system'&&window.matchMedia('(prefers-color-scheme: dark)').matches);var r=document.documentElement;r.setAttribute('data-theme',d?'dark':'light');if(d){r.classList.add('dark');r.classList.remove('light');}else{r.classList.add('light');r.classList.remove('dark');}}catch(e){}})();`;
 
@@ -60,11 +63,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     return "light";
   });
   const [resolvedTheme, setResolvedTheme] = useState<ResolvedTheme>("light");
-  const [mounted, setMounted] = useState(false);
-
-  useEffect(() => {
-    setMounted(true);
-  }, []);
+  const mounted = useSyncExternalStore(emptySubscribe, () => true, () => false);
 
   // Update DOM and listeners whenever theme changes
   useEffect(() => {

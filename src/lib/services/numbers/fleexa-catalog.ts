@@ -5,7 +5,7 @@ import { readSupplierCatalogue, supplierCatalogueKey } from "@/lib/platform/supp
 import { CatalogueReadTimeout, withCatalogueReadTimeout } from "@/lib/platform/catalogue-read-timeout";
 import { logger } from "@/lib/platform/logger";
 import { isFundingFailure } from "@/lib/providers/types";
-import { isFleexaConfigured, listFleexaEmailProducts, listFleexaRentAreas, type FleexaEmailProduct, type FleexaRentArea } from "@/lib/providers/fleexa";
+import { isFleexaConfigured, listFleexaEmailProducts, listFleexaRentAreas, getFleexaProxyCatalogue, type FleexaEmailProduct, type FleexaRentArea, type FleexaProxyPlan, type FleexaProxyCountry } from "@/lib/providers/fleexa";
 import { priceFromCost, isPriceInBand } from "@/lib/services/pricing";
 import { safeUnitCount } from "@/lib/services/service-units";
 import { explorerCountry, type ExplorerItem } from "@/lib/services/service-explorer";
@@ -14,6 +14,8 @@ import { mailProviderBrand, mailProviderFaviconDomain } from "@/lib/services/num
 export type SupplierSnapshot = {
   email: FleexaEmailProduct[];
   rentals: FleexaRentArea[];
+  proxies?: FleexaProxyPlan[];
+  proxyCountries?: FleexaProxyCountry[];
   partial: boolean;
   /**
    * Why this read is incomplete, when it is: "funding" means the account cannot
@@ -30,7 +32,7 @@ let inFlight: Promise<SupplierSnapshot> | null = null;
 // Longer than the 30-second shared cold-snapshot wait, shorter than the route's
 // 45-second deadline. A stuck subfeed must not hide the other successful one.
 const SOURCE_READ_TIMEOUT_MS = 35_000;
-async function readSource<T>(source: "email" | "rentals", read: () => Promise<T>): Promise<T> {
+async function readSource<T>(source: "email" | "rentals" | "proxies", read: () => Promise<T>): Promise<T> {
   try {
     return await withCatalogueReadTimeout(read, SOURCE_READ_TIMEOUT_MS);
   } catch (error) {
@@ -47,16 +49,20 @@ export async function readSupplierSnapshot(refresh = false): Promise<SupplierSna
     supplierCatalogueKey(family, process.env.FLEEXA_API_KEY?.trim() ?? ""),
     async () => ({ rows: await load(), partial: false, degraded: null, fetchedAt: new Date().toISOString() }),
   );
-  const [email, rentals] = await Promise.allSettled([
+  const [email, rentals, proxies] = await Promise.allSettled([
     readSource("email", () => shared("fleexa-email", listFleexaEmailProducts)),
     readSource("rentals", () => shared("fleexa-rentals", listFleexaRentAreas)),
+    readSource("proxies", () => shared("fleexa-proxies", getFleexaProxyCatalogue)),
   ]);
   const values = [email, rentals].flatMap(result => result.status === "fulfilled" ? [result.value] : []);
   if (!values.length) throw new Error("Supplier catalog unavailable");
   const partial = values.length < 2 || values.some(value => value.partial);
+  const proxyCat = proxies.status === "fulfilled" ? proxies.value.rows : null;
   return {
     email: email.status === "fulfilled" ? email.value.rows : [],
     rentals: rentals.status === "fulfilled" ? rentals.value.rows : [],
+    proxies: proxyCat?.plans,
+    proxyCountries: proxyCat?.countries,
     partial, degraded: partial ? "outage" : null,
     fetchedAt: values.map(value => value.fetchedAt).sort()[0],
   };
@@ -69,9 +75,10 @@ async function readLocalSupplierSnapshot(refresh = false): Promise<SupplierSnaps
   if (inFlight) return inFlight;
   inFlight = (async () => {
     try {
-      const [email, rentals] = await Promise.allSettled([
+      const [email, rentals, proxies] = await Promise.allSettled([
         readSource("email", listFleexaEmailProducts),
         readSource("rentals", listFleexaRentAreas),
+        readSource("proxies", getFleexaProxyCatalogue),
       ]);
       const results = [email, rentals];
       const failures = results.filter((result) => result.status === "rejected");
@@ -81,9 +88,12 @@ async function readLocalSupplierSnapshot(refresh = false): Promise<SupplierSnaps
         if (failures.every((failure) => isFundingFailure(failure.reason))) throw failures[0].reason;
         throw new Error("Supplier catalog unavailable");
       }
+      const proxyCat = proxies.status === "fulfilled" ? proxies.value : null;
       const snapshot: SupplierSnapshot = {
         email: email.status === "fulfilled" ? email.value : [],
         rentals: rentals.status === "fulfilled" ? rentals.value : [],
+        proxies: proxyCat?.plans,
+        proxyCountries: proxyCat?.countries,
         partial: failures.length > 0,
         degraded: failures.length === 0 ? null : failures.every((failure) => isFundingFailure(failure.reason)) ? "funding" : "outage",
         fetchedAt: new Date().toISOString(),
@@ -118,7 +128,7 @@ function matchesCountry(providerCountry: string | null, selectedCode: string): b
   return (country.code === "gb" && value === "uk") || (country.code === "us" && (value === "usa" || value === "united states of america"));
 }
 
-function retail(cost: number | null, service: "numbers"): number | null {
+function retail(cost: number | null, service: "numbers" | "proxies" = "numbers"): number | null {
   if (typeof cost !== "number" || !Number.isFinite(cost) || cost < 1 || cost > 50_000_000) return null;
   const price = priceFromCost(Math.ceil(cost), { service }).priceNgn;
   return Number.isSafeInteger(price) && price > 0 && isPriceInBand(price, cost) ? price : null;
@@ -171,10 +181,7 @@ export function supplierItemsForCountry(snapshot: SupplierSnapshot, countryCode:
       stock: safeUnitCount(entry.stock),
       myUnits: null,
       price,
-      action: {
-        label: price ? "Buy email OTP" : "Open inbox",
-        href: "/dashboard/inbox",
-      },
+      action: null,
     });
   }
   for (const entry of snapshot.rentals) {
@@ -185,6 +192,35 @@ export function supplierItemsForCountry(snapshot: SupplierSnapshot, countryCode:
       tag: "Rental", artwork: { kind: "service", name: "numbers" }, source: "live", coverage: "catalog-country",
       stock: safeUnitCount(entry.stock), myUnits: null, price: retail(entry.pricePerMonthNgn, "numbers"), action: null,
     });
+  }
+  if (snapshot.proxies && snapshot.proxyCountries) {
+    const matchingProxyCountry = snapshot.proxyCountries.find(
+      (pc) => matchesCountry(pc.code, country.code) || matchesCountry(pc.name, country.code),
+    );
+    if (matchingProxyCountry) {
+      for (const plan of snapshot.proxies) {
+        const id = readable(plan.id, 120), name = readable(plan.label, 80);
+        if (!id || !name) continue;
+        const price = retail(plan.priceNgn, "proxies");
+        add({
+          id: itemId("proxy", `${id}-${matchingProxyCountry.code}`, country.code),
+          category: "proxies",
+          name: `${name} Residential Proxy`,
+          description: `${matchingProxyCountry.name} · Clean rotating residential IPs (${plan.quantity} IP${plan.quantity === 1 ? "" : "s"})`,
+          tag: "Proxy plan",
+          artwork: { kind: "service", name: "proxies" },
+          source: "live",
+          coverage: "catalog-country",
+          stock: safeUnitCount(plan.quantity),
+          myUnits: null,
+          price,
+          action: {
+            label: "Buy proxy",
+            href: "/dashboard/proxies",
+          },
+        });
+      }
+    }
   }
   return items;
 }

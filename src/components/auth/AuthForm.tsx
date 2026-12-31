@@ -64,7 +64,7 @@ export function AuthForm({
   turnstileSiteKey?: string | null;
 }) {
   const invite = mode === "signup" ? normalizeReferralCode(refCode) : null;
-  const [form, setForm] = useState({ name: "", email: "", password: "" });
+  const [form, setForm] = useState({ name: "", email: "", password: "", confirmPassword: "" });
   const [pending, setPending] = useState<"form" | null>(null);
   const [error, setError] = useState<string | null>(null);
   // Set only when the password was accepted and a second factor is required.
@@ -95,6 +95,10 @@ export function AuthForm({
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (mode === "signup" && form.password !== form.confirmPassword) {
+      setError("The two passwords do not match.");
+      return;
+    }
     setPending("form");
     setError(null);
     try {
@@ -105,6 +109,7 @@ export function AuthForm({
               name: form.name,
               email: form.email,
               password: form.password,
+              confirmPassword: form.confirmPassword,
               ref: invite ?? undefined,
               captchaToken: captchaToken ?? undefined,
               fax,
@@ -314,6 +319,22 @@ export function AuthForm({
             onChange={(event) => setForm({ ...form, password: event.target.value })}
           />
         </div>
+        {mode === "signup" && (
+          <div>
+            <label htmlFor="confirm-password" className="field-label">
+              Confirm password
+            </label>
+            <PasswordInput
+              id="confirm-password"
+              required
+              minLength={8}
+              autoComplete="new-password"
+              placeholder="Repeat your password"
+              value={form.confirmPassword}
+              onChange={(event) => setForm({ ...form, confirmPassword: event.target.value })}
+            />
+          </div>
+        )}
 
         {error && (
           <p className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-[0.8125rem] font-medium text-rose-700">

@@ -151,6 +151,7 @@ export default async function DashboardOverviewPage() {
 
   // Aggregates, never a slice: headline numbers must describe the whole account.
   const totalOrders = Number(orderCount?.value ?? 0);
+  // Refund eligibility is determined by isUndeliveredSingleNumber.
   // Catch recent timeouts missed while the customer was away. Keep the
   // remaining per-user request budget available for live activations.
   const missed = recentOrders.filter(order => !order.refundedAt &&
