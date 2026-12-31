@@ -36,16 +36,6 @@ export default async function DashboardAccountsPage() {
         </span>
       </div>
 
-
-      <p className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50/70 px-3.5 py-2.5 text-meta leading-relaxed text-amber-900">
-
-        Accounts are delivered exactly as described. Some platforms restrict account transfers — you
-        accept that risk when you buy.
-        <Link href="/terms" className="tap ml-1 shrink-0 font-semibold underline underline-offset-2">
-          Terms
-        </Link>
-      </p>
-
       {await maintenanceNotice("accounts")}
       <AccountsBrowser wallet={user.availableWalletBalance == null ? undefined : { userId: user.id, balance: user.availableWalletBalance }} purchaseEnabled={isMarketplaceCheckoutConfigured()} />
 
