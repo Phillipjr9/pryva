@@ -25,6 +25,7 @@
     "@simplewebauthn/server": "14.0.3",
     "@vercel/analytics": "^2.0.1",
     "@vercel/functions": "^3.11.0",
+    "@vercel/speed-insights": "^2.1.1",
     "admin-lte": "4.10.0",
     "ai": "^7.1.22",
     "bootstrap": "5.3.8",
