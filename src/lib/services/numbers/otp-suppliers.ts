@@ -15,7 +15,7 @@ import {
 } from "@/lib/providers/bitcall";
 import { persistentDatabaseConfigured } from "@/lib/platform/database-config";
 import { readSupplierCatalogue, supplierCatalogueKey } from "@/lib/platform/supplier-catalogue-snapshot";
-import { buyFleexaSms6, fleexaSms6Apps, FleexaError, isFleexaConfigured, listFleexaSmsServices } from "@/lib/providers/fleexa";
+import { buyFleexaSms6, buyFleexaSmsNumber, fleexaSms6Apps, FleexaError, isFleexaConfigured, listFleexaSmsServices, quoteFleexaSms4App } from "@/lib/providers/fleexa";
 import { logger } from "@/lib/platform/logger";
 import { otpAmountToNgn, supplierAmountWithRates, otpNgnRates } from "@/lib/payments/supplier-currency";
 import { EXPLORER_COUNTRIES } from "@/lib/content/explorer-countries";
@@ -244,12 +244,16 @@ async function fleexaOffers(country: string, regionName: string, freshCountry: b
     if (!matchesCountry(service.country, country, regionName)) continue;
     const app = readableApp(service.name);
     const key = app ?? country;
+    let costNgn = service.priceNgn;
+    if (costNgn === null && (service.id || service.name)) {
+      costNgn = await quoteFleexaSms4App(service.id ?? service.name ?? "").catch(() => null);
+    }
     const next: OtpOffer = {
       supplier: "fleexa",
-      ref: service.id ?? country,
+      ref: service.id ? `sms4:${service.id}` : country,
       country,
       app,
-      costNgn: service.priceNgn,
+      costNgn,
       stock: service.stock,
     };
     const existing = offersByKey.get(key);
@@ -662,7 +666,20 @@ export async function buyOtpNumber(
     return { supplier: "fleexa", providerCostNgn: order.priceNgn ?? offer.costNgn, providerRequestId: order.requestId,
       number: order.number, code: order.code, app: offer.app, expiresAt: order.expiresAt };
   }
-  if (offer.supplier === "fleexa") throw new FleexaError("Invalid SMS6 offer", 409, "INVALID_OTP_SELECTION");
+  if (offer.supplier === "fleexa") {
+    const app = offer.ref.startsWith("sms4:") ? offer.ref.slice(5) : (offer.app ?? offer.ref);
+    const order = await buyFleexaSmsNumber({ app, country: offer.country });
+    if (order.requestId) await onAccepted?.(order.requestId);
+    return {
+      supplier: "fleexa",
+      providerCostNgn: order.priceNgn ?? offer.costNgn,
+      providerRequestId: order.requestId,
+      number: order.number,
+      code: null,
+      app: offer.app,
+      expiresAt: order.expiresAt,
+    };
+  }
 
   const receipt = await buyBitcallOtpActivation(offer.ref);
   const id = receipt.activationId;

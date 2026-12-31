@@ -311,6 +311,23 @@ export type FleexaSmsService = {
   stock: number | null;
 };
 
+const sms4QuoteCache = new Map<string, { at: number; priceNgn: number }>();
+
+export async function quoteFleexaSms4App(serviceName: string): Promise<number | null> {
+  const key = serviceName.trim().toLowerCase();
+  if (!key) return null;
+  const cached = sms4QuoteCache.get(key);
+  if (cached && Date.now() - cached.at < 300_000) return cached.priceNgn;
+  try {
+    const quote = await getFleexaSms4Quote(serviceName);
+    const priceNgn = Math.ceil(quote.priceKobo / 100);
+    sms4QuoteCache.set(key, { at: Date.now(), priceNgn });
+    return priceNgn;
+  } catch {
+    return null;
+  }
+}
+
 export async function listFleexaSmsServices(): Promise<FleexaSmsService[]> {
   const res = await fleexaFetch("/sms4/apps");
   return listFrom(res, undefined, true).map((item) => {
