@@ -1115,7 +1115,8 @@ export async function fleexaSms6Apps(iso: string, options: { freshCountry?: bool
     const row = asRecord(value);
     return /^\d+$/.test(id) && String(row.id) === id && String(row.code).toLowerCase() === iso.toLowerCase();
   });
-  if (countries.length !== 1) throw new FleexaError("Destination unavailable", 503, "SERVICE_UNAVAILABLE");
+  if (countries.length === 0) return [];
+  if (countries.length > 1) throw new FleexaError("Ambiguous destination", 502, "SERVICE_RESPONSE_INVALID");
   const countryId = countries[0][0];
   const apps = await fleexaFetch(`/sms6/apps?countryId=${countryId}`, { signal: options.signal });
   if (!Array.isArray(apps.data)) throw new FleexaError("Invalid catalogue", 502, "SERVICE_RESPONSE_INVALID");
