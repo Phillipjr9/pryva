@@ -436,3 +436,14 @@ it("does not retain a failed SMS6 directory read", async () => {
   expect(await fleexaSms6Apps("ng")).toMatchObject([{ ref: "sms6:1:wa" }]);
   expect(calls).toBe(2);
 });
+
+it("returns an empty array when an SMS6 destination country is not in the directory without throwing an outage", async () => {
+  const { fleexaSms6Apps } = await import("@/lib/providers/fleexa");
+  const send = vi.fn(async (url: string) => {
+    if (url.endsWith("/sms6/countries")) return Response.json({ data: { "1": { id: "1", code: "ng" } } });
+    return Response.json({ data: [] });
+  });
+  vi.stubGlobal("fetch", send);
+  const result = await fleexaSms6Apps("de");
+  expect(result).toEqual([]);
+});
