@@ -314,8 +314,9 @@ export function InboxManager({
 
   if (loadState === "loading") {
     return (
-      <div className="flex items-center justify-center rounded-2xl border border-line bg-white py-16 text-ink-3">
-        <span role="status">Loading your inbox…</span>
+      <div className="flex flex-col items-center justify-center gap-3 rounded-2xl border border-line bg-white py-16 text-ink-3 shadow-xs">
+        <span className="inline-block size-6 animate-spin rounded-full border-2 border-lav-200 border-t-lav-700" aria-hidden="true" />
+        <span role="status" className="text-[0.875rem] font-medium text-ink-2">Loading your inbox…</span>
       </div>
     );
   }

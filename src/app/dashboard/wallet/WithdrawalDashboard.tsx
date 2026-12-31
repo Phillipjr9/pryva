@@ -524,7 +524,10 @@ export function WithdrawalDashboard({ balance, userId, testMode = false }: { bal
       {activeTab === "withdraw" && (
         <div className="card p-4 sm:p-5">
           {bankState === "loading" ? (
-            <p className="text-sm text-ink-2">Loading your bank accounts…</p>
+            <div className="flex items-center gap-2 py-4 text-sm font-medium text-ink-2">
+              <span className="inline-block size-4 animate-spin rounded-full border-2 border-lav-300 border-t-lav-700" aria-hidden="true" />
+              <span>Loading your bank accounts…</span>
+            </div>
           ) : bankState === "error" ? (
             <div role="alert" className="text-sm text-rose-700">
               Your bank accounts could not be loaded, so a payout cannot be started safely.{" "}
@@ -647,7 +650,10 @@ export function WithdrawalDashboard({ balance, userId, testMode = false }: { bal
             </div>
           ))}
           {historyState === "loading" ? (
-            <p className="text-sm text-ink-2">Loading withdrawal requests…</p>
+            <div className="flex items-center gap-2 py-4 text-sm font-medium text-ink-2">
+              <span className="inline-block size-4 animate-spin rounded-full border-2 border-lav-300 border-t-lav-700" aria-hidden="true" />
+              <span>Loading withdrawal requests…</span>
+            </div>
           ) : historyState === "error" ? (
             <div role="alert" className="text-sm text-rose-700">Requests could not be loaded. <button type="button" className="font-semibold underline" onClick={() => void fetchWithdrawalHistory(historyPage)}>Retry</button></div>
           ) : withdrawals.length === 0 ? (

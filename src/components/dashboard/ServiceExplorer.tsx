@@ -246,8 +246,12 @@ function NumberAppOffers({
       </div>
       <div aria-live="polite" className="mt-2 text-meta text-ink-3">
         {groups.length > 0 && <p className="font-medium text-ink-3">{groups.length} {groups.length === 1 ? "service" : "services"} · {offers} {offers === 1 ? "offer" : "offers"}{unconfirmed ? " shown" : ""}</p>}
-        {pending ? <p>Loading app listings for {countryName}…</p>
-          : feed?.reason === "sign-in" ? <p>Your session has expired. <Link href="/login?next=%2Fdashboard%2Fservices" className="font-semibold underline">Sign in again</Link> to load apps.</p>
+        {pending ? (
+          <div className="flex items-center gap-2 font-medium text-lav-800">
+            <span className="inline-block size-3.5 animate-spin rounded-full border-2 border-lav-300 border-t-lav-700" aria-hidden="true" />
+            <span>Loading app listings for {countryName}…</span>
+          </div>
+        ) : feed?.reason === "sign-in" ? <p>Your session has expired. <Link href="/login?next=%2Fdashboard%2Fservices" className="font-semibold underline">Sign in again</Link> to load apps.</p>
           : feed?.reason === "unconfigured" ? <p>App listings are not available yet.</p>
           : feed?.reason === "environment" ? <p>App listings are unavailable in this environment.</p>
           : feed?.reason === "funding" ? <p>App listings are paused while we restock.</p>
@@ -259,6 +263,20 @@ function NumberAppOffers({
         {feed?.fetchedAt && <p>Apps checked: <time dateTime={feed.fetchedAt}>{new Date(feed.fetchedAt).toISOString().replace("T", " ").replace(/\.\d{3}Z$/, " UTC")}</time></p>}
         {!pending && retryable && <button type="button" onClick={onRetry} disabled={retryBlocked} className="mt-1 font-semibold text-lav-700 underline disabled:opacity-50">Retry apps</button>}
       </div>
+      {pending && groups.length === 0 && (
+        <div className="mt-3.5 grid grid-cols-1 gap-2.5 animate-pulse" aria-hidden="true">
+          {[0, 1, 2, 3].map((i) => (
+            <div key={i} className="flex items-center gap-3 rounded-2xl border border-lav-100 bg-white p-3.5">
+              <div className="size-10 rounded-xl bg-lav-100" />
+              <div className="flex-1 space-y-1.5">
+                <div className="h-4 w-32 rounded-md bg-lav-100" />
+                <div className="h-3 w-48 rounded-md bg-lav-50" />
+              </div>
+              <div className="h-6 w-16 rounded-full bg-lav-100" />
+            </div>
+          ))}
+        </div>
+      )}
       <div className="mt-3.5 grid grid-cols-1 gap-2.5">
         {groups.slice(0, visible).map((group, index) => {
           const open = openGroups.get(group.key) ?? (index === 0 || !!search.trim());
@@ -830,7 +848,12 @@ export function ServiceExplorer({
             {showDigital && <div className="mt-3 text-meta text-ink-3" aria-live="polite">
               {!shop && <p>Search filters the listings loaded in this category; load more pages to see further matches.</p>}
               {!shop && <p>Offers are grouped by service, across catalogues. Check each offer’s region and terms before buying; digital catalogue coverage is unconfirmed.</p>}
-              {digital.loading && <p>Loading more service offers…</p>}
+              {digital.loading && (
+                <div className="flex items-center gap-2 font-medium text-lav-800">
+                  <span className="inline-block size-3.5 animate-spin rounded-full border-2 border-lav-300 border-t-lav-700" aria-hidden="true" />
+                  <span>Loading more service offers…</span>
+                </div>
+              )}
               {digital.error && <p>
                 {digital.reason === "environment" ? "The digital catalogue is unavailable in this environment."
                   : digital.reason === "unconfigured" ? "The digital catalogue is not available yet."

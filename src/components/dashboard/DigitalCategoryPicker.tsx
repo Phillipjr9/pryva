@@ -109,7 +109,19 @@ export function DigitalCategoryPicker({ category, onSelect }: { category: Explor
         <input id="product-category-search" value={input} onChange={(event) => setInput(event.target.value)} maxLength={128} placeholder="Find a product type" className="min-h-10 min-w-0 flex-1 rounded-lg border border-line px-3" />
         <button className="rounded-lg border border-line px-3 py-2">Find</button>
       </form>
-      {loading ? <p className="mt-2" role="status">Loading product types…</p> : error ? <TypeFailure reason={error} retryBlocked={retryBlocked} retry={() => { setLoading(true); setRetryAt(0); setRevision((n) => n + 1); }} retryLabel="Retry" /> : <>
+      {loading ? (
+        <div className="mt-2 space-y-2">
+          <div className="flex items-center gap-2 text-sm text-lav-800 font-medium" role="status">
+            <span className="inline-block size-3.5 animate-spin rounded-full border-2 border-lav-300 border-t-lav-700" aria-hidden="true" />
+            <span>Loading product types…</span>
+          </div>
+          <div className="flex flex-wrap gap-2 animate-pulse" aria-hidden="true">
+            {[0, 1, 2, 3, 4].map((i) => (
+              <div key={i} className="h-9 w-24 rounded-lg bg-lav-100/60" />
+            ))}
+          </div>
+        </div>
+      ) : error ? <TypeFailure reason={error} retryBlocked={retryBlocked} retry={() => { setLoading(true); setRetryAt(0); setRevision((n) => n + 1); }} retryLabel="Retry" /> : <>
         <div className="mt-2 flex flex-wrap gap-2">{children.map((child) => <button key={child.id} type="button" onClick={() => navigate([...path, child])} className="rounded-lg border border-line px-3 py-2">{child.name}</button>)}</div>
         {!children.length && <p className="mt-2">No further product types. Listings for this selection are shown below.</p>}
         <div className="mt-2 flex gap-2">

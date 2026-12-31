@@ -118,7 +118,8 @@ export function RentalMessages({ orderId, expires }: { orderId: string; expires:
       {/* Messages list or empty state */}
       <div className="mt-3.5 divide-y divide-line/70">
         {messages === null && busy ? (
-          <div className="py-6 text-center text-meta text-ink-3">
+          <div className="flex flex-col items-center justify-center gap-2 py-6 text-center text-meta text-ink-3">
+            <span className="inline-block size-5 animate-spin rounded-full border-2 border-lav-200 border-t-lav-700" aria-hidden="true" />
             <p>Loading messages received on this number…</p>
           </div>
         ) : messages && messages.length > 0 ? (

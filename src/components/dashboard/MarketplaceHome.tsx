@@ -45,7 +45,12 @@ export function MarketplaceHome({ hidden = [], userId, initialCountry, ranked, r
       {customerReadinessSummary(readiness) && <p className="mt-1 text-meta text-ink-3">{customerReadinessSummary(readiness)} Stock is checked on each listing.</p>}
       <CategorySelect hidden={hidden} category="all" readiness={readiness} chooseCategory={choose} />
       <SavedServices hidden={hidden} userId={userId} current="all" onChoose={choose} />
-      {pending && <p role="status">Loading listings…</p>}
+      {pending && (
+        <div className="my-3 flex items-center gap-2 rounded-xl bg-lav-50/80 px-3.5 py-2 text-sm font-semibold text-lav-800" role="status">
+          <span className="inline-block size-4 animate-spin rounded-full border-2 border-lav-300 border-t-lav-700" aria-hidden="true" />
+          <span>Loading listings…</span>
+        </div>
+      )}
       <ServiceDirectory hidden={hidden} ranked={ranked} readiness={readiness} choose={choose} browse={() => choose("all")} />
       {!hidden.includes("email") && <Link prefetch={false} href="/dashboard/inbox" className="tap mt-4 inline-block text-meta font-bold text-lav-700 underline underline-offset-2">Open the free temporary inbox</Link>}
     </section>
