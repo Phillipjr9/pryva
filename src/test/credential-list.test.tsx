@@ -183,4 +183,22 @@ describe("CredentialList component UI & Copy actions", () => {
     expect(screen.getByText("Account #2")).toBeDefined();
     expect(screen.getByText(/Copy all 2 accounts/i)).toBeDefined();
   });
+
+  it("handles existing historical orders where multiple accounts were stored in a single multiline string", () => {
+    render(
+      <CredentialList
+        accounts={[
+          "fb_user_1:Secret1:JBSWY3DPEHPK3PXP\nfb_user_2:Secret2:HXDMVJECJJWSRZ3U\nfb_user_3:Secret3:GEZDGNBVGY3TQOJQ",
+        ]}
+      />
+    );
+
+    expect(screen.getByText("Account #1")).toBeDefined();
+    expect(screen.getByText("Account #2")).toBeDefined();
+    expect(screen.getByText("Account #3")).toBeDefined();
+    expect(screen.getByText("fb_user_1")).toBeDefined();
+    expect(screen.getByText("fb_user_2")).toBeDefined();
+    expect(screen.getByText("fb_user_3")).toBeDefined();
+    expect(screen.getByText(/Copy all 3 accounts/i)).toBeDefined();
+  });
 });

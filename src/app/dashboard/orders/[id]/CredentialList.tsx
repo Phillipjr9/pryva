@@ -533,7 +533,28 @@ export function CredentialList({ accounts, format }: { accounts: string[]; forma
     setRevealedSecrets((prev) => ({ ...prev, [key]: !prev[key] }));
   }
 
-  if (accounts.length === 0) {
+  // Normalize accounts to ensure multiline batch account deliveries (e.g. 5 lines of user:pass in 1 blob) become separate cards
+  const normalizedAccounts = accounts.flatMap((acc) => {
+    const trimmed = acc.trim();
+    if (!trimmed) return [];
+    if (
+      trimmed.startsWith("{") ||
+      trimmed.startsWith("[{") ||
+      /^(?:uid|login|user|email|username)\s*[:=]/im.test(trimmed)
+    ) {
+      return [trimmed];
+    }
+    const lines = trimmed.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    if (
+      lines.length > 1 &&
+      lines.every((l) => l.includes(":") || l.includes("|") || l.includes("---") || l.includes("\t"))
+    ) {
+      return lines;
+    }
+    return [trimmed];
+  });
+
+  if (normalizedAccounts.length === 0) {
     return (
       <p className="text-[0.875rem] text-ink-2">
         No credentials were returned for this order. Contact support with your reference and we&apos;ll fix it.
@@ -543,7 +564,7 @@ export function CredentialList({ accounts, format }: { accounts: string[]; forma
 
   return (
     <div className="space-y-5">
-      {accounts.map((account, accountIndex) => {
+      {normalizedAccounts.map((account, accountIndex) => {
         const fields = parseAccountFields(account, format);
         const isMultiField = fields.length > 1;
         const has2fa = fields.some((f) => f.type === "2fa");
@@ -562,7 +583,7 @@ export function CredentialList({ accounts, format }: { accounts: string[]; forma
                 </span>
                 <div>
                   <h3 className="text-xs font-bold uppercase tracking-wider text-ink">
-                    {accounts.length > 1 ? `Account #${accountIndex + 1}` : "Delivered Credentials"}
+                    {normalizedAccounts.length > 1 ? `Account #${accountIndex + 1}` : "Delivered Credentials"}
                   </h3>
                   <p className="text-micro text-ink-3">Separated and labeled for easy copy and login</p>
                 </div>
@@ -759,10 +780,10 @@ export function CredentialList({ accounts, format }: { accounts: string[]; forma
       })}
 
       {/* Bulk Copy for Orders with Multiple Accounts */}
-      {accounts.length > 1 && (
+      {normalizedAccounts.length > 1 && (
         <button
           type="button"
-          onClick={() => void copyText(accounts.join("\n"), "all")}
+          onClick={() => void copyText(normalizedAccounts.join("\n"), "all")}
           className="tap inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-line bg-white px-4 text-xs font-bold text-ink-2 shadow-xs transition-all hover:border-lav-300 hover:text-ink"
         >
           {copiedKey === "all" ? (
@@ -773,7 +794,7 @@ export function CredentialList({ accounts, format }: { accounts: string[]; forma
           <span>
             {copiedKey === "all"
               ? "All accounts copied to clipboard"
-              : `Copy all ${accounts.length} accounts (raw bulk)`}
+              : `Copy all ${normalizedAccounts.length} accounts (raw bulk)`}
           </span>
         </button>
       )}
