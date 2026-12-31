@@ -1096,6 +1096,35 @@ export async function checkFleexaOtp6Nigeria(): Promise<string> {
     ". Catalogue only; checkout not tested.";
 }
 
+function normalizeCountryIso(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const raw = value.trim().toLowerCase();
+  if (!raw) return null;
+  const aliases: Record<string, string> = {
+    us: "us",
+    usa: "us",
+    "united states": "us",
+    "united states of america": "us",
+    ng: "ng",
+    nigeria: "ng",
+    gb: "gb",
+    uk: "gb",
+    "great britain": "gb",
+    "united kingdom": "gb",
+    ca: "ca",
+    canada: "ca",
+    de: "de",
+    germany: "de",
+    deutschland: "de",
+    gh: "gh",
+    ghana: "gh",
+  };
+  const direct = aliases[raw] ?? aliases[raw.replace(/[^a-z]/g, "")];
+  if (direct) return direct;
+  const compact = raw.replace(/[^a-z]/g, "");
+  return compact.length === 2 ? compact : null;
+}
+
 // Concurrent browsing requests share only the in-flight read, not a cached
 // response. Scope it to the credentials, and never use it to authorize a buy.
 const sms6CountryReads = new Map<string, Promise<Record<string, unknown>>>();
@@ -1118,22 +1147,28 @@ export async function fleexaSms6Apps(iso: string, options: { freshCountry?: bool
   options.signal?.throwIfAborted();
 
   const rawData = result.data ?? result;
-  const entries: Array<{ id: string; code: string }> = Array.isArray(rawData)
+  const entries: Array<{ id: string; code: string; name?: string | null }> = Array.isArray(rawData)
     ? rawData.flatMap((item) => {
         const row = asRecord(item);
         const id = pickString(row, [["id"], ["countryId"], ["country_id"]]);
         const code = pickString(row, [["code"], ["iso"], ["country_code"], ["short_name"], ["countryCode"]]);
-        return id && code ? [{ id: String(id), code: String(code) }] : [];
+        const name = pickString(row, [["name"], ["country"], ["title"]]);
+        return id && (code || name) ? [{ id: String(id), code: String(code ?? name), name }] : [];
       })
     : Object.entries(asRecord(rawData)).flatMap(([key, value]) => {
         const row = asRecord(value);
         const id = pickString(row, [["id"], ["countryId"], ["country_id"]]) ?? key;
         const code = pickString(row, [["code"], ["iso"], ["country_code"], ["short_name"], ["countryCode"]]) ?? key;
-        return id && code ? [{ id: String(id), code: String(code) }] : [];
+        const name = pickString(row, [["name"], ["country"], ["title"]]);
+        return id && (code || name) ? [{ id: String(id), code: String(code ?? name), name }] : [];
       });
 
+  const target = normalizeCountryIso(iso) ?? iso.toLowerCase();
   const countries = entries.filter((entry) => {
-    return /^\d+$/.test(entry.id) && entry.code.toLowerCase() === iso.toLowerCase();
+    if (!/^\d+$/.test(entry.id)) return false;
+    const entryCode = normalizeCountryIso(entry.code);
+    const entryName = entry.name ? normalizeCountryIso(entry.name) : null;
+    return entryCode === target || entryName === target;
   });
 
   if (countries.length === 0) return [];

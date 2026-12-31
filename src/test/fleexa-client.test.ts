@@ -469,3 +469,28 @@ it("parses array-formatted SMS6 country lists and diverse price field names", as
   expect(apps[1]).toMatchObject({ ref: "sms6:1:tg", name: "Telegram", stock: 10, costNgn: 200 });
   expect(apps[2]).toMatchObject({ ref: "sms6:1:go", name: "Google", stock: 2, costNgn: 151 });
 });
+
+it("matches USA when Fleexa SMS6 directory lists country as USA or United States", async () => {
+  const { fleexaSms6Apps } = await import("@/lib/providers/fleexa");
+  const send = vi.fn(async (url: string) => {
+    if (url.endsWith("/sms6/countries")) {
+      return Response.json({
+        data: {
+          "187": { id: "187", code: "usa", name: "USA" },
+          "1": { id: "1", code: "ng", name: "Nigeria" },
+        },
+      });
+    }
+    return Response.json({
+      data: [
+        { id: "wa", name: "WhatsApp", available: 12, price_ngn: 600 },
+        { id: "tg", name: "Telegram", available: 20, price_ngn: 450 },
+      ],
+    });
+  });
+  vi.stubGlobal("fetch", send);
+  const usApps = await fleexaSms6Apps("us", { freshCountry: true });
+  expect(usApps).toHaveLength(2);
+  expect(usApps[0]).toMatchObject({ ref: "sms6:187:wa", name: "WhatsApp", stock: 12, costNgn: 600 });
+  expect(usApps[1]).toMatchObject({ ref: "sms6:187:tg", name: "Telegram", stock: 20, costNgn: 450 });
+});
