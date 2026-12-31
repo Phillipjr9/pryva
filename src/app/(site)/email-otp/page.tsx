@@ -4,31 +4,11 @@ import { serviceMap } from "@/lib/services/catalog";
 import { ServiceIcon } from "@/components/ServiceIcon";
 
 export const metadata: Metadata = {
-  title: "Free Temporary Email",
+  title: "Email OTP & Temporary Inboxes",
   description:
-    "A free temporary inbox: one at a time, for signed-in accounts. Nothing here is bought, ordered or charged.",
+    "Free disposable inboxes and dedicated Fleexa paid email OTP verification with live auto-refresh.",
 };
 
-/**
- * This page used to sell four inbox tiers. It does not sell anything now, and
- * the change is deliberate rather than a retreat:
- *
- *   • The tiers could never be delivered. The provider's email products expose
- *     no duration, so "24 hours" and "30 days" were the same purchase upstream.
- *   • They could never have sold either. A disposable inbox is a commodity with
- *     an effective market price of zero; free services hand one out in a click.
- *
- * So the inbox became a free tool attached to an account instead of a product.
- * That has one consequence this page has to respect: there is no price to show,
- * no plan to compare, and nothing to route a visitor to `/signup?plan=...` for.
- * The previous version rendered priced cards with working "Get Started" buttons
- * under copy that said nothing could be ordered — a contradiction a visitor
- * could act on. Every call to action here now points somewhere that is true.
- *
- * When the inbox tool itself switches on, this page is where its UI goes. Until
- * then it says plainly that it is not live yet, which is the same standard the
- * eSIM and proxy pages are held to.
- */
 export default function EmailOTPPage() {
   const service = serviceMap["email-otp"];
 
@@ -51,64 +31,67 @@ export default function EmailOTPPage() {
         </div>
       </section>
 
-      {/* Free, and what that means */}
+      {/* Free vs Paid Overview */}
       <section className="pb-12">
         <div className="shell">
-          <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-6 sm:p-8">
-            <p className="text-meta uppercase tracking-[0.14em] font-semibold text-emerald-800">
-              No price, no plan, no charge
-            </p>
-            <h2 className="mt-3 text-[1.5rem] font-semibold text-emerald-950">
-              A temporary inbox is free
-            </h2>
-            <p className="mt-3 text-[0.9375rem] leading-relaxed text-emerald-900 max-w-2xl">
-              Disposable email is not something we sell. You will never see an inbox price here,
-              in pricing, or at checkout, because there is nothing to buy. Everything we do charge
-              for — verification numbers, rentals, eSIM, proxies, accounts — keeps its own price,
-              and this being free does not change any of it.
-            </p>
-            <ul className="mt-5 space-y-2 text-[0.875rem] text-emerald-900">
-              <li>One active inbox at a time, per account.</li>
-              <li>Read what arrives, then discard the inbox whenever you want.</li>
-              <li>No wallet debit and no order reference — a free tool creates neither.</li>
-            </ul>
-          </div>
-        </div>
-      </section>
+          <div className="grid gap-6 md:grid-cols-2">
+            {/* Free Disposable Email */}
+            <div className="flex flex-col justify-between rounded-2xl border border-emerald-200 bg-emerald-50 p-6 sm:p-8">
+              <div>
+                <span className="rounded-full bg-emerald-200/70 px-3 py-1 text-micro font-semibold uppercase tracking-wider text-emerald-900">
+                  Free Disposable
+                </span>
+                <h2 className="mt-4 text-[1.375rem] font-semibold text-emerald-950">
+                  Daily Free Inbox
+                </h2>
+                <p className="mt-2 text-[0.9375rem] leading-relaxed text-emerald-900">
+                  One free temporary address per day for signed-in accounts. Receive a verification code, read it instantly, and discard when finished.
+                </p>
+                <ul className="mt-4 space-y-1.5 text-[0.875rem] text-emerald-900">
+                  <li>• Instant creation with zero wallet debit</li>
+                  <li>• Auto-polling every 15 seconds</li>
+                  <li>• Ideal for throwaway tests and signups</li>
+                </ul>
+              </div>
+              <div className="mt-6">
+                <Link href="/dashboard/inbox" className="btn btn-primary !px-4 !py-2 !text-[0.875rem]">
+                  Open Free Inbox
+                </Link>
+              </div>
+            </div>
 
-      {/* Where the tool actually is.
-          This used to be an amber notice saying the inbox was not switched on,
-          which was the honest thing to render while nothing existed to switch
-          on. It exists now, so the honest thing is a link to it — and the
-          dashboard page is where unavailability can be reported dynamically if
-          the source is ever not configured, rather than being baked into copy
-          that cannot notice. */}
-      <section className="pb-12">
-        <div className="shell">
-          <div className="rounded-2xl border border-lav-200 bg-lav-50 p-6 sm:p-8">
-            <h2 className="text-[1.25rem] font-semibold text-ink">
-              Create your inbox from the dashboard
-            </h2>
-            <p className="mt-3 text-[0.9375rem] leading-relaxed text-ink-2 max-w-2xl">
-              One free inbox per day for a signed-in account, alive until you discard it. Nothing is
-              kept afterwards, so read your code while the inbox is open — retaining messages is what
-              the paid inbox is for.
-            </p>
-            <div className="mt-5 flex flex-wrap gap-3">
-              <Link href="/dashboard/inbox" className="btn btn-primary !px-5 !py-2.5 !text-[0.875rem]">
-                Open your inbox
-              </Link>
-              <Link
-                href="/status"
-                className="btn border border-line bg-white !px-5 !py-2.5 !text-[0.875rem] text-ink"
-              >
-                Service status
-              </Link>
+            {/* Paid Fleexa Email OTP */}
+            <div className="flex flex-col justify-between rounded-2xl border border-lav-200 bg-lav-50 p-6 sm:p-8">
+              <div>
+                <span className="rounded-full bg-lav-200 px-3 py-1 text-micro font-semibold uppercase tracking-wider text-lav-900">
+                  Fleexa Email OTP
+                </span>
+                <h2 className="mt-4 text-[1.375rem] font-semibold text-ink">
+                  Dedicated Paid Email Verification
+                </h2>
+                <p className="mt-2 text-[0.9375rem] leading-relaxed text-ink-2">
+                  Dedicated domain email addresses for high-assurance OTP verification across popular apps and services.
+                </p>
+                <ul className="mt-4 space-y-1.5 text-[0.875rem] text-ink-2">
+                  <li>• Choose specific email domains or app providers</li>
+                  <li>• Automatic code extraction and 24-hour activation lifetime</li>
+                  <li>• Seamless wallet checkout & live catalog availability</li>
+                </ul>
+              </div>
+              <div className="mt-6 flex flex-wrap gap-3">
+                <Link href="/dashboard/inbox" className="btn btn-primary !px-4 !py-2 !text-[0.875rem]">
+                  Buy Email OTP
+                </Link>
+                <Link href="/services/global" className="btn border border-line bg-white !px-4 !py-2 !text-[0.875rem] text-ink">
+                  Browse Catalog
+                </Link>
+              </div>
             </div>
           </div>
         </div>
       </section>
 
+      {/* Highlights */}
       <section className="pb-16">
         <div className="shell">
           <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
@@ -122,7 +105,7 @@ export default function EmailOTPPage() {
         </div>
       </section>
 
-      {/* The warning that actually protects people */}
+      {/* Warning Notice */}
       <section className="pb-16">
         <div className="shell max-w-3xl">
           <div className="rounded-2xl border border-line bg-white p-6">
@@ -134,13 +117,13 @@ export default function EmailOTPPage() {
               when it is discarded, or when it expires, anything sent to that address is gone and
               there is no way to recover it. Do not use one for a bank, a primary email account, or
               any service you might need to reset a password on later — a password reset sent to a
-              dead address locks you out for good. Some platforms also refuse temporary addresses
-              outright, so check their terms before you rely on one.
+              dead address locks you out for good.
             </p>
           </div>
         </div>
       </section>
 
+      {/* FAQ */}
       <section className="pb-20">
         <div className="shell max-w-3xl">
           <h2 className="text-[1.75rem] font-semibold text-ink mb-8">FAQ</h2>
