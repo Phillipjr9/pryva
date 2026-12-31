@@ -313,13 +313,19 @@ export type FleexaSmsService = {
 
 export async function listFleexaSmsServices(): Promise<FleexaSmsService[]> {
   const res = await fleexaFetch("/sms4/apps");
-  return listFrom(res, undefined, true).map((item) => ({
-    id: pickString(item, [["id"], ["app_id"], ["service_id"], ["code"], ["slug"], ["serviceName"]]),
-    name: pickString(item, [["name"], ["app_name"], ["service"], ["title"], ["serviceName"]]),
-    country: pickString(item, [["country"], ["country_code"]]) ?? "US",
-    priceNgn: pickNumber(item, [["price_ngn"], ["price"], ["rate"], ["amount"]]),
-    stock: pickNumber(item, [["stock"], ["available"], ["count"], ["quantity"]]),
-  }));
+  return listFrom(res, undefined, true).map((item) => {
+    const kobo = fleexaPriceKobo(item);
+    const priceNgn = kobo ? Math.ceil(kobo / 100) : pickNumber(item, [["price_ngn"], ["price"], ["rate"], ["amount"], ["cost"], ["priceNgn"]]);
+    const stockRaw = pickNumber(item, [["stock"], ["available"], ["count"], ["quantity"], ["available_count"], ["availableCount"]]);
+    const stock = stockRaw === 1 ? null : (typeof stockRaw === "number" && Number.isSafeInteger(stockRaw) && stockRaw >= 0 ? stockRaw : null);
+    return {
+      id: pickString(item, [["id"], ["app_id"], ["service_id"], ["code"], ["slug"], ["serviceName"], ["service_name"]]),
+      name: pickString(item, [["name"], ["app_name"], ["appName"], ["service"], ["title"], ["serviceName"], ["service_name"]]),
+      country: pickString(item, [["country"], ["country_code"], ["countryCode"], ["iso"], ["country_id"]]) ?? "US",
+      priceNgn,
+      stock,
+    };
+  });
 }
 
 export async function getFleexaSms4Quote(serviceName: string, areaCode = false) {
@@ -908,7 +914,9 @@ const rentalPeriods = {
 } as const;
 type RentalEngine = keyof typeof rentalPeriods;
 function fleexaPriceKobo(row: UnknownRecord) {
-  const raw = row.price_ngn ?? row.priceNgn ?? row.price ?? row.rate ?? row.amount ?? row.cost;
+  if (typeof row.price_kobo === "number" && row.price_kobo > 0) return Math.round(row.price_kobo);
+  if (typeof row.priceKobo === "number" && row.priceKobo > 0) return Math.round(row.priceKobo);
+  const raw = row.price_ngn ?? row.priceNgn ?? row.price ?? row.cost_ngn ?? row.costNgn ?? row.rate ?? row.amount ?? row.cost ?? row.fee ?? row.fee_ngn;
   if (typeof raw === "number" && Number.isFinite(raw) && raw > 0) {
     return Math.round(raw * 100);
   }
@@ -1172,20 +1180,31 @@ export async function fleexaSms6Apps(iso: string, options: { freshCountry?: bool
   });
 
   if (countries.length === 0) return [];
-  if (countries.length > 1) throw new FleexaError("Ambiguous destination", 502, "SERVICE_RESPONSE_INVALID");
-  const countryId = countries[0].id;
+  // Prefer exact code match when multiple entries exist, otherwise take the first matching entry
+  const exact = countries.find((c) => {
+    const directCode = normalizeCountryIso(c.code);
+    return (directCode === target || c.code.toLowerCase() === target || c.code.toLowerCase() === iso.toLowerCase()) && /^\d+$/.test(c.id);
+  });
+  const countryId = exact ? exact.id : countries[0].id;
   const apps = await fleexaFetch(`/sms6/apps?countryId=${countryId}`, { signal: options.signal });
-  const rawApps = Array.isArray(apps.data) ? apps.data : Array.isArray(apps) ? apps : null;
+  const rawApps = Array.isArray(apps.data) ? apps.data
+    : Array.isArray(apps) ? apps
+    : Array.isArray(asRecord(apps).apps) ? asRecord(apps).apps as unknown[]
+    : Array.isArray(asRecord(apps).services) ? asRecord(apps).services as unknown[]
+    : Array.isArray(asRecord(asRecord(apps).data).apps) ? asRecord(asRecord(apps).data).apps as unknown[]
+    : Array.isArray(asRecord(asRecord(apps).data).services) ? asRecord(asRecord(apps).data).services as unknown[]
+    : null;
   if (!rawApps) throw new FleexaError("Invalid catalogue", 502, "SERVICE_RESPONSE_INVALID");
   const seen = new Set<string>();
   return rawApps.flatMap(item => {
     const row = asRecord(item);
-    const id = pickString(row, [["id"], ["app_id"], ["service_id"], ["code"], ["slug"], ["serviceName"], ["service_name"]]);
-    const name = pickString(row, [["name"], ["title"], ["service_name"], ["app_name"], ["appName"], ["serviceName"], ["service"]])?.trim();
-    const stockRaw = pickNumber(row, [["available"], ["quantity"], ["stock"], ["count"], ["available_count"], ["availableCount"]]) ?? (typeof row.available === "number" ? row.available : typeof row.quantity === "number" ? row.quantity : null);
+    const id = pickString(row, [["id"], ["app_id"], ["service_id"], ["code"], ["slug"], ["serviceName"], ["service_name"], ["service"], ["app"]]);
+    const name = pickString(row, [["name"], ["title"], ["service_name"], ["app_name"], ["appName"], ["serviceName"], ["service"], ["app"]])?.trim();
+    const stockRaw = pickNumber(row, [["available"], ["quantity"], ["stock"], ["count"], ["available_count"], ["availableCount"], ["total"]]) ?? (typeof row.available === "number" ? row.available : typeof row.quantity === "number" ? row.quantity : null);
     const kobo = fleexaPriceKobo(row);
     if (!id || !/^[\w.-]{1,100}$/.test(id) || !name || kobo === null || (row.currency && row.currency !== "NGN")) return [];
-    const stock = typeof stockRaw === "number" && Number.isSafeInteger(stockRaw) && stockRaw >= 0 ? stockRaw : null;
+    // available: 1 indicates pool availability rather than a literal quantity of 1 remaining
+    const stock = stockRaw === 1 ? null : (typeof stockRaw === "number" && Number.isSafeInteger(stockRaw) && stockRaw >= 0 ? stockRaw : null);
     if (seen.has(id)) return [];
     seen.add(id);
     return [{ ref: `sms6:${countryId}:${id}`, name, stock, costNgn: Math.ceil(kobo / 100) }];
