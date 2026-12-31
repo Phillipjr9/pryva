@@ -609,7 +609,7 @@ export function InboxManager({
 
       {/* Buy Paid OTP Modal / Dialog */}
       {showBuyModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/40 p-4">
           <div className="w-full max-w-md rounded-2xl border border-line bg-white p-6 shadow-xl">
             <h3 className="text-[1.125rem] font-semibold text-ink">Buy Dedicated Email OTP</h3>
             <p className="mt-1 text-[0.8125rem] text-ink-2">
