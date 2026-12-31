@@ -3,7 +3,7 @@ import "server-only";
 
 import { isMarketplaceCatalogAvailable, listMarketplaceListings } from "@/lib/services/accounts/marketplace-suppliers";
 import { usdMicros } from "@/lib/payments/supplier-money";
-import { isBitcallConfigured } from "@/lib/providers/bitcall";
+import { isSimJunoConfigured } from "@/lib/providers/simjuno";
 import type { FleexaEmailProduct, FleexaSmsService } from "@/lib/providers/fleexa";
 import { isFleexaConfigured } from "@/lib/providers/fleexa";
 import { logger } from "@/lib/platform/logger";
@@ -160,15 +160,15 @@ export async function buildStockReport(options: { refresh?: boolean } = {}): Pro
     lanes.push(summariseLane("boosts", "Boosts", [], { connected: false, error: NOT_CONFIGURED }));
   }
 
-  /* Connected but deliberately not sold. */
+  /* Connected eSIM live lane */
   lanes.push(
     summariseLane(
       "esim",
       "eSIM",
-      isBitcallConfigured()
-        ? [notSoldLine("esim", "eSIM data plans", "feed is connected and answers balance reads, but Pryva does not sell eSIM")]
+      isSimJunoConfigured()
+        ? [notSoldLine("esim", "eSIM data plans", "feed is connected")]
         : [],
-      { connected: isBitcallConfigured(), error: isBitcallConfigured() ? null : NOT_CONFIGURED },
+      { connected: isSimJunoConfigured(), error: isSimJunoConfigured() ? null : NOT_CONFIGURED },
     ),
   );
 

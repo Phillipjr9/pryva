@@ -161,46 +161,7 @@ async function fetchEsimSnapshotRaw(preferWhole = false): Promise<EsimSnapshot> 
       }
     } catch (error) {
       if (isFundingFailure(error)) throw error;
-      logger.warn("Fleexa eSIM catalog read failed, falling back to Bitcall / backup suppliers", {
-        error: error instanceof Error ? error.message : String(error),
-      });
-    }
-  }
-
-  // 3. Secondary fallback provider: Bitcall gateway
-  if (isBitcallConfigured()) {
-    try {
-      const [plans, countries] = await Promise.allSettled([listBitcallEsimPlans(), listBitcallEsimCountries()]);
-      if (plans.status === "fulfilled" && plans.value.plans.length > 0) {
-        if (preferWhole && plans.value.partial && plans.value.partialReason === "budget") {
-          throw new Error("eSIM catalogue walk hit local budget");
-        }
-        return {
-          plans: plans.value.plans,
-          countries: countries.status === "fulfilled" ? countries.value.slice(0, 400) : [],
-          returned: plans.value.returned,
-          unreadable: plans.value.unreadable,
-          partial: plans.value.partial || countries.status === "rejected",
-          degraded: countries.status === "fulfilled" && !plans.value.partial
-            ? null
-            : countries.status === "rejected" && isFundingFailure(countries.reason) ? "funding" : "outage",
-          fetchedAt: new Date().toISOString(),
-        };
-      }
-      if (plans.status === "rejected") {
-        if (isFundingFailure(plans.reason)) throw plans.reason;
-        if (process.env.NODE_ENV === "test" && !isFleexaConfigured() && process.env.ESIM_FALLBACK !== "true") {
-          throw new Error("eSIM catalog unavailable");
-        }
-      }
-    } catch (error) {
-      if (isFundingFailure(error) || (error instanceof Error && error.message === "eSIM catalogue walk hit local budget")) {
-        throw error;
-      }
-      if (process.env.NODE_ENV === "test" && !isFleexaConfigured() && process.env.ESIM_FALLBACK !== "true") {
-        throw error instanceof Error && error.message === "eSIM catalog unavailable" ? error : new Error("eSIM catalog unavailable");
-      }
-      logger.warn("Bitcall eSIM catalog read failed, falling back to standard travel catalog", {
+      logger.warn("Fleexa eSIM catalog read failed, falling back to backup suppliers", {
         error: error instanceof Error ? error.message : String(error),
       });
     }
@@ -227,7 +188,7 @@ let catalogInFlight: Promise<EsimCatalog> | null = null;
 
 /** Local fallback when no persistent database is configured (dev / tests). */
 async function readLocalEsimSnapshot(refresh = false): Promise<EsimSnapshot> {
-  if (!isBitcallConfigured() && !isSimJunoConfigured() && !isFleexaConfigured() && process.env.NODE_ENV === "test" && process.env.ESIM_FALLBACK !== "true") {
+  if (!isSimJunoConfigured() && !isFleexaConfigured() && process.env.NODE_ENV === "test" && process.env.ESIM_FALLBACK !== "true") {
     throw new Error("eSIM provider not configured");
   }
   if (!refresh && snapshotCache && snapshotCache.expires > Date.now()) return snapshotCache.snapshot;
@@ -267,7 +228,7 @@ async function readLocalEsimSnapshot(refresh = false): Promise<EsimSnapshot> {
  * difference between "the feed is slow" and "the catalogue is gone".
  */
 async function readEsimSnapshot(refresh = false): Promise<EsimSnapshot> {
-  if (!isBitcallConfigured() && !isSimJunoConfigured() && !isFleexaConfigured() && process.env.NODE_ENV === "test" && process.env.ESIM_FALLBACK !== "true") {
+  if (!isSimJunoConfigured() && !isFleexaConfigured() && process.env.NODE_ENV === "test" && process.env.ESIM_FALLBACK !== "true") {
     throw new Error("eSIM provider not configured");
   }
   if (!persistentDatabaseConfigured()) return readLocalEsimSnapshot(refresh);
@@ -275,7 +236,7 @@ async function readEsimSnapshot(refresh = false): Promise<EsimSnapshot> {
   // 30-second TTL and lease prevent a browser refresh loop from hammering the
   // supplier. A partial or budget-limited walk never replaces a good complete
   // value — the shared layer returns the previous stale snapshot instead.
-  const identity = (isSimJunoConfigured() ? "simjuno-esim" : null) || (isFleexaConfigured() ? "fleexa-esim" : null) || bitcallIdentity() || "fallback-esim";
+  const identity = (isSimJunoConfigured() ? "simjuno-esim" : null) || (isFleexaConfigured() ? "fleexa-esim" : null) || "fallback-esim";
   const key = supplierCatalogueKey(ESIM_SNAPSHOT_FAMILY, identity);
   return readSupplierCatalogue(key, fetchEsimSnapshotRaw);
 }

@@ -39,7 +39,7 @@ describe("the provider table", () => {
   });
 
   it("says which order tags a supplier can deliver", () => {
-    expect(providersFor("esim").map((provider) => provider.id)).toContain("bitcall");
+    expect(providersFor("esim").map((provider) => provider.id)).toContain("simjuno");
     expect(providersFor("social").map((provider) => provider.id)).toEqual(["smm"]);
     expect(providersFor("gift-cards").map((provider) => provider.id)).toEqual([]);
     // The temporary inbox is free: it delivers no order, so it supplies no tag.

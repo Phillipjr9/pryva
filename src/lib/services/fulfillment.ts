@@ -222,7 +222,7 @@ async function fulfillNumber(plan: Plan, intent: SmsIntent, options: FulfillPlan
 
   const source = otpRoute();
   if (source === "fleexa" && !options.otpOfferId) throw new FleexaError("Choose an app first", 409, "INVALID_OTP_SELECTION");
-  const isConfigured = source === "fivesim" ? isFiveSimConfigured() : source === "bitcall" ? isBitcallConfigured() : isFleexaConfigured();
+  const isConfigured = source === "fivesim" ? isFiveSimConfigured() : isFleexaConfigured();
   if (!isConfigured) {
     throw new FleexaError("Live OTP fulfilment is not configured", 503, "NO_API_KEY");
   }

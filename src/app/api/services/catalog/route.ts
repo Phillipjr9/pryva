@@ -164,7 +164,7 @@ export async function GET(request: NextRequest) {
   if (!readBudget) return preflightUnavailable("rate-limit", new CatalogueReadTimeout());
   const readSocial = () => attempt("numbers", isFleexaConfigured(), readBudget, () => readSupplierSnapshot(refresh));
   const readBoost = () => attempt("social", isSmmPanelConfigured(), readBudget, () => readBoostSnapshot(refresh));
-  const readEsim = () => attempt("esim", isSimJunoConfigured() || isBitcallConfigured() || (requestedFeed === "esim" && isFleexaConfigured()), readBudget, () => readEsimCatalog(refresh));
+  const readEsim = () => attempt("esim", isSimJunoConfigured() || (requestedFeed === "esim" && isFleexaConfigured()), readBudget, () => readEsimCatalog(refresh));
   let otpRetryAfter: number | null = null;
   const readOtp = () => attempt("verification", otpSupplierConfigured(otpRoute()), readBudget, async () => {
     const read = await readOtpOffersForSupplier(otpRoute(), country.code, country.name, undefined, refresh);

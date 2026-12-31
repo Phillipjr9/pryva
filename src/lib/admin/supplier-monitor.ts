@@ -5,9 +5,9 @@ import { db } from "@/db";
 import { catalogSnapshots } from "@/db/schema";
 import { supplierCatalogueKey } from "@/lib/platform/supplier-key";
 import { persistentDatabaseConfigured } from "@/lib/platform/database-config";
-import { getBitcallBalance, isBitcallConfigured } from "@/lib/providers/bitcall";
 import { getFiveSimProfile, isFiveSimConfigured } from "@/lib/providers/fivesim";
 import { getFleexaBalance, isFleexaConfigured } from "@/lib/providers/fleexa";
+import { isSimJunoConfigured } from "@/lib/providers/simjuno";
 import { getSmmBalance, isSmmPanelConfigured, smmPanelApiUrlSetting } from "@/lib/providers/smm-panel";
 import { isAccsZoneConfigured } from "@/lib/providers/accszone";
 import { isBulkaccConfigured } from "@/lib/providers/bulkacc";
@@ -36,22 +36,17 @@ export function monitoredFeeds() {
         const profile = await getFiveSimProfile().catch(() => null);
         return profile ? fundingMessage({ balance: profile.balance, currency: "RUB" }) : "Balance unavailable";
       } } :
-    otpRoute() === "fleexa" ? { id: "otp", name: "Fleexa", scope: "SMS6 verification", configured: isFleexaConfigured(), ttl: 30,
+    { id: "otp", name: "Fleexa", scope: "SMS6 verification", configured: isFleexaConfigured(), ttl: 30,
       key: key("fleexa-sms6:ng", fleexa),
       refresh: async () => (await import("@/lib/providers/fleexa")).checkFleexaOtp6Nigeria(),
-      balance: async () => fundingMessage(await getFleexaBalance()) } :
-    { id: "otp", name: "Bitcall", scope: "OTP country directory", configured: isBitcallConfigured(), ttl: 300,
-      key: key("bitcall-otp-countries", bitcall),
-      refresh: async () => (await import("@/lib/services/numbers/otp-suppliers")).bitcallCountries(false),
+      balance: async () => fundingMessage(await getFleexaBalance()) },
+    { id: "esim", name: "SimJuno", scope: "Travel eSIMs", configured: isSimJunoConfigured(), ttl: 30,
+      key: key("simjuno-esim", process.env.SIMJUNO_API_KEY?.trim() ?? ""),
+      refresh: async () => (await import("@/lib/services/esim/esim-catalog")).readEsimCatalog(true),
       balance: async () => {
-        const wallet = await getBitcallBalance();
-        const main = fundingMessage(wallet);
-        if (wallet.balance === null || !wallet.currency) return main;
-        const held = wallet.reserved == null ? "unknown" : `${wallet.reserved.toLocaleString("en-NG", { maximumFractionDigits: 8 })} ${wallet.currency}`;
-        return `${main} available · On hold: ${held}`;
+        const bal = await (await import("@/lib/providers/simjuno")).getSimJunoBalance().catch(() => null);
+        return bal ? fundingMessage({ balance: bal.balanceUsd, currency: "USD" }) : "Balance unavailable";
       } },
-    { id: "esim", name: "Bitcall", scope: "Travel eSIMs", configured: isBitcallConfigured(), ttl: 30,
-      key: key("bitcall-esim", bitcall), refresh: async () => (await import("@/lib/services/esim/esim-catalog")).readEsimCatalog(true) },
     { id: "rentals", name: "Fleexa", scope: "Number rentals", configured: isFleexaConfigured(), ttl: 30,
       key: key("fleexa-rentals", fleexa), balance: async () => {
         const wallet = await getFleexaBalance();

@@ -73,7 +73,7 @@ export const PREVIEW_PROVIDER = ORDER_PROVIDERS.preview;
 export const ACCOUNTS_PROVIDER = ORDER_PROVIDERS.accounts;
 export const FOXRELOAD_PROVIDER = ORDER_PROVIDERS.foxreload;
 export const MANUAL_PROVIDER = ORDER_PROVIDERS.manual;
-export const ESIM_PROVIDER = ORDER_PROVIDERS.bitcall;
+export const ESIM_PROVIDER = ORDER_PROVIDERS.simjuno;
 export const SMM_PROVIDER = ORDER_PROVIDERS.smm;
 
 export function supportsRentalHistory(order: { service: string; provider: string; productSlug: string; providerRequestId: string | null }) {

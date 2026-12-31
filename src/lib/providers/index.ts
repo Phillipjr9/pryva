@@ -38,9 +38,9 @@ export const PROVIDERS: Record<ProviderId, ProviderDescriptor> = {
   },
   bitcall: {
     id: "bitcall",
-    label: "Number & eSIM gateway",
-    configured: isBitcallConfigured,
-    supplies: ["numbers", "esim"],
+    label: "Number & eSIM gateway (retired)",
+    configured: () => false,
+    supplies: [],
   },
   simjuno: {
     id: "simjuno",

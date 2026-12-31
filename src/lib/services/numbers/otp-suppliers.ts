@@ -37,7 +37,7 @@ import { EXPLORER_COUNTRIES } from "@/lib/content/explorer-countries";
 
 export type OtpSupplierId = "fivesim" | "fleexa" | "bitcall";
 
-export const OTP_SUPPLIERS: readonly OtpSupplierId[] = ["fivesim", "bitcall", "fleexa"] as const;
+export const OTP_SUPPLIERS: readonly OtpSupplierId[] = ["fivesim", "fleexa"] as const;
 
 export type OtpOffer = {
   supplier: OtpSupplierId;
